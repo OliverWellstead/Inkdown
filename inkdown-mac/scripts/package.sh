@@ -87,8 +87,8 @@ fi
 if [[ -f "$ROOT/.build/checkouts/swift-markdown-engine/LICENSE" ]]; then
     cp "$ROOT/.build/checkouts/swift-markdown-engine/LICENSE" "$APP/Contents/Resources/MarkdownEngine-LICENSE.txt"
 fi
-if [[ -f "$ROOT/THIRD_PARTY_NOTICES.md" ]]; then
-    cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
+if [[ -f "$ROOT/../THIRD_PARTY_NOTICES.md" ]]; then
+    cp "$ROOT/../THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
 fi
 
 chmod -R u+w "$APP"

@@ -102,8 +102,14 @@ pub fn lines(old: &str, new: &str) -> Vec<DiffLine> {
 
 /// Number of added and removed lines in a diff.
 pub fn summary(lines: &[DiffLine]) -> (usize, usize) {
-    let added = lines.iter().filter(|line| line.kind == DiffKind::Added).count();
-    let removed = lines.iter().filter(|line| line.kind == DiffKind::Removed).count();
+    let added = lines
+        .iter()
+        .filter(|line| line.kind == DiffKind::Added)
+        .count();
+    let removed = lines
+        .iter()
+        .filter(|line| line.kind == DiffKind::Removed)
+        .count();
     (added, removed)
 }
 
@@ -123,7 +129,10 @@ mod tests {
     fn marks_insertions_and_removals() {
         let result = lines("one\ntwo\nthree", "one\nTWO\nthree\nfour");
         assert_eq!(
-            result.iter().map(|line| (line.kind, line.text.as_str())).collect::<Vec<_>>(),
+            result
+                .iter()
+                .map(|line| (line.kind, line.text.as_str()))
+                .collect::<Vec<_>>(),
             vec![
                 (DiffKind::Equal, "one"),
                 (DiffKind::Removed, "two"),
@@ -151,7 +160,19 @@ mod tests {
         let new = format!("{old}\nchanged").replace("line 1499", "changed line");
         let result = lines(&old, &new);
         assert!(result.last().unwrap().text.contains("comparison limited"));
-        assert_eq!(result.iter().filter(|line| line.kind == DiffKind::Added).count(), 1);
-        assert_eq!(result.iter().filter(|line| line.kind == DiffKind::Removed).count(), 1);
+        assert_eq!(
+            result
+                .iter()
+                .filter(|line| line.kind == DiffKind::Added)
+                .count(),
+            1
+        );
+        assert_eq!(
+            result
+                .iter()
+                .filter(|line| line.kind == DiffKind::Removed)
+                .count(),
+            1
+        );
     }
 }

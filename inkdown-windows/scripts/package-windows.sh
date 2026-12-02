@@ -25,7 +25,7 @@ test -f "$OUTPUT/Inkdown.exe" || {
   exit 1
 }
 
-cp "$ROOT/README.md" "$OUTPUT/README.md"
+cp "$ROOT/../README.md" "$OUTPUT/README.md"
 (
   cd "$OUTPUT"
   zip -q -r -9 "$ZIP" .

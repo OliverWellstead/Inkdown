@@ -27,7 +27,7 @@ if (-not (Test-Path (Join-Path $output "Inkdown.exe"))) {
     throw "The publish output does not contain Inkdown.exe"
 }
 
-Copy-Item (Join-Path $root "README.md") (Join-Path $output "README.md")
+Copy-Item (Join-Path (Split-Path -Parent $root) "README.md") (Join-Path $output "README.md")
 Compress-Archive -Path (Join-Path $output "*") -DestinationPath $zip -CompressionLevel Optimal
 $hash = Get-FileHash $zip -Algorithm SHA256
 "$($hash.Hash.ToLowerInvariant())  $(Split-Path -Leaf $zip)" |

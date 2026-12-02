@@ -18,7 +18,14 @@ use uuid::Uuid;
 
 use crate::document_view::{self, DocAction, EditorState, InkState, InkTool, TextureCache};
 use crate::panels::{self, ChartDraft};
-use crate::theme::{self, ColorVision, Palette};
+use crate::theme::{self, ColorVision, Palette, ReadingAid};
+
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct SessionState {
+    pub tabs: Vec<Uuid>,
+    pub active: Option<Uuid>,
+}
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -29,6 +36,10 @@ pub struct Settings {
     pub prose_zoom: f32,
     pub show_sidebar: bool,
     pub autosave_ms: u64,
+    pub reading_aid: ReadingAid,
+    pub high_contrast: bool,
+    pub reduce_transparency: bool,
+    pub sessions: HashMap<String, SessionState>,
 }
 
 impl Default for Settings {
@@ -40,6 +51,10 @@ impl Default for Settings {
             prose_zoom: 1.0,
             show_sidebar: true,
             autosave_ms: 700,
+            reading_aid: ReadingAid::Standard,
+            high_contrast: false,
+            reduce_transparency: false,
+            sessions: HashMap::new(),
         }
     }
 }
@@ -80,6 +95,7 @@ struct LoadedNote {
 enum Command {
     New,
     NewFromTemplate(String),
+    DailyNote,
     Save,
     SaveTemplate,
     ExportMarkdown,
@@ -96,6 +112,7 @@ enum Command {
     Versions,
     Outline,
     Properties,
+    Backlinks,
     NoteGraph,
     Trash,
     InsertText,
@@ -157,6 +174,7 @@ pub struct InkdownApp {
     show_trash: bool,
     show_versions: bool,
     show_outline: bool,
+    show_backlinks: bool,
     show_note_graph: bool,
     show_about: bool,
     show_shortcuts: bool,
@@ -187,7 +205,12 @@ impl InkdownApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         crate::theme::install_fonts(&cc.egui_ctx);
         let settings = Settings::load();
-        let palette = Palette::for_mode(settings.dark, settings.color_vision);
+        let palette = Palette::for_mode(
+            settings.dark,
+            settings.color_vision,
+            settings.reading_aid,
+        )
+        .with_accessibility(settings.high_contrast, settings.reduce_transparency);
         theme::apply(&cc.egui_ctx, &palette, settings.ui_scale);
 
         let vault_settings = NotesRepository::read_settings();
@@ -199,7 +222,12 @@ impl InkdownApp {
                 if path.is_dir() {
                     Some(path.clone())
                 } else {
-                    path.parent().map(PathBuf::from)
+                    Some(
+                        path.parent()
+                            .filter(|parent| !parent.as_os_str().is_empty())
+                            .map(PathBuf::from)
+                            .unwrap_or_else(|| PathBuf::from(".")),
+                    )
                 }
             })
             .or_else(|| {
@@ -235,7 +263,7 @@ impl InkdownApp {
         }
 
         notes.sort_by(|a, b| b.document.updated_at.cmp(&a.document.updated_at));
-        let active = startup
+        let startup_active = startup
             .as_ref()
             .filter(|path| path.is_file())
             .and_then(|path| {
@@ -243,13 +271,40 @@ impl InkdownApp {
                     .iter()
                     .find(|note| same_path(&note.url, path))
                     .map(|note| note.document.id)
+            });
+        let session = startup_active
+            .is_none()
+            .then(|| settings.sessions.get(&repo.folder.display().to_string()).cloned())
+            .flatten();
+        let mut tabs: Vec<Uuid> = session
+            .as_ref()
+            .map(|session| {
+                session
+                    .tabs
+                    .iter()
+                    .copied()
+                    .filter(|id| notes.iter().any(|note| note.document.id == *id))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let active = startup_active
+            .or_else(|| {
+                session
+                    .as_ref()
+                    .and_then(|session| session.active)
+                    .filter(|id| notes.iter().any(|note| note.document.id == *id))
             })
             .or_else(|| notes.first().map(|note| note.document.id));
+        if let Some(active) = active {
+            if !tabs.contains(&active) {
+                tabs.push(active);
+            }
+        }
         let mut app = Self {
             repo,
             notes,
             active,
-            tabs: active.into_iter().collect(),
+            tabs,
             settings,
             palette,
             editor: EditorState::default(),
@@ -270,6 +325,7 @@ impl InkdownApp {
             show_trash: false,
             show_versions: false,
             show_outline: false,
+            show_backlinks: false,
             show_note_graph: false,
             show_about: false,
             show_shortcuts: false,
@@ -432,6 +488,16 @@ impl InkdownApp {
         if let Some(note) = self.notes.iter_mut().find(|note| note.document.id == id) {
             note.document.last_opened_at = Some(chrono::Utc::now());
         }
+        self.save_session();
+    }
+
+    fn save_session(&mut self) {
+        let key = self.repo.folder.display().to_string();
+        self.settings.sessions.insert(
+            key,
+            SessionState { tabs: self.tabs.clone(), active: self.active },
+        );
+        self.settings.save();
     }
 
     fn open_by_title(&mut self, title: &str) {
@@ -469,6 +535,7 @@ impl InkdownApp {
             self.active = self.tabs.last().copied();
             self.editor = EditorState::default();
         }
+        self.save_session();
         if self.dirty.contains(&id) {
             self.save_note(id);
         }
@@ -511,6 +578,44 @@ impl InkdownApp {
             }
             Err(error) => self.set_status(format!("Couldn’t create note: {error}"), true),
         }
+    }
+
+    fn open_daily_note(&mut self) {
+        let title = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let folder = self.folder_filter.clone().unwrap_or_default();
+        if let Some(existing) = self
+            .notes
+            .iter()
+            .find(|note| note.document.title == title && note.folder == folder)
+        {
+            let id = existing.document.id;
+            self.open(id);
+            return;
+        }
+        self.new_note(None);
+        let Some(id) = self.active else { return };
+        let mut paragraph_id = None;
+        if let Some(note) = self.notes.iter_mut().find(|note| note.document.id == id) {
+            note.document.title = title.clone();
+            if let Some(item) = note
+                .document
+                .items
+                .iter_mut()
+                .find(|item| item.paragraph_data().is_some())
+            {
+                if let Some(paragraph) = item.paragraph_data_mut() {
+                    paragraph.markdown = format!("# {title}\n\n");
+                }
+                paragraph_id = Some(item.id);
+            }
+        }
+        if let Some(paragraph_id) = paragraph_id {
+            self.editor.editing = Some(paragraph_id);
+            self.editor.buffer = format!("# {title}\n\n");
+            self.editor.focus_request = true;
+        }
+        self.save_note(id);
+        self.set_status(format!("Daily note for {title}"), false);
     }
 
     fn duplicate_note(&mut self, id: Uuid) {
@@ -755,6 +860,15 @@ impl InkdownApp {
                     }
                     self.mark_dirty(active);
                 }
+                DocAction::EraseStroke { id, point, tolerance } => {
+                    self.push_undo(active);
+                    let point = inkdown_core::models::Vec2::new(point.0, point.1);
+                    if let Some(note) = self.notes.iter_mut().find(|note| note.document.id == active) {
+                        note.document.erase_drawing(id, point, tolerance);
+                        note.document.updated_at = chrono::Utc::now();
+                    }
+                    self.mark_dirty(active);
+                }
                 DocAction::DuplicateItem(id) => {
                     let copy = self
                         .notes
@@ -772,6 +886,7 @@ impl InkdownApp {
                         self.mark_dirty(active);
                     }
                 }
+                DocAction::Snapshot => { self.push_undo(active); }
                 DocAction::AddInk(drawing) => {
                     self.push_undo(active);
                     let item = CanvasItem::drawing(drawing);
@@ -879,6 +994,7 @@ impl InkdownApp {
         }
         self.commit_active_edit();
         self.save_all();
+        self.save_session();
         let mut settings = NotesRepository::read_settings();
         let previous = if settings.folder.trim().is_empty() {
             self.repo.folder.display().to_string()
@@ -911,8 +1027,23 @@ impl InkdownApp {
                 self.notes.push(LoadedNote { document, url, folder: String::new() });
             }
         }
-        self.active = self.notes.first().map(|note| note.document.id);
-        self.tabs = self.active.into_iter().collect();
+        let session_key = self.repo.folder.display().to_string();
+        let session = self.settings.sessions.get(&session_key).cloned().unwrap_or_default();
+        let mut tabs: Vec<Uuid> = session
+            .tabs
+            .into_iter()
+            .filter(|id| self.notes.iter().any(|note| note.document.id == *id))
+            .collect();
+        self.active = session
+            .active
+            .filter(|id| self.notes.iter().any(|note| note.document.id == *id))
+            .or_else(|| self.notes.first().map(|note| note.document.id));
+        if let Some(active) = self.active {
+            if !tabs.contains(&active) {
+                tabs.push(active);
+            }
+        }
+        self.tabs = tabs;
         self.editor = EditorState::default();
         self.ink = InkState::default();
         self.undo.clear();
@@ -925,6 +1056,347 @@ impl InkdownApp {
             self.set_status(error, true);
         }
         self.set_status("Vault opened", false);
+    }
+
+    fn selection_items(&self) -> Vec<Uuid> {
+        self.editor.selected.clone()
+    }
+
+    fn group_selection(&mut self) {
+        let Some(id) = self.active else { return };
+        let selected = self.selection_items();
+        if selected.len() < 2 {
+            return;
+        }
+        self.push_undo(id);
+        let group = Uuid::new_v4();
+        if let Some(note) = self.notes.iter_mut().find(|note| note.document.id == id) {
+            for item in &mut note.document.items {
+                if selected.contains(&item.id) {
+                    item.group_id = Some(group);
+                }
+            }
+        }
+        self.mark_dirty(id);
+    }
+
+    fn ungroup_selection(&mut self) {
+        let Some(id) = self.active else { return };
+        let selected = self.selection_items();
+        self.push_undo(id);
+        if let Some(note) = self.notes.iter_mut().find(|note| note.document.id == id) {
+            let groups: Vec<Uuid> = note
+                .document
+                .items
+                .iter()
+                .filter(|item| selected.contains(&item.id))
+                .filter_map(|item| item.group_id)
+                .collect();
+            for item in &mut note.document.items {
+                if item.group_id.is_some_and(|group| groups.contains(&group)) {
+                    item.group_id = None;
+                }
+            }
+        }
+        self.mark_dirty(id);
+    }
+
+    fn toggle_lock_selection(&mut self) {
+        let Some(id) = self.active else { return };
+        let selected = self.selection_items();
+        let lock = self
+            .active_note()
+            .map(|note| {
+                note.document
+                    .items
+                    .iter()
+                    .filter(|item| selected.contains(&item.id))
+                    .any(|item| !item.is_locked())
+            })
+            .unwrap_or(false);
+        self.push_undo(id);
+        if let Some(note) = self.notes.iter_mut().find(|note| note.document.id == id) {
+            for item in &mut note.document.items {
+                if selected.contains(&item.id) {
+                    item.locked = Some(lock);
+                }
+            }
+        }
+        self.mark_dirty(id);
+    }
+
+    fn delete_selection(&mut self) {
+        let Some(id) = self.active else { return };
+        let selected = self.selection_items();
+        if selected.is_empty() {
+            return;
+        }
+        self.push_undo(id);
+        if let Some(note) = self.notes.iter_mut().find(|note| note.document.id == id) {
+            note.document
+                .items
+                .retain(|item| !selected.contains(&item.id) || item.is_locked());
+        }
+        self.editor.selected.clear();
+        self.mark_dirty(id);
+    }
+
+    fn align_selection(&mut self, alignment: &str) {
+        let Some(id) = self.active else { return };
+        let selected = self.selection_items();
+        let Some(note) = self.active_note() else { return };
+        let items: Vec<_> = note
+            .document
+            .items
+            .iter()
+            .filter(|item| selected.contains(&item.id) && item.anchor.is_none())
+            .map(|item| (item.x, item.y, item.width, item.height))
+            .collect();
+        if items.len() < 2 {
+            return;
+        }
+        let min_x = items.iter().map(|item| item.0).fold(f64::INFINITY, f64::min);
+        let max_x = items
+            .iter()
+            .map(|item| item.0 + item.2)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let min_y = items.iter().map(|item| item.1).fold(f64::INFINITY, f64::min);
+        let max_y = items
+            .iter()
+            .map(|item| item.1 + item.3)
+            .fold(f64::NEG_INFINITY, f64::max);
+        self.push_undo(id);
+        if let Some(note) = self.notes.iter_mut().find(|note| note.document.id == id) {
+            for item in &mut note.document.items {
+                if !selected.contains(&item.id) || item.anchor.is_some() {
+                    continue;
+                }
+                match alignment {
+                    "left" => item.x = min_x,
+                    "center" => item.x = (min_x + max_x - item.width) / 2.0,
+                    "right" => item.x = max_x - item.width,
+                    "top" => item.y = min_y,
+                    "middle" => item.y = (min_y + max_y - item.height) / 2.0,
+                    "bottom" => item.y = max_y - item.height,
+                    _ => {}
+                }
+            }
+        }
+        self.mark_dirty(id);
+    }
+
+    fn distribute_selection(&mut self, horizontal: bool) {
+        let Some(id) = self.active else { return };
+        let selected = self.selection_items();
+        let Some(note) = self.active_note() else { return };
+        let mut items: Vec<_> = note
+            .document
+            .items
+            .iter()
+            .filter(|item| selected.contains(&item.id) && item.anchor.is_none())
+            .map(|item| (item.id, item.x, item.y, item.width, item.height))
+            .collect();
+        if items.len() < 3 {
+            return;
+        }
+        if horizontal {
+            items.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+            let left = items.first().map(|item| item.1).unwrap_or(0.0);
+            let right = items
+                .iter()
+                .map(|item| item.1 + item.3)
+                .fold(f64::NEG_INFINITY, f64::max);
+            let total_width: f64 = items.iter().map(|item| item.3).sum();
+            let gap = (right - left - total_width) / (items.len() - 1) as f64;
+            self.push_undo(id);
+            if let Some(note) = self.notes.iter_mut().find(|note| note.document.id == id) {
+                let mut cursor = left;
+                for (item_id, _, _, width, _) in &items {
+                    if let Some(item) = note.document.item_mut(*item_id) {
+                        item.x = cursor;
+                    }
+                    cursor += width + gap;
+                }
+            }
+        } else {
+            items.sort_by(|a, b| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal));
+            let top = items.first().map(|item| item.2).unwrap_or(0.0);
+            let bottom = items
+                .iter()
+                .map(|item| item.2 + item.4)
+                .fold(f64::NEG_INFINITY, f64::max);
+            let total_height: f64 = items.iter().map(|item| item.4).sum();
+            let gap = (bottom - top - total_height) / (items.len() - 1) as f64;
+            self.push_undo(id);
+            if let Some(note) = self.notes.iter_mut().find(|note| note.document.id == id) {
+                let mut cursor = top;
+                for (item_id, _, _, _, height) in &items {
+                    if let Some(item) = note.document.item_mut(*item_id) {
+                        item.y = cursor;
+                    }
+                    cursor += height + gap;
+                }
+            }
+        }
+        self.mark_dirty(id);
+    }
+
+    fn handle_canvas_keys(&mut self, ctx: &egui::Context) {
+        if self.editor.selected.is_empty()
+            || self.editor.editing.is_some()
+            || ctx.wants_keyboard_input()
+        {
+            return;
+        }
+        let Some(id) = self.active else { return };
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            self.editor.selected.clear();
+            return;
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Delete))
+            || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Backspace))
+        {
+            self.delete_selection();
+            return;
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::G)) {
+            self.group_selection();
+            return;
+        }
+        if ctx.input_mut(|i| {
+            i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::G)
+        }) {
+            self.ungroup_selection();
+            return;
+        }
+
+        let alt = ctx.input(|i| i.modifiers.alt);
+        let step = if ctx.input(|i| i.modifiers.shift) { 10.0 } else { 1.0 };
+        let mut dx = 0.0;
+        let mut dy = 0.0;
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft))
+            || ctx.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowLeft))
+        {
+            dx = -step;
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight))
+            || ctx.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowRight))
+        {
+            dx = step;
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp))
+            || ctx.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowUp))
+        {
+            dy = -step;
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown))
+            || ctx.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown))
+        {
+            dy = step;
+        }
+        if dx == 0.0 && dy == 0.0 {
+            return;
+        }
+        let selected = self.selection_items();
+        self.push_undo(id);
+        if let Some(note) = self.notes.iter_mut().find(|note| note.document.id == id) {
+            for item in &mut note.document.items {
+                if !selected.contains(&item.id) || item.is_locked() || item.anchor.is_some() {
+                    continue;
+                }
+                if alt {
+                    item.width = (item.width + dx).max(120.0);
+                    item.height = (item.height + dy).max(80.0);
+                } else {
+                    item.x = (item.x + dx).max(0.0);
+                    item.y = (item.y + dy).max(0.0);
+                }
+            }
+        }
+        self.mark_dirty(id);
+    }
+
+    fn selection_toolbar(&mut self, ui: &mut Ui) {
+        let selected = self.selection_items();
+        if selected.is_empty() {
+            return;
+        }
+        let any_group = self
+            .active_note()
+            .map(|note| {
+                note.document
+                    .items
+                    .iter()
+                    .any(|item| selected.contains(&item.id) && item.group_id.is_some())
+            })
+            .unwrap_or(false);
+        let all_locked = self
+            .active_note()
+            .map(|note| {
+                let items: Vec<_> = note
+                    .document
+                    .items
+                    .iter()
+                    .filter(|item| selected.contains(&item.id))
+                    .collect();
+                !items.is_empty() && items.iter().all(|item| item.is_locked())
+            })
+            .unwrap_or(false);
+        egui::Frame::NONE
+            .fill(self.palette.panel)
+            .inner_margin(egui::Margin::symmetric(10, 4))
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(format!("{} selected", selected.len()))
+                            .small()
+                            .color(self.palette.muted),
+                    );
+                    if selected.len() > 1 && ui.small_button("Group").clicked() {
+                        self.group_selection();
+                    }
+                    if any_group && ui.small_button("Ungroup").clicked() {
+                        self.ungroup_selection();
+                    }
+                    if ui
+                        .small_button(if all_locked { "Unlock" } else { "Lock" })
+                        .clicked()
+                    {
+                        self.toggle_lock_selection();
+                    }
+                    ui.menu_button("Align", |ui| {
+                        for (label, key) in [
+                            ("Left", "left"),
+                            ("Centre", "center"),
+                            ("Right", "right"),
+                            ("Top", "top"),
+                            ("Middle", "middle"),
+                            ("Bottom", "bottom"),
+                        ] {
+                            if ui.button(label).clicked() {
+                                self.align_selection(key);
+                                ui.close_menu();
+                            }
+                        }
+                    });
+                    ui.menu_button("Distribute", |ui| {
+                        if ui.button("Horizontally").clicked() {
+                            self.distribute_selection(true);
+                            ui.close_menu();
+                        }
+                        if ui.button("Vertically").clicked() {
+                            self.distribute_selection(false);
+                            ui.close_menu();
+                        }
+                    });
+                    if ui.small_button("Delete").clicked() {
+                        self.delete_selection();
+                    }
+                    if ui.small_button("Clear").clicked() {
+                        self.editor.selected.clear();
+                    }
+                });
+            });
     }
 
     fn copy_library(&mut self) {
@@ -961,6 +1433,7 @@ impl InkdownApp {
         self.commit_active_edit();
         match command {
             Command::New => self.new_note(None),
+            Command::DailyNote => self.open_daily_note(),
             Command::NewFromTemplate(name) => {
                 let template = self.repo.templates().into_iter().find(|(n, _)| n == &name);
                 if let Some((_, document)) = template {
@@ -1011,6 +1484,7 @@ impl InkdownApp {
             Command::Versions => self.show_versions = true,
             Command::Outline => self.show_outline = true,
             Command::Properties => self.open_properties(),
+            Command::Backlinks => self.show_backlinks = true,
             Command::NoteGraph => {
                 self.show_note_graph = true;
                 self.rebuild_graph();
@@ -1056,7 +1530,12 @@ impl InkdownApp {
     }
 
     fn refresh_theme(&mut self) {
-        self.palette = Palette::for_mode(self.settings.dark, self.settings.color_vision);
+        self.palette = Palette::for_mode(
+            self.settings.dark,
+            self.settings.color_vision,
+            self.settings.reading_aid,
+        )
+        .with_accessibility(self.settings.high_contrast, self.settings.reduce_transparency);
         self.theme_dirty = true;
     }
 
@@ -1120,6 +1599,10 @@ impl InkdownApp {
             ui.menu_button("File", |ui| {
                 if ui.button("New note").clicked() {
                     command = Some(Command::New);
+                    ui.close_menu();
+                }
+                if ui.button("Today’s daily note").clicked() {
+                    command = Some(Command::DailyNote);
                     ui.close_menu();
                 }
                 let templates = self.repo.templates();
@@ -1261,6 +1744,10 @@ impl InkdownApp {
                 }
                 if ui.button("Note properties…").clicked() {
                     command = Some(Command::Properties);
+                    ui.close_menu();
+                }
+                if ui.button("Backlinks").clicked() {
+                    command = Some(Command::Backlinks);
                     ui.close_menu();
                 }
                 if ui.button("Version history").clicked() {
@@ -1775,6 +2262,38 @@ impl InkdownApp {
                             }
                         });
                     ui.end_row();
+                    ui.label("Reading aid");
+                    egui::ComboBox::from_id_salt("reading-aid")
+                        .selected_text(self.settings.reading_aid.display_name())
+                        .show_ui(ui, |ui| {
+                            for aid in ReadingAid::ALL {
+                                if ui
+                                    .selectable_label(
+                                        self.settings.reading_aid == aid,
+                                        aid.display_name(),
+                                    )
+                                    .on_hover_text(aid.summary())
+                                    .clicked()
+                                {
+                                    self.settings.reading_aid = aid;
+                                    self.refresh_theme();
+                                    theme::apply(ctx, &self.palette, self.settings.ui_scale);
+                                }
+                            }
+                        });
+                    ui.end_row();
+                    ui.label("Accessibility");
+                    ui.vertical(|ui| {
+                        if ui.checkbox(&mut self.settings.high_contrast, "Increase contrast").changed() {
+                            self.refresh_theme();
+                            theme::apply(ctx, &self.palette, self.settings.ui_scale);
+                        }
+                        if ui.checkbox(&mut self.settings.reduce_transparency, "Reduce transparency").changed() {
+                            self.refresh_theme();
+                            theme::apply(ctx, &self.palette, self.settings.ui_scale);
+                        }
+                    });
+                    ui.end_row();
                     ui.label("Sidebar");
                     ui.checkbox(&mut self.settings.show_sidebar, "Show notes sidebar");
                     ui.end_row();
@@ -1822,7 +2341,10 @@ impl InkdownApp {
                         ("Ctrl+Z / Ctrl+Shift+Z", "Undo / redo"),
                         ("Ctrl+= / Ctrl+-", "Zoom page"),
                         ("Ctrl+P", "Export the note as PDF"),
-                        ("Esc", "Finish editing a block"),
+                        ("Ctrl+G / Ctrl+Shift+G", "Group or ungroup selected objects"),
+                        ("Arrows / Alt+Arrows", "Nudge or resize selected objects"),
+                        ("Delete", "Remove selected objects"),
+                        ("Esc", "Finish editing a block, or clear the selection"),
                     ] {
                         ui.label(RichText::new(shortcut).monospace());
                         ui.label(action);
@@ -2322,6 +2844,55 @@ impl InkdownApp {
         }
     }
 
+    fn backlinks_window(&mut self, ctx: &egui::Context) {
+        let Some(id) = self.active else { return };
+        let mut open = self.show_backlinks;
+        let links = search::backlinks(&self.documents(), id);
+        egui::Window::new("Backlinks")
+            .open(&mut open)
+            .default_width(430.0)
+            .show(ctx, |ui| {
+                if links.is_empty() {
+                    ui.label(
+                        RichText::new("No other note links to or mentions this title yet.")
+                            .color(self.palette.muted),
+                    );
+                    return;
+                }
+                let linked = links.iter().filter(|link| link.linked).count();
+                ui.label(
+                    RichText::new(format!("{linked} linked · {} unlinked", links.len() - linked))
+                        .small()
+                        .color(self.palette.faint),
+                );
+                ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
+                    let mut open_note = None;
+                    for link in &links {
+                        ui.horizontal(|ui| {
+                            ui.label(if link.linked { "→" } else { "·" });
+                            if ui
+                                .add(egui::Button::new(RichText::new(&link.title).strong()).frame(false))
+                                .clicked()
+                            {
+                                open_note = Some(link.document_id);
+                            }
+                        });
+                        ui.label(
+                            RichText::new(&link.snippet)
+                                .small()
+                                .color(self.palette.muted),
+                        );
+                        ui.separator();
+                    }
+                    if let Some(id) = open_note {
+                        self.open(id);
+                        self.show_backlinks = false;
+                    }
+                });
+            });
+        self.show_backlinks = open;
+    }
+
     fn graph_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_note_graph;
         egui::Window::new("Note graph")
@@ -2387,7 +2958,10 @@ impl InkdownApp {
                         ("Ctrl+W", "Close tab"),
                         ("Ctrl+= / -", "Zoom page"),
                         ("Ctrl+P", "Export PDF"),
-                        ("Esc", "Finish editing"),
+                        ("Ctrl+G / Ctrl+Shift+G", "Group / ungroup selection"),
+                        ("Arrows / Alt+Arrows", "Nudge / resize selection"),
+                        ("Delete", "Delete selection"),
+                        ("Esc", "Finish editing or clear selection"),
                         ("Ctrl+Enter", "Finish editing"),
                         ("Click a block", "Edit its Markdown"),
                         ("Right-click object", "Chart, graph and item actions"),
@@ -2666,6 +3240,7 @@ impl eframe::App for InkdownApp {
         if std::mem::take(&mut self.theme_dirty) {
             theme::apply(ctx, &self.palette, self.settings.ui_scale);
         }
+        self.handle_canvas_keys(ctx);
         // Global keyboard shortcuts.
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::N)) {
             self.new_note(None);
@@ -2783,6 +3358,7 @@ impl eframe::App for InkdownApp {
                     .show_inside(ui, |ui| {
                         self.tab_bar(ui);
                     });
+                self.selection_toolbar(ui);
                 if self.active.is_some() {
                     ScrollArea::vertical()
                         .id_salt("document-scroll")
@@ -2835,6 +3411,7 @@ impl eframe::App for InkdownApp {
         self.trash_window(ctx);
         self.outline_window(ctx);
         self.properties_window(ctx);
+        self.backlinks_window(ctx);
         self.graph_window(ctx);
         self.about_window(ctx);
         self.shortcuts_window(ctx);
@@ -2862,7 +3439,7 @@ impl eframe::App for InkdownApp {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.commit_active_edit();
-        self.settings.save();
+        self.save_session();
         self.save_all();
     }
 }
@@ -2908,6 +3485,7 @@ fn collect_block_image_names(block: &inkdown_core::markdown::Block, names: &mut 
             }
         }
         Block::Callout { text, .. } => collect_inline_image_names(text, names),
+        Block::Footnote { text, .. } => collect_inline_image_names(text, names),
         Block::Table { headers, rows, .. } => {
             for cell in headers.iter().chain(rows.iter().flatten()) {
                 collect_inline_image_names(cell, names);

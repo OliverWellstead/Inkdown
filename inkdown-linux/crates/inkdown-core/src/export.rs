@@ -5,6 +5,7 @@
 //! shared note cannot run code in a recipient's browser.
 
 use crate::markdown::{self, Alignment, Block, Inline};
+use crate::mermaid;
 use crate::models::{CanvasDocument, ChartData};
 
 pub fn markdown(document: &CanvasDocument) -> String {
@@ -21,6 +22,9 @@ pub fn html(document: &CanvasDocument, dark: bool) -> String {
             a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal)
         }
     });
+
+    let toc = table_of_contents(&ordered);
+    body.push_str(&toc);
 
     if let Some(frontmatter) = &document.frontmatter {
         if !frontmatter.is_empty() {
@@ -102,8 +106,17 @@ figcaption {{ color: {muted}; font-size: 0.9em; }}
 .callout {{ background: {panel}; border-left: 3px solid {accent}; padding: 0.7em 1em; border-radius: 4px; }}
 .math {{ font-family: "Latin Modern Math", "STIX Two Math", "DejaVu Serif", serif; font-style: italic; }}
 .math.block {{ display: block; text-align: center; margin: 1.4em 0; font-size: 1.15em; }}
+.footnote {{ font-size: 0.86em; color: {muted}; margin: 0.5em 0; }}
+.footnote-ref {{ font-size: 0.72em; vertical-align: super; }}
 aside.note {{ background: {panel}; padding: 1em; border-radius: 6px; }}
 dl.properties {{ display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-family: ui-sans-serif, sans-serif; font-size: 0.88em; color: {muted}; }}
+.toc {{ margin: 1em 0 1.5em; padding: 12px 16px; border: 1px solid {border}; border-radius: 6px; font-family: ui-sans-serif, sans-serif; font-size: 0.9em; }}
+.toc a {{ display: block; margin: 2px 0; }}
+.toc .level-2 {{ margin-left: 14px; }}
+.toc .level-3 {{ margin-left: 28px; }}
+.toc .level-4, .toc .level-5, .toc .level-6 {{ margin-left: 42px; }}
+figure.mermaid-diagram {{ text-align: center; }}
+figure.mermaid-diagram svg {{ max-width: 100%; height: auto; }}
 </style>
 </head>
 <body><main>
@@ -150,7 +163,11 @@ pub fn blocks_html(source: &str, _title: &str) -> String {
         match block {
             Block::Heading { level, text } => {
                 let level = level.clamp(1, 6);
-                output.push_str(&format!("<h{level}>{}</h{level}>\n", inline_html(&text)));
+                output.push_str(&format!(
+                    "<h{level} id=\"heading-{}\">{}</h{level}>\n",
+                    heading_slug(&text),
+                    inline_html(&text)
+                ));
             }
             Block::Paragraph(text) => {
                 output.push_str(&format!("<p>{}</p>\n", inline_html(&text)));
@@ -235,12 +252,149 @@ pub fn blocks_html(source: &str, _title: &str) -> String {
                     output.push_str(&format!("<p><code>![[{}]]</code></p>\n", escape_html(&name)));
                 }
             }
-            Block::Mermaid(text) => {
-                output.push_str(&format!("<pre class=\"mermaid\">{}</pre>\n", escape_html(&text)));
-            }
+            Block::Mermaid(text) => match mermaid_svg(&text) {
+                Some(svg) => output.push_str(&format!(
+                    "<figure class=\"mermaid-diagram\">{svg}</figure>\n"
+                )),
+                None => output.push_str(&format!(
+                    "<pre class=\"mermaid\">{}</pre>\n",
+                    escape_html(&text)
+                )),
+            },
             Block::Html(text) => output.push_str(&sanitize_html(&text)),
+            Block::Footnote { id, text } => output.push_str(&format!(
+                "<div class=\"footnote\" id=\"fn-{}\"><sup>{}</sup> {}</div>\n",
+                escape_html(&id),
+                escape_html(&id),
+                inline_html(&text)
+            )),
         }
     }
+    output
+}
+
+/// Renders the native flowchart subset as an inline SVG so exported HTML
+/// never needs a script or a network request to show a diagram.
+fn mermaid_svg(source: &str) -> Option<String> {
+    let diagram = mermaid::layout(source)?;
+    let mut svg = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {:.0} {:.0}\" role=\"img\">",
+        diagram.width.ceil(),
+        diagram.height.ceil()
+    );
+    for edge in &diagram.edges {
+        let Some(((from_x, from_y), (to_x, to_y))) = mermaid::edge_points(&diagram, edge) else {
+            continue;
+        };
+        svg.push_str(&format!(
+            "<line x1=\"{from_x:.1}\" y1=\"{from_y:.1}\" x2=\"{to_x:.1}\" y2=\"{to_y:.1}\" stroke=\"#776f63\" stroke-width=\"{}\"{}/>",
+            if edge.thick { 2.2 } else { 1.1 },
+            if edge.dotted { " stroke-dasharray=\"5 4\"" } else { "" }
+        ));
+        let dx = to_x - from_x;
+        let dy = to_y - from_y;
+        let length = (dx * dx + dy * dy).sqrt().max(0.001);
+        let (ux, uy) = (dx / length, dy / length);
+        let (nx, ny) = (-uy, ux);
+        let base_x = to_x - ux * 8.0;
+        let base_y = to_y - uy * 8.0;
+        svg.push_str(&format!(
+            "<polygon points=\"{to_x:.1},{to_y:.1} {:.1},{:.1} {:.1},{:.1}\" fill=\"#776f63\"/>",
+            base_x + nx * 3.5,
+            base_y + ny * 3.5,
+            base_x - nx * 3.5,
+            base_y - ny * 3.5
+        ));
+        if !edge.label.is_empty() {
+            svg.push_str(&format!(
+                "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"10\" fill=\"#776f63\">{}</text>",
+                from_x + dx / 2.0,
+                from_y + dy / 2.0 - 5.0,
+                escape_html(&edge.label)
+            ));
+        }
+    }
+    for node in &diagram.nodes {
+        let label = escape_html(&node.label);
+        let font_size = (node.height * 0.30).clamp(9.0, 14.0);
+        match node.shape {
+            mermaid::NodeShape::Diamond => {
+                let cx = node.x + node.width / 2.0;
+                let cy = node.y + node.height / 2.0;
+                svg.push_str(&format!(
+                    "<polygon points=\"{cx:.1},{:.1} {:.1},{cy:.1} {cx:.1},{:.1} {:.1},{cy:.1}\" fill=\"#fffdf8\" stroke=\"#5c564c\" stroke-width=\"1.2\"/>",
+                    node.y,
+                    node.x + node.width,
+                    node.y + node.height,
+                    node.x
+                ));
+            }
+            _ => {
+                let radius = match node.shape {
+                    mermaid::NodeShape::Rectangle => 4.0,
+                    mermaid::NodeShape::Rounded => 9.0,
+                    mermaid::NodeShape::Stadium => node.height / 2.0,
+                    mermaid::NodeShape::Diamond => 0.0,
+                };
+                svg.push_str(&format!(
+                    "<rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"{radius:.1}\" fill=\"#fffdf8\" stroke=\"#5c564c\" stroke-width=\"1.2\"/>" ,
+                    node.x, node.y, node.width, node.height
+                ));
+            }
+        }
+        svg.push_str(&format!(
+            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"sans-serif\" font-size=\"{font_size:.1}\" fill=\"#25221c\">{label}</text>",
+            node.x + node.width / 2.0,
+            node.y + node.height / 2.0
+        ));
+    }
+    svg.push_str("</svg>");
+    Some(svg)
+}
+
+fn heading_slug(source: &str) -> String {
+    let text = markdown::plain_text(source);
+    let mut slug = String::new();
+    for character in text.chars() {
+        if character.is_ascii_alphanumeric() {
+            slug.push(character.to_ascii_lowercase());
+        } else if (character.is_whitespace() || character == '-') && !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    let slug = slug.trim_matches('-');
+    if slug.is_empty() {
+        "section".into()
+    } else {
+        slug.chars().take(60).collect()
+    }
+}
+
+fn table_of_contents(items: &[crate::models::CanvasItem]) -> String {
+    let mut headings: Vec<(usize, String, String)> = Vec::new();
+    for item in items {
+        let Some(paragraph) = item.paragraph_data() else {
+            continue;
+        };
+        for block in markdown::parse(&paragraph.markdown) {
+            if let Block::Heading { level, text } = block {
+                headings.push((level, text.clone(), heading_slug(&text)));
+            }
+        }
+    }
+    if headings.is_empty() {
+        return String::new();
+    }
+    let mut output = String::from("<nav class=\"toc\"><strong>Contents</strong>\n");
+    for (level, text, slug) in headings {
+        output.push_str(&format!(
+            "<a class=\"level-{}\" href=\"#heading-{}\">{}</a>\n",
+            level.clamp(1, 6),
+            slug,
+            escape_html(&markdown::plain_text(&text))
+        ));
+    }
+    output.push_str("</nav>\n");
     output
 }
 
@@ -301,6 +455,11 @@ fn inline_tokens_html(tokens: &[Inline]) -> String {
                     escape_html(alt)
                 ));
             }
+            Inline::FootnoteRef(id) => output.push_str(&format!(
+                "<sup class=\"footnote-ref\"><a href=\"#fn-{}\">{}</a></sup>",
+                escape_html(id),
+                escape_html(id)
+            )),
         }
     }
     output
@@ -511,5 +670,37 @@ mod tests {
     #[test]
     fn markdown_export_contains_text() {
         assert!(markdown(&document()).contains("# Title"));
+    }
+
+    #[test]
+    fn html_has_a_linked_table_of_contents() {
+        let output = html(&document(), false);
+        assert!(output.contains("<nav class=\"toc\">"));
+        assert!(output.contains("href=\"#heading-title\""));
+        assert!(output.contains("id=\"heading-title\""));
+    }
+
+    #[test]
+    fn mermaid_flowcharts_export_as_inline_svg() {
+        let svg = mermaid_svg("graph TD\nA[Start] --> B[Done]").unwrap();
+        assert!(svg.starts_with("<svg"));
+        assert!(svg.contains("Start"));
+        assert!(svg.contains("<line"));
+        assert!(svg.contains("</svg>"));
+        assert!(!svg.contains("<script"));
+    }
+
+    #[test]
+    fn unsupported_mermaid_keeps_its_source() {
+        let mut document = CanvasDocument::default();
+        document.items.push(CanvasItem::paragraph(
+            "```mermaid\nsequenceDiagram\nA->>B: hi\n```",
+            0.0,
+            0.0,
+            600.0,
+        ));
+        let output = html(&document, false);
+        assert!(output.contains("<pre class=\"mermaid\">"));
+        assert!(output.contains("sequenceDiagram"));
     }
 }

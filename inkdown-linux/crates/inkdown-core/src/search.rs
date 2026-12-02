@@ -121,6 +121,64 @@ pub fn snippet_for(text: &str, needle: &str, radius: usize) -> Option<String> {
     Some(snippet.replace('\n', " "))
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Backlink {
+    pub document_id: Uuid,
+    pub title: String,
+    pub snippet: String,
+    /// True for an explicit `[[wiki link]]`; false for a plain-text mention.
+    pub linked: bool,
+}
+
+/// Finds notes that link to, or mention, the target note by title.
+pub fn backlinks(documents: &[CanvasDocument], target_id: Uuid) -> Vec<Backlink> {
+    let Some(target) = documents.iter().find(|document| document.id == target_id) else {
+        return Vec::new();
+    };
+    let title = target.title.trim();
+    if title.is_empty() {
+        return Vec::new();
+    }
+    let needle = title.to_lowercase();
+    let mut results = Vec::new();
+    for document in documents {
+        if document.id == target_id {
+            continue;
+        }
+        let mut linked = false;
+        let mut mention = None;
+        for item in &document.items {
+            let text = if let Some(paragraph) = item.paragraph_data() {
+                paragraph.markdown.as_str()
+            } else if let Some(text_box) = item.text_box_data() {
+                text_box.text.as_str()
+            } else {
+                continue;
+            };
+            let has_link = crate::note_graph::wiki_links(text)
+                .iter()
+                .any(|target| target.eq_ignore_ascii_case(title));
+            linked |= has_link;
+            if has_link || mention.is_none() {
+                let plain = markdown::plain_text(text);
+                if let Some(snippet) = snippet_for(&plain, &needle, 110) {
+                    mention = Some(snippet);
+                }
+            }
+        }
+        if let Some(snippet) = mention {
+            results.push(Backlink {
+                document_id: document.id,
+                title: document.title.clone(),
+                snippet,
+                linked,
+            });
+        }
+    }
+    results.sort_by(|a, b| b.linked.cmp(&a.linked).then_with(|| a.title.cmp(&b.title)));
+    results
+}
+
 /// Replaces every case-insensitive occurrence in prose and text boxes.
 pub fn replace_all(document: &mut CanvasDocument, query: &str, replacement: &str) -> usize {
     let needle = query.trim().to_lowercase();
@@ -277,5 +335,27 @@ mod tests {
         let replaced = replace_all(&mut document, "istanbul", "x");
         assert_eq!(replaced, 0);
         assert_eq!(document.items[0].paragraph_data().unwrap().markdown, "İstanbul");
+    }
+
+    #[test]
+    fn backlinks_distinguish_links_from_mentions() {
+        let target = note("Alpha", "The target");
+        let id = target.id;
+        let linked = note("Linked", "See [[Alpha]] for the summary");
+        let mention = note("Mention", "Alpha appears in this sentence");
+        let unrelated = note("Other", "Nothing");
+        let results = backlinks(&[target, linked, mention, unrelated], id);
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0].title, "Linked");
+        assert!(results[0].linked);
+        assert_eq!(results[1].title, "Mention");
+        assert!(!results[1].linked);
+    }
+
+    #[test]
+    fn backlinks_ignore_the_note_itself_and_empty_titles() {
+        let target = note("", "Self");
+        let id = target.id;
+        assert!(backlinks(&[target], id).is_empty());
     }
 }
