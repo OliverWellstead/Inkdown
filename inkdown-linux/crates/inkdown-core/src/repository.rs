@@ -418,6 +418,8 @@ impl NotesRepository {
         fs::remove_file(url)?;
         if let Some(id) = document_id {
             self.delete_backups_for(id);
+            // A note deleted for good must not survive in version history.
+            let _ = fs::remove_dir_all(self.versions_dir().join(id.to_string()));
         }
         Ok(())
     }
@@ -675,40 +677,44 @@ impl NotesRepository {
         None
     }
 
-    /// Removes images that no live, trashed or saved-template document uses.
-    /// Returns the names that were moved to `.images-trash`.
-    pub fn cleanup_unreferenced_images(&self) -> Vec<String> {
-        let mut referenced = BTreeSet::new();
-        let mut documents = Vec::new();
-        documents.extend(self.load_all().documents);
+    /// Removes images that no live, trashed, saved-template, backup or version
+    /// document uses. Returns the names that were moved to `.images-trash`.
+    ///
+    /// Cleanup refuses to run when a note cannot be read: an unreadable note
+    /// may reference any image, so moving files then could break it.
+    pub fn cleanup_unreferenced_images(&self) -> Result<Vec<String>> {
+        let report = self.load_all();
+        if let Some(error) = report.errors.first() {
+            return message(format!(
+                "Some notes couldn’t be read, so no images were removed ({error})."
+            ));
+        }
+        let mut documents = report.documents;
         documents.extend(self.trashed_documents());
-        documents.extend(self.templates().into_iter().map(|(_, doc)| StoredDocument {
-            document: doc,
+        documents.extend(self.templates().into_iter().map(|(_, document)| StoredDocument {
+            document,
             url: PathBuf::new(),
             folder: String::new(),
         }));
+        documents.extend(self.backed_up_documents());
+        documents.extend(self.version_documents());
+
+        let mut referenced = BTreeSet::new();
         for stored in &documents {
             for item in &stored.document.items {
                 if let Some(image) = item.image_data() {
-                    referenced.insert(image.file_name.clone());
+                    record_image_reference(&image.file_name, &mut referenced);
                 }
                 if let Some(paragraph) = item.paragraph_data() {
-                    for block in crate::markdown::parse(&paragraph.markdown) {
-                        match block {
-                            crate::markdown::Block::Image { source, .. } => {
-                                referenced.insert(source);
-                            }
-                            crate::markdown::Block::Embed(source) => {
-                                referenced.insert(source);
-                            }
-                            _ => {}
-                        }
-                    }
+                    record_inline_image_references(&paragraph.markdown, &mut referenced);
+                }
+                if let Some(text_box) = item.text_box_data() {
+                    record_inline_image_references(&text_box.text, &mut referenced);
                 }
             }
         }
         let trash = self.folder.join(".images-trash");
-        let Ok(entries) = fs::read_dir(self.images_dir()) else { return Vec::new() };
+        let Ok(entries) = fs::read_dir(self.images_dir()) else { return Ok(Vec::new()) };
         let mut removed = Vec::new();
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
@@ -724,7 +730,22 @@ impl NotesRepository {
                 removed.push(name);
             }
         }
-        removed
+        Ok(removed)
+    }
+
+    fn backed_up_documents(&self) -> Vec<StoredDocument> {
+        self.documents_in(&self.backups_dir())
+    }
+
+    fn version_documents(&self) -> Vec<StoredDocument> {
+        let Ok(entries) = fs::read_dir(self.versions_dir()) else { return Vec::new() };
+        let mut documents = Vec::new();
+        for entry in entries.flatten() {
+            if entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+                documents.extend(self.documents_in(&entry.path()));
+            }
+        }
+        documents
     }
 
     pub fn import_image(&self, source: &Path) -> Result<ImageData> {
@@ -739,6 +760,50 @@ impl NotesRepository {
 
     pub fn recent_notes(&self, limit: usize) -> Vec<StoredDocument> {
         self.load_all().documents.into_iter().take(limit).collect()
+    }
+}
+
+fn record_inline_image_references(source: &str, referenced: &mut BTreeSet<String>) {
+    for token in crate::markdown::parse_inline(source) {
+        record_inline_image_token(&token, referenced);
+    }
+}
+
+fn record_inline_image_token(
+    token: &crate::markdown::Inline,
+    referenced: &mut BTreeSet<String>,
+) {
+    use crate::markdown::Inline;
+    match token {
+        Inline::Image { source, .. } => record_image_reference(source, referenced),
+        Inline::Emphasis(children)
+        | Inline::Strong(children)
+        | Inline::Strike(children)
+        | Inline::Highlight(children) => {
+            for child in children {
+                record_inline_image_token(child, referenced);
+            }
+        }
+        Inline::Link { text, .. } => {
+            for child in text {
+                record_inline_image_token(child, referenced);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn record_image_reference(raw: &str, referenced: &mut BTreeSet<String>) {
+    let value = raw.trim();
+    if value.is_empty() {
+        return;
+    }
+    referenced.insert(value.to_string());
+    if let Some(name) = Path::new(value).file_name().and_then(|name| name.to_str()) {
+        referenced.insert(name.to_string());
+        if let Some(stem) = Path::new(name).file_stem().and_then(|stem| stem.to_str()) {
+            referenced.insert(stem.to_string());
+        }
     }
 }
 
@@ -986,9 +1051,74 @@ mod tests {
             100.0,
         ));
         repository.save(&document, None, "").unwrap();
-        let removed_names = repository.cleanup_unreferenced_images();
+        let removed_names = repository.cleanup_unreferenced_images().unwrap();
         assert!(removed_names.contains(&removed));
         assert!(repository.resolve_image(&kept).is_some());
         assert!(repository.resolve_image(&removed).is_none());
+    }
+
+    #[test]
+    fn image_cleanup_keeps_inline_and_prefixed_references() {
+        let (_directory, repository) = repository();
+        let kept = repository.save_image("keep.png", &[1]).unwrap();
+        let embedded = repository.save_image("prefixed.png", &[2]).unwrap();
+        let mut document = note("Inline images");
+        document.items.push(CanvasItem::paragraph(
+            "See ![photo](images/keep.png) and ![[prefixed.png|300]].",
+            0.0,
+            0.0,
+            600.0,
+        ));
+        repository.save(&document, None, "").unwrap();
+        let removed = repository.cleanup_unreferenced_images().unwrap();
+        assert!(!removed.contains(&kept));
+        assert!(!removed.contains(&embedded));
+        assert!(repository.resolve_image(&kept).is_some());
+        assert!(repository.resolve_image(&embedded).is_some());
+    }
+
+    #[test]
+    fn image_cleanup_keeps_images_used_by_versions() {
+        let (_directory, repository) = repository();
+        let kept = repository.save_image("versioned.png", &[1]).unwrap();
+        let mut document = note("Versioned images");
+        document.items.push(CanvasItem::image(
+            ImageData { file_name: kept.clone(), alt_text: String::new() },
+            0.0,
+            0.0,
+            100.0,
+            100.0,
+        ));
+        let url = repository.save(&document, None, "").unwrap();
+        let store = crate::versions::VersionStore::new(repository.versions_dir());
+        assert!(store.capture(&document, Some("with image")).unwrap().is_some());
+
+        document.items.retain(|item| item.image_data().is_none());
+        repository.save(&document, Some(&url), "").unwrap();
+        let removed = repository.cleanup_unreferenced_images().unwrap();
+        assert!(!removed.contains(&kept));
+        assert!(repository.resolve_image(&kept).is_some());
+    }
+
+    #[test]
+    fn image_cleanup_stops_when_a_note_is_unreadable() {
+        let (_directory, repository) = repository();
+        let image = repository.save_image("keep.png", &[1]).unwrap();
+        fs::write(repository.folder.join("broken.inkdown"), b"not json").unwrap();
+        assert!(repository.cleanup_unreferenced_images().is_err());
+        assert!(repository.resolve_image(&image).is_some());
+    }
+
+    #[test]
+    fn permanent_delete_removes_version_history() {
+        let (_directory, repository) = repository();
+        let document = note("Versioned");
+        let url = repository.save(&document, None, "").unwrap();
+        let store = crate::versions::VersionStore::new(repository.versions_dir());
+        assert!(store.capture(&document, Some("kept")).unwrap().is_some());
+        repository.delete(&url).unwrap();
+        let trashed = repository.trashed_documents();
+        repository.delete_permanently(&trashed[0].url).unwrap();
+        assert!(store.snapshots(document.id).is_empty());
     }
 }

@@ -672,7 +672,8 @@ export function formatNumber(value: number): string {
 }
 
 function truncate(text: string, length: number): string {
-  return text.length > length ? `${text.slice(0, length - 1)}…` : text;
+  const characters = Array.from(text);
+  return characters.length > length ? `${characters.slice(0, length - 1).join("")}…` : text;
 }
 
 function quantile(sorted: number[], fraction: number): number {
@@ -723,6 +724,14 @@ function donutArc(
   start: number,
   end: number,
 ): string {
+  if (end - start >= Math.PI * 2 - 1e-6) {
+    // A full ring needs two arcs: a single arc whose endpoints coincide is
+    // omitted by SVG renderers, leaving the donut blank.
+    return (
+      `M${cx},${cy - outer}A${outer},${outer} 0 1 1 ${cx},${cy + outer}A${outer},${outer} 0 1 1 ${cx},${cy - outer}Z` +
+      `M${cx},${cy - inner}A${inner},${inner} 0 1 0 ${cx},${cy + inner}A${inner},${inner} 0 1 0 ${cx},${cy - inner}Z`
+    );
+  }
   const large = end - start > Math.PI ? 1 : 0;
   const o1 = { x: cx + Math.cos(start) * outer, y: cy + Math.sin(start) * outer };
   const o2 = { x: cx + Math.cos(end) * outer, y: cy + Math.sin(end) * outer };

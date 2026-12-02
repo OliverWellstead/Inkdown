@@ -118,6 +118,11 @@ struct RoadmapMarkdownTests {
         let toggled = MarkdownParser.togglingTask(in: source, taskIndex: 1)
         #expect(toggled?.contains("- [ ] two") == true)
         #expect(MarkdownParser.togglingTask(in: source, taskIndex: 9) == nil)
+
+        let withCode = "```\n- [ ] example\n```\n- [ ] real"
+        let toggledCode = MarkdownParser.togglingTask(in: withCode, taskIndex: 0)
+        #expect(toggledCode?.contains("- [ ] example") == true)
+        #expect(toggledCode?.contains("- [x] real") == true)
     }
 
     @Test func htmlExportContainsStructureAndEscapesHTML() {

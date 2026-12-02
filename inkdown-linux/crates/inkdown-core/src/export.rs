@@ -7,6 +7,7 @@
 use crate::markdown::{self, Alignment, Block, Inline};
 use crate::mermaid;
 use crate::models::{CanvasDocument, ChartData};
+use std::collections::HashMap;
 
 pub fn markdown(document: &CanvasDocument) -> String {
     document.markdown_export()
@@ -25,6 +26,7 @@ pub fn html(document: &CanvasDocument, dark: bool) -> String {
 
     let toc = table_of_contents(&ordered);
     body.push_str(&toc);
+    let mut anchors = HashMap::new();
 
     if let Some(frontmatter) = &document.frontmatter {
         if !frontmatter.is_empty() {
@@ -42,7 +44,7 @@ pub fn html(document: &CanvasDocument, dark: bool) -> String {
 
     for item in &ordered {
         if let Some(paragraph) = item.paragraph_data() {
-            body.push_str(&blocks_html(&paragraph.markdown, &document.title));
+            body.push_str(&blocks_html_with_anchors(&paragraph.markdown, &mut anchors));
         } else if let Some(image) = item.image_data() {
             body.push_str(&format!(
                 "<figure><img src=\"images/{}\" alt=\"{}\"><figcaption>{}</figcaption></figure>",
@@ -158,6 +160,10 @@ fn chart_html(chart: &ChartData) -> String {
 }
 
 pub fn blocks_html(source: &str, _title: &str) -> String {
+    blocks_html_with_anchors(source, &mut HashMap::new())
+}
+
+fn blocks_html_with_anchors(source: &str, anchors: &mut HashMap<String, usize>) -> String {
     let mut output = String::new();
     for block in markdown::parse(source) {
         match block {
@@ -165,7 +171,7 @@ pub fn blocks_html(source: &str, _title: &str) -> String {
                 let level = level.clamp(1, 6);
                 output.push_str(&format!(
                     "<h{level} id=\"heading-{}\">{}</h{level}>\n",
-                    heading_slug(&text),
+                    heading_slug_unique(&text, anchors),
                     inline_html(&text)
                 ));
             }
@@ -208,7 +214,9 @@ pub fn blocks_html(source: &str, _title: &str) -> String {
                 ));
             }
             Block::Code { language, content } => {
-                let language = language.map(|l| format!(" class=\"language-{l}\"")).unwrap_or_default();
+                let language = language
+                    .map(|l| format!(" class=\"language-{}\"", escape_html(&l)))
+                    .unwrap_or_default();
                 output.push_str(&format!("<pre><code{language}>{}</code></pre>\n", escape_html(&content)));
             }
             Block::Rule => output.push_str("<hr>\n"),
@@ -356,8 +364,8 @@ fn heading_slug(source: &str) -> String {
     let text = markdown::plain_text(source);
     let mut slug = String::new();
     for character in text.chars() {
-        if character.is_ascii_alphanumeric() {
-            slug.push(character.to_ascii_lowercase());
+        if character.is_alphanumeric() {
+            slug.extend(character.to_lowercase());
         } else if (character.is_whitespace() || character == '-') && !slug.ends_with('-') {
             slug.push('-');
         }
@@ -368,6 +376,18 @@ fn heading_slug(source: &str) -> String {
     } else {
         slug.chars().take(60).collect()
     }
+}
+
+fn heading_slug_unique(source: &str, anchors: &mut HashMap<String, usize>) -> String {
+    let base = heading_slug(source);
+    let count = anchors.entry(base.clone()).or_insert(0);
+    let slug = if *count == 0 {
+        base
+    } else {
+        format!("{base}-{}", *count)
+    };
+    *count += 1;
+    slug
 }
 
 fn table_of_contents(items: &[crate::models::CanvasItem]) -> String {
@@ -386,11 +406,12 @@ fn table_of_contents(items: &[crate::models::CanvasItem]) -> String {
         return String::new();
     }
     let mut output = String::from("<nav class=\"toc\"><strong>Contents</strong>\n");
-    for (level, text, slug) in headings {
+    let mut anchors = HashMap::new();
+    for (level, text, _) in headings {
         output.push_str(&format!(
             "<a class=\"level-{}\" href=\"#heading-{}\">{}</a>\n",
             level.clamp(1, 6),
-            slug,
+            heading_slug_unique(&text, &mut anchors),
             escape_html(&markdown::plain_text(&text))
         ));
     }
@@ -466,6 +487,11 @@ fn inline_tokens_html(tokens: &[Inline]) -> String {
 }
 
 pub fn safe_destination(destination: &str) -> bool {
+    // Browsers drop tabs and newlines from URLs, so `java\nscript:` must not
+    // slip past the scheme checks as if it were a relative path.
+    if destination.chars().any(char::is_control) {
+        return false;
+    }
     let trimmed = destination.trim().to_lowercase();
     if trimmed.starts_with("javascript:")
         || trimmed.starts_with("vbscript:")
@@ -599,24 +625,16 @@ fn strip_event_handlers(tag: &str) -> String {
         output.push(chars[index]);
         index += 1;
     }
-    let lower = output.to_ascii_lowercase();
-    if lower.contains("javascript:") || lower.contains("vbscript:") {
-        // Rebuild the tag without any attribute that carries a script URL.
-        let mut safe = String::new();
-        for piece in output.split('"') {
-            let piece_lower = piece.to_ascii_lowercase();
-            if piece_lower.contains("javascript:") || piece_lower.contains("vbscript:") {
-                if let Some(space) = safe.rfind(' ') {
-                    safe.truncate(space);
-                }
-            } else if !safe.is_empty() {
-                safe.push('"');
-                safe.push_str(piece);
-            } else {
-                safe.push_str(piece);
-            }
-        }
-        return safe;
+    // Browsers drop tabs and newlines from URLs, so inspect a compact copy and
+    // drop the whole tag rather than guess which attribute carried a script
+    // URL.
+    let compact: String = output
+        .to_ascii_lowercase()
+        .chars()
+        .filter(|character| !character.is_control())
+        .collect();
+    if compact.contains("javascript:") || compact.contains("vbscript:") {
+        return String::new();
     }
     output
 }
@@ -668,6 +686,16 @@ mod tests {
     }
 
     #[test]
+    fn rejects_control_characters_in_destinations_and_tags() {
+        assert!(!safe_destination("java\nscript:alert(1)"));
+        assert!(safe_destination("notes/page.md"));
+        let cleaned = sanitize_html("<a href=\"java\nscript:alert(1)\">bad</a>");
+        assert!(!cleaned.contains("script:"));
+        let mixed = sanitize_html("<a href=\"java\nscript:alert(1)\" title=\"javascript:x\">bad</a>");
+        assert!(!mixed.contains("java"));
+    }
+
+    #[test]
     fn markdown_export_contains_text() {
         assert!(markdown(&document()).contains("# Title"));
     }
@@ -681,6 +709,22 @@ mod tests {
     }
 
     #[test]
+    fn duplicate_and_unicode_headings_get_unique_anchors() {
+        let mut document = CanvasDocument::default();
+        document.items.push(CanvasItem::paragraph(
+            "# 日本語\n\n# 日本語\n\n# Résumé",
+            0.0,
+            0.0,
+            600.0,
+        ));
+        let output = html(&document, false);
+        assert!(output.contains("id=\"heading-日本語\""));
+        assert!(output.contains("id=\"heading-日本語-1\""));
+        assert!(output.contains("href=\"#heading-日本語-1\""));
+        assert!(output.contains("id=\"heading-résumé\""));
+    }
+
+    #[test]
     fn mermaid_flowcharts_export_as_inline_svg() {
         let svg = mermaid_svg("graph TD\nA[Start] --> B[Done]").unwrap();
         assert!(svg.starts_with("<svg"));
@@ -688,6 +732,20 @@ mod tests {
         assert!(svg.contains("<line"));
         assert!(svg.contains("</svg>"));
         assert!(!svg.contains("<script"));
+    }
+
+    #[test]
+    fn code_fence_language_is_escaped() {
+        let mut document = CanvasDocument::default();
+        document.items.push(CanvasItem::paragraph(
+            "```\"><img src=x>\ncode\n```",
+            0.0,
+            0.0,
+            600.0,
+        ));
+        let output = html(&document, false);
+        assert!(!output.contains("<img src=x>"));
+        assert!(output.contains("language-&quot;&gt;&lt;img src=x&gt;"));
     }
 
     #[test]

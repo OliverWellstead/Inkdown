@@ -411,5 +411,10 @@ extension NSColor {
 enum AppInfo {
     static let name = "Inkdown"
     static let tagline = "A native canvas for thinking"
-    static let version = "1.0.0"
+    /// Reads the packaged bundle version so the About/Settings label can never
+    /// drift from `Info.plist` again.
+    static var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+            ?? "0.1.1"
+    }
 }

@@ -155,7 +155,7 @@ impl Rgb {
 
     fn hex(source: &str) -> Rgb {
         let hex = source.trim().trim_start_matches('#');
-        if hex.len() != 6 {
+        if hex.len() != 6 || !hex.is_ascii() {
             return Rgb::INK;
         }
         let parse = |range: std::ops::Range<usize>| u8::from_str_radix(&hex[range], 16).ok();
@@ -3582,6 +3582,21 @@ mod tests {
 
     fn page_count(bytes: &[u8]) -> usize {
         text(bytes).matches("/Type /Page /Parent").count()
+    }
+
+    #[test]
+    fn malformed_colours_fall_back_without_panicking() {
+        assert_eq!(
+            Rgb::hex("#2f6b4f"),
+            Rgb {
+                r: 0x2f,
+                g: 0x6b,
+                b: 0x4f
+            }
+        );
+        assert_eq!(Rgb::hex("aαβc"), Rgb::INK);
+        assert_eq!(Rgb::hex("ααα"), Rgb::INK);
+        assert_eq!(Rgb::hex("nope"), Rgb::INK);
     }
 
     #[test]

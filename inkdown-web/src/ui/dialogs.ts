@@ -1161,6 +1161,7 @@ export function openFolderMenu(host: DialogHost, folder: string): void {
 // MARK: - Small helpers
 
 function truncate(text: string, length: number): string {
-  return text.length > length ? `${text.slice(0, length - 1)}…` : text;
+  const characters = Array.from(text);
+  return characters.length > length ? `${characters.slice(0, length - 1).join("")}…` : text;
 }
 

@@ -898,12 +898,60 @@ export function togglingTask(source: string, taskIndex: number): string | null {
   const lines = source.replace(/\r\n/g, "\n").split("\n");
   const pattern = /^(\s*(?:[-*+]|\d+[.)])\s+)\[( |x|X)\]/;
   let seen = 0;
+  let inFence = false;
+  let fenceMarker = "";
+  let firstContent = true;
+  let inFrontmatter = false;
+  let inCallout = false;
+
   for (let index = 0; index < lines.length; index += 1) {
-    const match = pattern.exec(lines[index]);
+    const raw = lines[index];
+    const trimmed = raw.trim();
+
+    if (firstContent && trimmed === "---") {
+      inFrontmatter = true;
+      firstContent = false;
+      continue;
+    }
+    firstContent = false;
+    if (inFrontmatter) {
+      if (trimmed === "---") inFrontmatter = false;
+      continue;
+    }
+
+    // The renderer shows fenced code verbatim, so its `- [ ]` lines are not
+    // checkboxes and must not consume a task index.
+    if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+      const marker = trimmed.slice(0, 3);
+      if (inFence && marker === fenceMarker) {
+        inFence = false;
+        fenceMarker = "";
+      } else if (!inFence) {
+        inFence = true;
+        fenceMarker = marker;
+      }
+      continue;
+    }
+    if (inFence) continue;
+
+    let candidate = raw;
+    if (/^\s*>/.test(raw)) {
+      // Callout bodies are rendered as nested Markdown (so their tasks get
+      // checkboxes); a plain blockquote is rendered inline and does not.
+      if (/^\s*>\s*\[!/.test(raw)) inCallout = true;
+      if (!inCallout) continue;
+      candidate = raw;
+      while (/^\s*>/.test(candidate)) candidate = candidate.replace(/^\s*>\s?/, "");
+    } else {
+      inCallout = false;
+    }
+
+    const match = pattern.exec(candidate);
     if (!match) continue;
     if (seen === taskIndex) {
       const checked = match[2].toLowerCase() === "x";
-      lines[index] = `${match[1]}[${checked ? " " : "x"}]${lines[index].slice(match[0].length)}`;
+      const prefix = raw.slice(0, raw.length - candidate.length);
+      lines[index] = `${prefix}${match[1]}[${checked ? " " : "x"}]${candidate.slice(match[0].length)}`;
       return lines.join("\n");
     }
     seen += 1;
@@ -1170,9 +1218,16 @@ const ENTITIES: Record<string, string> = {
   sup3: "³",
 };
 
+function decodeCodePoint(code: number, fallback: string): string {
+  // `String.fromCodePoint` throws on values outside Unicode, and a note may
+  // legitimately contain a malformed numeric entity such as `&#999999999;`.
+  if (!Number.isInteger(code) || code < 0 || code > 0x10ffff) return fallback;
+  return String.fromCodePoint(code);
+}
+
 export function decodeEntities(text: string): string {
   return text
     .replace(/&([a-zA-Z][a-zA-Z0-9]+);/g, (match, name: string) => ENTITIES[name.toLowerCase()] ?? match)
-    .replace(/&#(\d+);/g, (_match, raw: string) => String.fromCodePoint(Number(raw)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_match, raw: string) => String.fromCodePoint(parseInt(raw, 16)));
+    .replace(/&#(\d+);/g, (match, raw: string) => decodeCodePoint(Number(raw), match))
+    .replace(/&#x([0-9a-fA-F]+);/g, (match, raw: string) => decodeCodePoint(parseInt(raw, 16), match));
 }

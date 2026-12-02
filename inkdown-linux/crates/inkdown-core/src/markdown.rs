@@ -64,7 +64,10 @@ pub fn removing_comments(source: &str) -> String {
     let mut paragraph_start = 0;
     let mut index = 0;
     while index < source.len() {
-        if source[index..].starts_with("%%") {
+        // Advance by whole characters: byte-stepping into a multi-byte
+        // character would panic when slicing at a non-char boundary.
+        let Some(character) = source[index..].chars().next() else { break };
+        if character == '%' && source[index..].starts_with("%%") {
             let rest = &source[index + 2..];
             if let Some(close) = rest.find("%%") {
                 // Only treat it as a comment when no blank line intervenes.
@@ -77,7 +80,7 @@ pub fn removing_comments(source: &str) -> String {
                 }
             }
         }
-        index += 1;
+        index += character.len_utf8();
     }
     output.push_str(&source[paragraph_start..]);
     output
@@ -609,6 +612,26 @@ pub fn parse_inline(source: &str) -> Vec<Inline> {
 
         if character == '[' || (character == '!' && index + 1 < chars.len() && chars[index + 1] == '[') {
             let image = character == '!';
+            // Wiki embeds (`![[photo.png]]`) need their own branch: the generic
+            // bracket scan below would stop at the first `]` and keep the
+            // opening bracket in the target (`"[photo.png"`).
+            if image && index + 2 < chars.len() && chars[index + 2] == '[' {
+                if let Some(end) = find_sequence(&chars, index + 3, "]]" ) {
+                    let inner: String = chars[index + 3..end].iter().collect();
+                    let mut parts = inner.splitn(2, '|');
+                    let target = parts.next().unwrap_or("").trim().to_string();
+                    let alias = parts
+                        .next()
+                        .map(|value| value.trim().to_string())
+                        .filter(|value| !value.is_empty());
+                    if !target.is_empty() {
+                        flush!();
+                        tokens.push(Inline::Image { alt: alias.unwrap_or_default(), source: target });
+                        index = end + 2;
+                        continue;
+                    }
+                }
+            }
             let start = if image { index + 2 } else { index + 1 };
             if !image && index + 1 < chars.len() && chars[index + 1] == '[' {
                 if let Some(end) = find_sequence(&chars, start + 1, "]]") {
@@ -644,14 +667,6 @@ pub fn parse_inline(source: &str) -> Vec<Inline> {
                             });
                         }
                         index = close + 1;
-                        continue;
-                    }
-                }
-                if image {
-                    if let Some(embed) = parse_embed(&format!("![[{label}]]")) {
-                        flush!();
-                        tokens.push(Inline::Image { alt: String::new(), source: embed });
-                        index = end + 1;
                         continue;
                     }
                 }
@@ -906,8 +921,8 @@ pub fn title_candidate(source: &str) -> Option<String> {
             .trim_start_matches(|c: char| c == '#' || c == '*' || c == '_' || c == '>')
             .trim()
             .to_string();
-        if title.len() > 80 {
-            title.truncate(80);
+        if title.chars().count() > 80 {
+            title = title.chars().take(80).collect();
             title.push('…');
         }
         if !title.is_empty() {
@@ -959,9 +974,40 @@ pub fn toggle_task(source: &str, task_index: usize) -> Option<String> {
     let normalized = source.replace("\r\n", "\n");
     let mut lines: Vec<String> = normalized.split('\n').map(|s| s.to_string()).collect();
     let mut seen = 0;
+    let mut fence: Option<char> = None;
+    let mut in_html = false;
     for line in &mut lines {
+        let leading = line.trim_start();
+        if let Some(marker) = fence {
+            if leading.chars().take_while(|character| *character == marker).count() >= 3 {
+                fence = None;
+            }
+            continue;
+        }
+        if leading.starts_with("```") || leading.starts_with("~~~") {
+            fence = Some(if leading.starts_with('`') { '`' } else { '~' });
+            continue;
+        }
+        // HTML blocks are painted as text, so task-like lines inside them are
+        // not checkboxes and must not consume an index.
+        if in_html {
+            if leading.is_empty() {
+                in_html = false;
+            }
+            continue;
+        }
+        if leading.starts_with('<')
+            && !leading.starts_with("<http")
+            && !leading.starts_with("<mailto")
+        {
+            in_html = true;
+            continue;
+        }
         let expanded = line.replace('\t', "    ");
         let indent = expanded.chars().take_while(|c| *c == ' ').count();
+        if indent > 12 {
+            continue;
+        }
         let content = &expanded[indent..];
         let rest = if let Some(rest) = content
             .strip_prefix("- ")
@@ -971,7 +1017,7 @@ pub fn toggle_task(source: &str, task_index: usize) -> Option<String> {
             Some(rest)
         } else {
             let digits = content.chars().take_while(|c| c.is_ascii_digit()).count();
-            if digits > 0 {
+            if digits > 0 && digits <= 3 {
                 content[digits..]
                     .strip_prefix(". ")
                     .or_else(|| content[digits..].strip_prefix(") "))
@@ -1205,9 +1251,44 @@ mod tests {
     }
 
     #[test]
+    fn task_toggling_skips_fenced_code_and_html() {
+        let source = "```\n- [ ] example\n```\n<div>\n- [ ] markup\n</div>\n\n- [ ] real";
+        let updated = toggle_task(source, 0).unwrap();
+        assert!(updated.contains("- [ ] example"));
+        assert!(updated.contains("- [ ] markup"));
+        assert!(updated.contains("- [x] real"));
+    }
+
+    #[test]
     fn unclosed_comment_stays_literal() {
         assert!(removing_comments("%% alone").contains("%% alone"));
         assert_eq!(removing_comments("a %% hidden %% b"), "a  b");
+    }
+
+    #[test]
+    fn non_ascii_text_parses_without_panicking() {
+        assert_eq!(
+            parse("Café ☕ au lait"),
+            vec![Block::Paragraph("Café ☕ au lait".into())]
+        );
+        assert_eq!(parse("Café %% hidden %% lait").len(), 1);
+        let long = "é".repeat(90);
+        assert_eq!(title_candidate(&long).unwrap().chars().count(), 81);
+    }
+
+    #[test]
+    fn inline_wiki_image_embeds_keep_their_target() {
+        let tokens = parse_inline("before ![[photo.png]] after");
+        assert!(tokens
+            .iter()
+            .any(|token| matches!(token, Inline::Image { source, .. } if source == "photo.png")));
+        match &parse_inline("![[diagram.png|Architecture]]")[0] {
+            Inline::Image { alt, source } => {
+                assert_eq!(source, "diagram.png");
+                assert_eq!(alt, "Architecture");
+            }
+            other => panic!("unexpected {other:?}"),
+        }
     }
 
     #[test]
@@ -1232,3 +1313,4 @@ mod tests {
         assert_eq!(title_candidate("Just a line\nsecond").unwrap(), "Just a line");
     }
 }
+

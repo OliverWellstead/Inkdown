@@ -3713,7 +3713,12 @@ final class Workspace: ObservableObject {
         )
         var top: CGFloat = 0
         var hitTop: CGFloat = 0
+        var taskOffset = 0
         for block in layout.blocks {
+            // `togglingTask` numbers tasks across the whole paragraph, so count
+            // the checkboxes rendered by the blocks before this one.
+            let offsetBeforeBlock = taskOffset
+            defer { taskOffset += renderedTaskCount(in: block.block) }
             let bottom = top + block.height
             guard contentPoint.y >= hitTop, contentPoint.y < bottom else {
                 hitTop = bottom
@@ -3732,8 +3737,12 @@ final class Workspace: ObservableObject {
                 pasteboard.setString(content, forType: .string)
                 return true
             }
-            if case .bulletList(let items) = block.block,
-               items.contains(where: { $0.checked != nil }),
+            let taskItems: [MarkdownListItem]
+            switch block.block {
+            case .bulletList(let items), .orderedList(let items): taskItems = items
+            default: taskItems = []
+            }
+            if taskItems.contains(where: { $0.checked != nil }),
                let attributed = block.attributed {
                 let displayIndex = displayCharacterIndex(
                     attributed: attributed,
@@ -3764,10 +3773,13 @@ final class Workspace: ObservableObject {
                 // wrapped item occupies more than one display line, so the
                 // old line-to-item mapping toggled the wrong task.
                 let beforeLine = displayText.substring(to: lineRange.location) as NSString
-                let taskIndex = ["☐", "☑"].reduce(0) { count, marker in
+                let localIndex = ["☐", "☑"].reduce(0) { count, marker in
                     count + occurrences(of: marker, in: beforeLine)
                 }
-                if let updated = MarkdownParser.togglingTask(in: paragraph.markdown, taskIndex: taskIndex) {
+                if let updated = MarkdownParser.togglingTask(
+                    in: paragraph.markdown,
+                    taskIndex: offsetBeforeBlock + localIndex
+                ) {
                     updateParagraphMarkdown(id: item.id, markdown: updated)
                     return true
                 }
@@ -3776,6 +3788,15 @@ final class Workspace: ObservableObject {
         }
         guard let offset = textCaretOffset(for: item, at: point) else { return false }
         return openLink(in: paragraph.markdown, at: offset)
+    }
+
+    private func renderedTaskCount(in block: MarkdownBlock) -> Int {
+        switch block {
+        case .bulletList(let items), .orderedList(let items):
+            return items.filter { $0.checked != nil }.count
+        default:
+            return 0
+        }
     }
 
     private func occurrences(of marker: String, in text: NSString) -> Int {

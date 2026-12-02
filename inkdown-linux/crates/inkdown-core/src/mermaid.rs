@@ -164,7 +164,9 @@ fn parse_line(
                 continue;
             }
         }
-        i += 1;
+        // Advance a whole character: `line` may contain non-ASCII labels and
+        // slicing at a byte offset inside one would panic.
+        i += line[i..].chars().next().map(char::len_utf8).unwrap_or(1);
     }
     segments.push(line[start..].trim());
     if segments.is_empty() {
@@ -507,6 +509,13 @@ mod tests {
         let diagram = layout(source).unwrap();
         assert!(diagram.width.is_finite() && diagram.height.is_finite());
         assert!(diagram.nodes.len() == 2);
+    }
+
+    #[test]
+    fn non_ascii_labels_parse() {
+        let diagram = layout("graph TD\n  A[Café ☕] --> B[Grüße]").unwrap();
+        assert_eq!(diagram.node("A").unwrap().label, "Café ☕");
+        assert_eq!(diagram.node("B").unwrap().label, "Grüße");
     }
 
     #[test]

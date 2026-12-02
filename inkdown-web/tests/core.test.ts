@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { parseMarkdown, extractTags, wikiLinks, togglingTask, headings, plainInline, removingComments } from "../src/core/markdown";
+import { decodeEntities, parseMarkdown, extractTags, wikiLinks, togglingTask, headings, plainInline, removingComments } from "../src/core/markdown";
 import { renderInline, safeUrl } from "../src/core/inline";
 import { sanitizeHTML } from "../src/core/sanitize";
 import { renderMarkdownHTML, renderDocumentHTML } from "../src/core/render";
@@ -10,6 +10,20 @@ import { diffLines, diffSummary } from "../src/core/textdiff";
 import { blankDocument, decodeDocument, documentMarkdown, documentTags, encodeDocument, newId, normalizeChart, setDocumentMarkdown, starterChart, starterGraph, suggestedTitle } from "../src/core/types";
 import { InkdownStore, chartItem } from "../src/store";
 import { noteHTML, noteInkdown, noteMarkdown, noteText } from "../src/core/export";
+
+function isWellFormed(text: string): boolean {
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(index + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
+      index += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return false;
+    }
+  }
+  return true;
+}
 
 describe("Markdown parser", () => {
   it("keeps meaningful trailing hashes in headings", () => {
@@ -169,6 +183,22 @@ describe("Charts", () => {
   it("shows an empty state for a chart with no values", () => {
     const chart = { ...starterChart("line"), labels: [], series: [] };
     expect(chartSVG(chart)).toContain("Add values");
+  });
+
+  it("draws a single-slice donut as a full ring", () => {
+    const chart = starterChart("donut");
+    chart.labels = ["Only"];
+    chart.series = [{ id: "s1", name: "Only", values: [4], colorHex: "#2F6B4F" }];
+    const path = /<path d="([^"]+)"/.exec(chartSVG(chart))?.[1] ?? "";
+    expect(path.match(/M/g) ?? []).toHaveLength(2);
+    expect(path.match(/A/g) ?? []).toHaveLength(4);
+  });
+
+  it("keeps emoji intact when truncating long labels", () => {
+    const chart = starterChart("line");
+    chart.labels = ["\u{1F600}".repeat(13)];
+    chart.series = [{ id: "s1", name: "Only", values: [2], colorHex: "#2F6B4F" }];
+    expect(isWellFormed(chartSVG(chart))).toBe(true);
   });
 });
 
@@ -357,6 +387,35 @@ describe("Diff and library", () => {
     const imported = second.importInkdown(encoded, "round-trip.inkdown");
     expect(imported?.document.title).toBe("Round trip");
     expect(imported?.assets["photo.png"]).toBe("data:image/png;base64,AAAA");
+  });
+
+  it("toggles the task that was actually clicked", () => {
+    const fenced = "```\n- [ ] example\n```\n\n- [ ] first\n\n- [ ] second";
+    const updated = togglingTask(fenced, 0)!;
+    expect(updated).toContain("- [ ] example");
+    expect(updated).toContain("- [x] first");
+    expect(updated).toContain("- [ ] second");
+
+    const callout = "- [ ] top\n\n> [!note]\n> - [ ] inside\n\n- [ ] after";
+    const html = renderMarkdownHTML(callout);
+    const indexes = [...new Set([...html.matchAll(/data-task-index="(\d+)"/g)].map((match) => Number(match[1])))];
+    expect(indexes).toEqual([0, 1, 2]);
+    const toggled = togglingTask(callout, 1)!;
+    expect(toggled).toContain("- [ ] top");
+    expect(toggled).toContain("- [x] inside");
+    expect(toggled).toContain("- [ ] after");
+  });
+
+  it("keeps malformed numeric entities instead of throwing", () => {
+    expect(decodeEntities("&#999999999; and &#x110000;")).toBe("&#999999999; and &#x110000;");
+    expect(decodeEntities("caf&#233;")).toBe("café");
+  });
+
+  it("rejects link schemes split by control characters", () => {
+    expect(safeUrl("java\nscript:alert(1)")).toBeNull();
+    expect(safeUrl("java\tscript:alert(1)")).toBeNull();
+    expect(safeUrl("https://example.com/")).toBe("https://example.com/");
+    expect(sanitizeHTML('<a href="java\nscript:alert(1)">x</a>')).not.toContain("script:");
   });
 
   it("renders figures and tasks into the preview", () => {

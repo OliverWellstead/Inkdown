@@ -102,14 +102,30 @@ pub fn search(documents: &[CanvasDocument], query: &str) -> Vec<SearchHit> {
 }
 
 pub fn snippet_for(text: &str, needle: &str, radius: usize) -> Option<String> {
-    let lower = text.to_lowercase();
-    let position = lower.find(needle)?;
+    let needle: Vec<char> = needle.to_lowercase().chars().collect();
+    if needle.is_empty() {
+        return None;
+    }
+    // Lowercasing can change the length of a character (`İ` becomes two), so
+    // map every lowercased char back to its index in the original text. Doing
+    // byte arithmetic on `text` would panic or drift inside non-ASCII words.
     let characters: Vec<char> = text.chars().collect();
-    let lower_characters: Vec<char> = lower.chars().collect();
-    let start_char = lower_characters[..position.min(lower_characters.len())].len();
-    let needle_chars = needle.chars().count();
-    let start = start_char.saturating_sub(radius / 2);
-    let end = (start_char + needle_chars + radius / 2).min(characters.len());
+    let mut lowered: Vec<char> = Vec::with_capacity(characters.len());
+    let mut origins: Vec<usize> = Vec::with_capacity(characters.len());
+    for (index, character) in characters.iter().enumerate() {
+        for lower in character.to_lowercase() {
+            lowered.push(lower);
+            origins.push(index);
+        }
+    }
+    let position = lowered.windows(needle.len()).position(|window| window == needle)?;
+    let match_start = origins[position];
+    let match_end = origins
+        .get(position + needle.len())
+        .copied()
+        .unwrap_or(characters.len());
+    let start = match_start.saturating_sub(radius / 2);
+    let end = (match_end + radius / 2).min(characters.len());
     let mut snippet = String::new();
     if start > 0 {
         snippet.push('…');
@@ -163,6 +179,17 @@ pub fn backlinks(documents: &[CanvasDocument], target_id: Uuid) -> Vec<Backlink>
                 let plain = markdown::plain_text(text);
                 if let Some(snippet) = snippet_for(&plain, &needle, 110) {
                     mention = Some(snippet);
+                } else if has_link && mention.is_none() {
+                    // An aliased link (`[[Alpha|the summary]]`) never repeats the
+                    // title in its plain text, so show the linking paragraph.
+                    let collapsed = plain.split_whitespace().collect::<Vec<_>>().join(" ");
+                    if !collapsed.is_empty() {
+                        let mut snippet: String = collapsed.chars().take(110).collect();
+                        if collapsed.chars().count() > 110 {
+                            snippet.push('…');
+                        }
+                        mention = Some(snippet);
+                    }
                 }
             }
         }
@@ -315,6 +342,15 @@ mod tests {
     }
 
     #[test]
+    fn snippets_keep_the_match_in_non_ascii_text() {
+        let text = format!("{} needle tail", "café ☕ ".repeat(30));
+        let snippet = snippet_for(&text, "needle", 40).unwrap();
+        assert!(snippet.contains("needle"), "snippet lost the match: {snippet}");
+        let partial = snippet_for("İstanbul needle", "needle", 20).unwrap();
+        assert!(partial.contains("needle"));
+    }
+
+    #[test]
     fn replace_is_case_insensitive() {
         let mut document = note("Title", "Cat cat CAT");
         let replaced = replace_all(&mut document, "cat", "dog");
@@ -350,6 +386,17 @@ mod tests {
         assert!(results[0].linked);
         assert_eq!(results[1].title, "Mention");
         assert!(!results[1].linked);
+    }
+
+    #[test]
+    fn backlinks_include_aliased_wiki_links() {
+        let target = note("Alpha", "The target");
+        let id = target.id;
+        let aliased = note("Aliased", "See [[Alpha|the summary]] for details");
+        let results = backlinks(&[target, aliased], id);
+        assert_eq!(results.len(), 1);
+        assert!(results[0].linked);
+        assert!(results[0].snippet.contains("the summary"));
     }
 
     #[test]

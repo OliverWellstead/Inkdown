@@ -669,6 +669,9 @@ fn render_paragraph(
         return result;
     }
 
+    // Tasks are numbered across every list in the paragraph, matching
+    // `markdown::toggle_task`, which scans the paragraph as one document.
+    let mut task_counter = 0usize;
     for (block_index, block) in blocks.into_iter().enumerate() {
         let block_id = Id::new(("block", id, block_index));
         let ordered = matches!(&block, Block::OrderedList(_));
@@ -699,7 +702,6 @@ fn render_paragraph(
                 ui.add_space(2.0);
             }
             Block::BulletList(items) | Block::OrderedList(items) => {
-                let mut task_counter = 0usize;
                 for (index, item) in items.iter().enumerate() {
                     ui.horizontal_top(|ui| {
                         ui.add_space(12.0 + item.level as f32 * 16.0);

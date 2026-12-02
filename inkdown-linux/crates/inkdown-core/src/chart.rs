@@ -25,18 +25,44 @@ impl MarkdownTable {
 
 /// Decodes CSV bytes, preferring UTF-8 (with or without a BOM), then UTF-16.
 pub fn decode_csv(data: &[u8]) -> String {
+    // UTF-16 must be checked first: ASCII UTF-16 is also valid UTF-8 because
+    // every other byte is a NUL, which would otherwise survive into headers.
+    if let Some(rest) = data.strip_prefix(&[0xFF, 0xFE]) {
+        return decode_utf16(rest, true);
+    }
+    if let Some(rest) = data.strip_prefix(&[0xFE, 0xFF]) {
+        return decode_utf16(rest, false);
+    }
     let data = data.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(data);
+    if data.len() >= 4 {
+        let pairs = data.len() / 2;
+        let even_nuls = data.iter().step_by(2).filter(|byte| **byte == 0).count();
+        let odd_nuls = data.iter().skip(1).step_by(2).filter(|byte| **byte == 0).count();
+        if even_nuls == 0 && odd_nuls * 2 >= pairs {
+            return decode_utf16(data, true);
+        }
+        if odd_nuls == 0 && even_nuls * 2 >= pairs {
+            return decode_utf16(data, false);
+        }
+    }
     if let Ok(text) = std::str::from_utf8(data) {
         return text.to_string();
     }
-    if data.starts_with(&[0xFF, 0xFE]) {
-        let units: Vec<u16> = data[2..]
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-            .collect();
-        return String::from_utf16_lossy(&units);
-    }
     data.iter().map(|byte| *byte as char).collect()
+}
+
+fn decode_utf16(data: &[u8], little_endian: bool) -> String {
+    let units: Vec<u16> = data
+        .chunks_exact(2)
+        .map(|pair| {
+            if little_endian {
+                u16::from_le_bytes([pair[0], pair[1]])
+            } else {
+                u16::from_be_bytes([pair[0], pair[1]])
+            }
+        })
+        .collect();
+    String::from_utf16_lossy(&units)
 }
 
 /// Parses a rectangular CSV table; the first row is the header and the first
@@ -226,6 +252,20 @@ mod tests {
         assert_eq!(table.rows[0][0], "A, one");
         assert_eq!(numeric_value(&table.rows[0][1]), 1200.0);
         assert!((numeric_value(&table.rows[1][1]) - 0.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn decodes_utf16_csv_without_mistaking_it_for_utf8() {
+        let bom_less_le = [b'A', 0, b',', 0, b'B', 0, b'\n', 0, b'1', 0, b',', 0, b'2', 0];
+        assert_eq!(decode_csv(&bom_less_le), "A,B\n1,2");
+        let mut le = vec![0xFF, 0xFE];
+        le.extend_from_slice(&bom_less_le);
+        assert_eq!(decode_csv(&le), "A,B\n1,2");
+        let be = [
+            0xFE, 0xFF, 0, b'A', 0, b',', 0, b'B', 0, b'\n', 0, b'1', 0, b',', 0, b'2',
+        ];
+        assert_eq!(decode_csv(&be), "A,B\n1,2");
+        assert_eq!(decode_csv("A,B\n1,2".as_bytes()), "A,B\n1,2");
     }
 
     #[test]

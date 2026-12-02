@@ -10,7 +10,7 @@ switch at any time using built-in file converters
 
 | Edition | Stack | Status | Guide |
 | --- | --- | --- | --- |
-| macOS | Swift 6, SwiftUI, AppKit, Core Text, SwiftMath | Live Build, V0.1.0 | [macOS edition](#macos-edition) |
+| macOS | Swift 6, SwiftUI, AppKit, Core Text, SwiftMath | Live Build, V0.1.1 | [macOS edition](#macos-edition) |
 | Windows | C# 12, .NET 8, Avalonia 11, SkiaSharp | under development | [Windows edition](#windows-edition) |
 | Linux | Rust, egui/eframe, OpenGL | under development | [Linux edition](#linux-edition) |
 | Web | TypeScript, Vite, KaTeX, Mermaid | under development | [Web edition](#web-edition) |
@@ -35,6 +35,7 @@ inkdown-mac/        Full Swift app and reference implementation
 inkdown-windows/    Native .NET/Avalonia port
 inkdown-linux/      Native Rust/egui port
 inkdown-web/        TypeScript browser app and local-first store
+demo/               Self-contained feature-tour vault for testing
 ```
 
 ## macOS edition
@@ -140,6 +141,7 @@ The macOS app is the reference implementation. Windows and Linux are native port
 
 ## Documentation
 
+- [demo/](demo/) — a self-contained vault whose feature tour exercises every object type.
 - [CHANGELOG.md](CHANGELOG.md) — release history for every edition.
 - [TODO.md](TODO.md) — outstanding work and known gaps, grouped by edition.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — contributor and agent guidelines.
