@@ -86,7 +86,22 @@ Agents are expected to complete tasks to the highest reasonable standard, withou
 
 The objective is to deliver the best possible implementation, not the smallest implementation that technically satisfies the request.
 
-## 6. Publish after every change
+## 6. Stay in sync and publish after every change
+
+Multiple contributors and agents may be working on this repository at the
+same time. Fetch and rebase before starting work, and again before every
+commit and push:
+
+```bash
+git fetch origin
+git pull --rebase origin main
+```
+
+- Never force-push or rewrite shared history.
+- Re-read any file immediately before editing it, and re-run your checks after
+  a rebase; another agent may have changed the same code in the meantime.
+- Do not overwrite or discard another contributor's work. If a conflict is not
+  clearly yours to resolve, stop and record it in `TODO.md`.
 
 After every change, once its checks pass, commit and push the workspace to
 GitHub:
@@ -98,8 +113,8 @@ git push origin main
 ```
 
 The remote is `https://github.com/OliverWellstead/Inkdown.git` (`origin`,
-branch `main`). Do not leave the working tree dirty, and do not force-push. If
-a push is rejected, pull or rebase and retry.
+branch `main`). Do not leave the working tree dirty. If a push is rejected,
+rebase onto `origin/main` and retry.
 
 `AGENTS.md` is local-only and ignored by Git. Never force-add it, and never
 commit build output, `node_modules/`, `.tools/`, OS metadata, runtime files, or
