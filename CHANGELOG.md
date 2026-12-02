@@ -34,6 +34,8 @@ behaviour so the Windows and Linux ports can implement the same feature.
 
 #### Added
 
+- [macOS] The packaged app now includes the MIT `LICENSE` in
+  `Contents/Resources/LICENSE.txt`.
 - [macOS] `SessionStore` now owns versioned, per-vault tab persistence, legacy path-key
   migration, and 90-day pruning, with direct round-trip, migration, and pruning tests.
 - [All] Performance guards for function-graph key points, note-summary building, and a full

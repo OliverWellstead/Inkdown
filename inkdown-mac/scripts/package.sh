@@ -5,12 +5,13 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 CONFIG="${1:-release}"
+SCRATCH="${SCRATCH_PATH:-$ROOT/.build}"
 APP="$ROOT/build/Inkdown.app"
 ICON_BASE="$ROOT/build/AppIcon-1024.png"
 ICONSET="$ROOT/build/Inkdown.iconset"
 
 echo "Building Inkdown ($CONFIG)…"
-swift build -c "$CONFIG" --product Inkdown
+swift build -c "$CONFIG" --scratch-path "$SCRATCH" --product Inkdown
 
 # SwiftPM's generated `Bundle.module` accessor looks beside the executable,
 # which puts resource bundles in the .app root. codesign refuses to seal an
@@ -18,16 +19,16 @@ swift build -c "$CONFIG" --product Inkdown
 # and rebuild the (generated) sources before assembling the bundle.
 patch_resource_accessors() {
     local files
-    files=$(find "$ROOT/.build" -path "*/$CONFIG/*.build/DerivedSources/resource_bundle_accessor.swift" -type f 2>/dev/null || true)
+    files=$(find "$SCRATCH" -path "*/$CONFIG/*.build/DerivedSources/resource_bundle_accessor.swift" -type f 2>/dev/null || true)
     local file
     for file in $files; do
         perl -pi -e 's/Bundle\.main\.bundleURL\.appendingPathComponent/Bundle.main.resourceURL!.appendingPathComponent/g' "$file"
     done
 }
 patch_resource_accessors
-swift build -c "$CONFIG" --product Inkdown
+swift build -c "$CONFIG" --scratch-path "$SCRATCH" --product Inkdown
 
-BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
+BIN_DIR="$(swift build -c "$CONFIG" --scratch-path "$SCRATCH" --show-bin-path)"
 
 echo "Assembling Inkdown.app…"
 rm -rf "$APP"
@@ -81,14 +82,17 @@ make_size 512 icon_512x512.png
 make_size 1024 icon_512x512@2x.png
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Inkdown.icns"
 
-if [[ -f "$ROOT/.build/checkouts/SwiftMath/LICENSE" ]]; then
-    cp "$ROOT/.build/checkouts/SwiftMath/LICENSE" "$APP/Contents/Resources/SwiftMath-LICENSE.txt"
+if [[ -f "$SCRATCH/checkouts/SwiftMath/LICENSE" ]]; then
+    cp "$SCRATCH/checkouts/SwiftMath/LICENSE" "$APP/Contents/Resources/SwiftMath-LICENSE.txt"
 fi
-if [[ -f "$ROOT/.build/checkouts/swift-markdown-engine/LICENSE" ]]; then
-    cp "$ROOT/.build/checkouts/swift-markdown-engine/LICENSE" "$APP/Contents/Resources/MarkdownEngine-LICENSE.txt"
+if [[ -f "$SCRATCH/checkouts/swift-markdown-engine/LICENSE" ]]; then
+    cp "$SCRATCH/checkouts/swift-markdown-engine/LICENSE" "$APP/Contents/Resources/MarkdownEngine-LICENSE.txt"
 fi
 if [[ -f "$ROOT/../THIRD_PARTY_NOTICES.md" ]]; then
     cp "$ROOT/../THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
+fi
+if [[ -f "$ROOT/../LICENSE" ]]; then
+    cp "$ROOT/../LICENSE" "$APP/Contents/Resources/LICENSE.txt"
 fi
 
 chmod -R u+w "$APP"
