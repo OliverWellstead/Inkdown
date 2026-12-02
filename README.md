@@ -145,4 +145,4 @@ The macOS app is the reference implementation. Windows and Linux are native port
 
 ## License
 
-Inkdown is proprietary software. See [LICENSE](LICENSE) for the full terms.
+Inkdown is released under the MIT License. See [LICENSE](LICENSE) for the full terms.
