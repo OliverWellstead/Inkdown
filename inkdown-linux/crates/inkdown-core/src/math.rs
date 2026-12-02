@@ -405,10 +405,12 @@ fn call(name: &str, values: &[f64]) -> f64 {
         "tanh" => first.tanh(),
         "ln" => first.ln(),
         "log" => {
+            // Matches the macOS and web editions: `log(x)` is base 10 and
+            // `log(base, x)` is a logarithm in that base.
             if values.len() > 1 {
-                first.log(second)
+                second.ln() / first.ln()
             } else {
-                first.ln()
+                first.log10()
             }
         }
         "log10" => first.log10(),
@@ -549,7 +551,8 @@ mod tests {
         assert_eq!(eval("sqrt(16)"), 4.0);
         assert_eq!(eval("abs(-3)"), 3.0);
         assert_eq!(eval("max(2, 7, 4)"), 7.0);
-        assert_eq!(eval("log(100, 10)"), 2.0);
+        assert_eq!(eval("log(2, 8)"), 3.0);
+        assert_eq!(eval("log(100)"), 2.0);
         assert_eq!(eval("5!"), 120.0);
     }
 

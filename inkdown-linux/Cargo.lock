@@ -1327,7 +1327,7 @@ dependencies = [
 
 [[package]]
 name = "inkdown"
-version = "1.0.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "eframe",
@@ -1343,7 +1343,7 @@ dependencies = [
 
 [[package]]
 name = "inkdown-core"
-version = "1.0.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "flate2",

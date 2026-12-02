@@ -26,6 +26,10 @@ export function escapeAttribute(text: string): string {
 export function safeUrl(raw: string): string | null {
   const url = raw.trim();
   if (!url) return null;
+  // Browsers strip tabs and newlines from URLs, so `java\nscript:` would be
+  // parsed as `javascript:`. Refuse control characters instead of treating
+  // the value as a harmless relative path.
+  if (/[\u0000-\u001F\u007F]/.test(url)) return null;
   if (/^(https?:\/\/|mailto:)/i.test(url)) return url;
   if (/^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|svg\+xml);base64,/i.test(url)) return url;
   if (/^data:image\/(?:png|jpe?g|gif|webp|avif|bmp);/i.test(url)) return url;

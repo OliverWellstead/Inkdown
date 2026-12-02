@@ -22,9 +22,15 @@ export interface RenderOptions {
 }
 
 export function renderMarkdownHTML(source: string, options: RenderOptions = {}): string {
-  const blocks = parseMarkdown(source);
-  const seen = new Map<string, number>();
-  const taskCounter = { value: 0 };
+  return renderBlocks(parseMarkdown(source), options, new Map(), { value: 0 });
+}
+
+function renderBlocks(
+  blocks: Block[],
+  options: RenderOptions,
+  seen: Map<string, number>,
+  taskCounter: { value: number },
+): string {
   return blocks.map((block) => renderBlock(block, options, seen, taskCounter)).join("\n");
 }
 
@@ -146,11 +152,14 @@ function renderBlock(
       };
       const title = block.title || kind.charAt(0).toUpperCase() + kind.slice(1);
       const icon = icons[kind] ?? "◆";
+      // Nested content shares the task counter so a checkbox inside a callout
+      // keeps a unique index instead of colliding with the note's first task.
+      const bodyHTML = renderBlocks(parseMarkdown(block.text), options, new Map(), taskCounter);
       const body = `<div class="callout-icon" aria-hidden="true">${icon}</div>
         <div class="callout-body"><div class="callout-title">${renderInline(title, options)}</div>
-        <div class="callout-text">${renderMarkdownHTML(block.text, options)}</div></div>`;
+        <div class="callout-text">${bodyHTML}</div></div>`;
       if (block.collapsed !== undefined) {
-        return `<details class="callout callout-${kind}" data-callout="${kind}"${block.collapsed === false ? " open" : ""}><summary>${icon} ${escapeHTML(title)}</summary><div class="callout-text">${renderMarkdownHTML(block.text, options)}</div></details>`;
+        return `<details class="callout callout-${kind}" data-callout="${kind}"${block.collapsed === false ? " open" : ""}><summary>${icon} ${escapeHTML(title)}</summary><div class="callout-text">${bodyHTML}</div></details>`;
       }
       return `<div class="callout callout-${kind}" data-callout="${kind}">${body}</div>`;
     }

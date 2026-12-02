@@ -33,7 +33,12 @@
     <category>Education</category>
   </categories>
   <releases>
-    <release version="1.0.0" date="2026-12-01">
+    <release version="0.1.1" date="2026-12-02">
+      <description>
+        <p>Shared .inkdown format compatibility and version alignment.</p>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-12-01">
       <description>
         <p>First native Linux release.</p>
       </description>

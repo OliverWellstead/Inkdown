@@ -695,7 +695,30 @@ public enum MarkdownParser {
         let pattern = #"\A\s*(?:[-*+]|\d+[.)])\s+\[( |x|X)\]"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
         var seen = 0
+        var fence: String?
+        var inHTML = false
         for index in lines.indices {
+            let trimmed = lines[index].trimmingCharacters(in: .whitespaces)
+            // Fenced code and HTML blocks are drawn as text, so their
+            // task-like lines are not checkboxes and must not consume an index.
+            if let marker = fence {
+                if trimmed.hasPrefix(marker) { fence = nil }
+                continue
+            }
+            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+                fence = String(trimmed.prefix(3))
+                continue
+            }
+            if inHTML {
+                if trimmed.isEmpty { inHTML = false }
+                continue
+            }
+            if trimmed.hasPrefix("<"),
+               !trimmed.hasPrefix("<http"),
+               !trimmed.hasPrefix("<mailto") {
+                inHTML = true
+                continue
+            }
             let range = NSRange(location: 0, length: (lines[index] as NSString).length)
             guard let match = regex.firstMatch(in: lines[index], range: range),
                   match.numberOfRanges > 1,

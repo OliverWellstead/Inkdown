@@ -1,0 +1,27 @@
+{
+  "id": "7428A7F0-31F5-51AA-8226-9D496FD7A4EE",
+  "title": "Demo Companion",
+  "createdAt": "2026-12-02T09:00:00Z",
+  "updatedAt": "2026-12-02T09:00:00Z",
+  "items": [
+    {
+      "id": "61663E39-1A54-5521-90A2-DD09E8FCA765",
+      "x": 96,
+      "y": 74,
+      "width": 602,
+      "height": 220,
+      "kind": {
+        "paragraph": {
+          "_0": {
+            "markdown": "# Demo Companion\n\nThis note exists so [[Inkdown Feature Tour]] has a backlink and the note graph has a second node. Search for #demo to find both notes.\n\n> [!tip] Try the graph view\n> The tour is the densely connected note; this one is the quiet neighbour. Open the note graph and drag the nodes apart.\n",
+            "fontSize": 16
+          }
+        }
+      }
+    }
+  ],
+  "frontmatter": {
+    "tags": "demo, companion"
+  },
+  "pageSize": "a4"
+}

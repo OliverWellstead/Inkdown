@@ -1417,15 +1417,17 @@ impl InkdownApp {
 
     fn clean_images(&mut self) {
         self.commit_active_edit();
-        let removed = self.repo.cleanup_unreferenced_images();
-        self.set_status(
-            if removed.is_empty() {
-                "No unreferenced images".to_string()
-            } else {
-                format!("Moved {} image(s) to .images-trash", removed.len())
-            },
-            false,
-        );
+        match self.repo.cleanup_unreferenced_images() {
+            Ok(removed) => self.set_status(
+                if removed.is_empty() {
+                    "No unreferenced images".to_string()
+                } else {
+                    format!("Moved {} image(s) to .images-trash", removed.len())
+                },
+                false,
+            ),
+            Err(error) => self.set_status(format!("Couldn’t clean images: {error}"), true),
+        }
         self.show_clean_images = false;
     }
 
@@ -1891,8 +1893,8 @@ impl InkdownApp {
                     .map(|p| {
                         let text = inkdown_core::markdown::plain_text(&p.markdown);
                         let mut preview: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
-                        if preview.len() > 90 {
-                            preview.truncate(90);
+                        if preview.chars().count() > 90 {
+                            preview = preview.chars().take(90).collect();
                             preview.push('…');
                         }
                         preview
@@ -2925,7 +2927,7 @@ impl InkdownApp {
             .resizable(false)
             .show(ctx, |ui| {
                 ui.heading("Inkdown for Linux");
-                ui.label("Version 1.0.0");
+                ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
                 ui.add_space(6.0);
                 ui.label("A mathematical writing workspace: Markdown, LaTeX-style maths, live graphs, fourteen chart types and vector ink in one continuous page.");
                 ui.add_space(6.0);

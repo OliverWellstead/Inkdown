@@ -8,6 +8,19 @@ history because version numbers differ. Entries follow
 
 ## Repository
 
+### [0.1.1] — 2026-12-02
+
+#### Added
+
+- [All] Added `demo/`, a self-contained vault with a feature-tour note, a companion
+  note for backlinks, and seven illustrations at different aspect ratios for testing
+  wrapping, scaling, charts, graphs, and ink.
+- [All] Linked the demo vault from the repository README.
+
+#### Changed
+
+- [All] Aligned the macOS, Windows, Linux, and Web editions at version 0.1.1.
+
 ### [Unreleased]
 
 #### Changed
@@ -29,6 +42,14 @@ Platform tags mark where a change applies: `[All]` means the behaviour should be
 matched on every platform (macOS, Windows, Linux); a native tag marks an
 implementation detail that only exists there. Entries describe user-visible
 behaviour so the Windows and Linux ports can implement the same feature.
+
+### [0.1.1] — 2026-12-02
+
+#### Fixed
+
+- [macOS] The About and Settings version label now reads
+  `CFBundleShortVersionString` from the app bundle, so a packaged build reports its
+  real version instead of a hardcoded number.
 
 ### [Unreleased]
 
@@ -250,6 +271,14 @@ behaviour so the Windows and Linux ports can implement the same feature.
   in this release. These are tracked in `TODO.md`.
 
 ## Linux edition
+
+### 0.1.1 — 2 December 2026
+
+#### Fixed
+
+- `.inkdown` files now use the shared camelCase field names and Swift's `_0`
+  item payload, so notes written on Linux open in the macOS and Windows apps.
+  Existing snake_case Linux vaults still load through Serde aliases.
 
 ### Unreleased
 
