@@ -5,11 +5,10 @@ identifier scheme, so identifiers are unique within a section but can repeat
 across sections (for example, Windows and Web both use `W-001`). The macOS app
 remains the reference implementation; the ports track their parity gaps below.
 
-# All editions
+## All editions
 
 add built in file converters to as many document types as possible, with the ability to convert to and from .inkdown files
 ## macOS edition
-
 
 Independent audit of the full macOS app (Swift package, ~40k lines). Every item below was
 derived by reading the implementation and following the relevant call paths. Subsequent repair
