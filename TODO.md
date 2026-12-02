@@ -2314,6 +2314,11 @@ errors on the development host. No Windows 10/11 machine has run it yet.
 
 ### Blocking before a public Windows release
 
+- **W-021 — Build the app and capture screenshots for the owner (priority one).**
+  Build the current Windows application, launch it on Windows 10/11, and
+  capture screenshots of the main window, editing, charts/graphs, settings,
+  and export flows. Send the screenshot set to the project owner. This is the
+  highest priority for the Windows port.
 - **W-009 — Run and validate on Windows 10 and Windows 11.** Launch the
   published `win-x64` build on clean x64 machines, check first-run vault
   creation, file dialogs, single-file extraction, DPI scaling, dark theme,
