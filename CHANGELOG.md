@@ -20,6 +20,8 @@ history because version numbers differ. Entries follow
 - [All] Agent and contributor documentation now requires regular fetching and
   rebasing from `origin/main`, since multiple contributors and agents may work
   simultaneously.
+- [macOS] Removed the dated `inkdown-mac/AGENTS.md`; the syncing guidance now
+  lives in `CONTRIBUTING.md` and the Windows agent guide.
 
 ## macOS edition
 
