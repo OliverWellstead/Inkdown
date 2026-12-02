@@ -17,6 +17,9 @@ history because version numbers differ. Entries follow
   the new terms.
 - [All] Removed the duplicate `CONTRIBUTORS.md`; `CONTRIBUTING.md` is the single
   contributor guide.
+- [All] Agent and contributor documentation now requires regular fetching and
+  rebasing from `origin/main`, since multiple contributors and agents may work
+  simultaneously.
 
 ## macOS edition
 

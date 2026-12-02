@@ -217,6 +217,19 @@ Default branch: `main`
   - `investigation/windows-performance`
 - Keep changes focused and avoid combining unrelated work.
 
+### Syncing
+
+Multiple contributors and agents may be working on the repository at the same time. Fetch and rebase before starting work, and again before every push:
+
+```bash
+git fetch origin
+git pull --rebase origin main
+```
+
+- Re-read files immediately before editing them, and re-run your checks after a rebase; someone else may have changed the same code.
+- Never force-push or overwrite another contributor's work.
+- If a conflict is not clearly yours to resolve, stop and ask the project owner.
+
 ### Commits
 
 - Use clear, descriptive commit messages.
