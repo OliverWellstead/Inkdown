@@ -6,6 +6,16 @@ history because version numbers differ. Entries follow
 [Semantic Versioning](https://semver.org/); platform tags (`[All]`, `[macOS]`,
 `[Windows]`, `[Linux]`, `[Web]`) mark where a change applies.
 
+## Repository
+
+### [Unreleased]
+
+#### Changed
+
+- [All] Inkdown is now released under the MIT License. The licence file, README,
+  package metadata, Linux AppStream metadata, and contributor guidelines all reflect
+  the new terms.
+
 ## macOS edition
 
 Platform tags mark where a change applies: `[All]` means the behaviour should be

@@ -351,6 +351,8 @@ Every contributor is expected to follow these principles:
 
 These guidelines describe the project's development and contribution process. **They do not, by themselves, transfer copyright ownership or grant intellectual property rights.**
 
+Inkdown is released under the [MIT License](LICENSE). By submitting a contribution, you agree that it may be distributed as part of Inkdown under those terms; you retain copyright in your own contribution.
+
 If the project owner provides a separate `CONTRIBUTOR_AGREEMENT.md`, read it carefully. Any required agreement must be completed before the relevant contribution is accepted into the project.
 
 Contributors must:

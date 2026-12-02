@@ -6,7 +6,7 @@ members = ["crates/inkdown-core", "crates/inkdown"]
 version = "1.0.0"
 edition = "2021"
 rust-version = "1.80"
-license = "Apache-2.0"
+license = "MIT"
 repository = "https://github.com/OliverWellstead/Inkdown"
 authors = ["Inkdown"]
 

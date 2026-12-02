@@ -2934,7 +2934,7 @@ impl InkdownApp {
                     self.repo.folder.display()
                 ));
                 ui.add_space(6.0);
-                ui.label("Apache License 2.0 · Native Rust + egui · No web view, no telemetry");
+                ui.label("MIT License · Native Rust + egui · No web view, no telemetry");
                 ui.separator();
                 ui.label(egui::RichText::new("Document format compatible with the macOS edition.").small());
             });
