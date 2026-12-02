@@ -15,6 +15,8 @@ history because version numbers differ. Entries follow
 - [All] Inkdown is now released under the MIT License. The licence file, README,
   package metadata, Linux AppStream metadata, and contributor guidelines all reflect
   the new terms.
+- [All] Removed the duplicate `CONTRIBUTORS.md`; `CONTRIBUTING.md` is the single
+  contributor guide.
 
 ## macOS edition
 
