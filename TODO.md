@@ -8,9 +8,10 @@ remains the reference implementation; the ports track their parity gaps below.
 ## All editions
 
 add built in file converters to as many document types as possible, with the ability to convert to and from .inkdown files
-## macOS edition
 
 add a pull request and issue template, and a code of conduct to github repository
+
+## macOS edition
 
 Independent audit of the full macOS app (Swift package, ~40k lines). Every item below was
 derived by reading the implementation and following the relevant call paths. Subsequent repair
