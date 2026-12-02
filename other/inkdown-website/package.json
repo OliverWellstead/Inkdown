@@ -1,0 +1,10 @@
+{
+  "name": "inkdown-website",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Static Inkdown product site with release downloads and a local file converter",
+  "scripts": {
+    "test": "node --test tests/"
+  }
+}

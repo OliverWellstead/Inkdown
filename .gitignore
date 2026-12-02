@@ -1,0 +1,38 @@
+# Local agent instructions — never publish
+AGENTS.md
+
+# Local agent tooling and runtime state
+.tools/
+.runtime.pid
+.runtime*.pid
+.runtime*.log
+start-freebuff.sh
+.smoke/
+.runtime-home/
+.runtime-tmp/
+
+# OS metadata
+.DS_Store
+Icon?
+._*
+Thumbs.db
+
+# Build output and dependencies
+**/node_modules/
+**/dist/
+**/build/
+**/target/
+**/.build/
+**/.swiftpm/
+**/bin/
+**/obj/
+**/.vs/
+**/*.user
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example

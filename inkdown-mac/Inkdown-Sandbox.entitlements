@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+    <!-- The notes vault is chosen with NSOpenPanel and reopened through a
+         security-scoped bookmark stored by NotesRepository. -->
+    <key>com.apple.security.files.user-selected.read-write</key>
+    <true/>
+    <!-- Remote images are off by default; when the reader opts in, the
+         sandbox still needs network access to fetch them. -->
+    <key>com.apple.security.network.client</key>
+    <true/>
+</dict>
+</plist>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.inkdown.Inkdown</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>Inkdown</name>
+  <summary>Mathematical writing workspace</summary>
+  <description>
+    <p>
+      Inkdown is a native mathematical writing workspace. Markdown, LaTeX,
+      function graphs, charts, tables, images and vector ink share one
+      continuous page. Notes are stored as readable JSON documents that you
+      own, with autosave, version history, full-vault search and note linking.
+    </p>
+    <p>Highlights:</p>
+    <ul>
+      <li>Inline and display mathematics on a continuous, zoomable page</li>
+      <li>Live function graphs with derivatives, implicit, parametric and polar curves</li>
+      <li>Fourteen chart types with CSV and Markdown-table data binding</li>
+      <li>Pen, highlighter and shape ink layered over the page</li>
+      <li>Autosave, timestamped versions, trash recovery and global replace</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">inkdown.desktop</launchable>
+  <url type="homepage">https://github.com/inkdown/inkdown</url>
+  <url type="bugtracker">https://github.com/inkdown/inkdown/issues</url>
+  <developer id="io.github.inkdown">
+    <name>Inkdown</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <categories>
+    <category>Office</category>
+    <category>Education</category>
+  </categories>
+  <releases>
+    <release version="1.0.0" date="2026-12-01">
+      <description>
+        <p>First native Linux release.</p>
+      </description>
+    </release>
+  </releases>
+</component>
