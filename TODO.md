@@ -5,6 +5,9 @@ identifier scheme, so identifiers are unique within a section but can repeat
 across sections (for example, Windows and Web both use `W-001`). The macOS app
 remains the reference implementation; the ports track their parity gaps below.
 
+# All editions
+
+add built in file converters to as many document types as possible, with the ability to convert to and from .inkdown files
 ## macOS edition
 
 
