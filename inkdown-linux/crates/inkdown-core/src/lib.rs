@@ -6,6 +6,7 @@ pub mod export;
 pub mod graph;
 pub mod markdown;
 pub mod math;
+pub mod mermaid;
 pub mod models;
 pub mod note_graph;
 pub mod pdf;

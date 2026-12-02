@@ -300,6 +300,50 @@ impl DrawingData {
         copy
     }
 
+    /// Splits a freehand stroke where the eraser crosses it. Returns the
+    /// remaining runs; a run keeps the stroke's colour, width and tool.
+    pub fn split_at(&self, point: Vec2, tolerance: f64) -> Vec<Self> {
+        if !self.tool.is_freehand() || self.points.is_empty() {
+            return Vec::new();
+        }
+        let reach = (self.line_width / 2.0).max(1.0) + tolerance;
+        let mut runs: Vec<Vec<Vec2>> = Vec::new();
+        let mut current: Vec<Vec2> = Vec::new();
+        for (index, stroke_point) in self.points.iter().enumerate() {
+            let self_inside = stroke_point.distance(point) <= reach;
+            let previous = index.checked_sub(1).map(|previous| self.points[previous]);
+            let next = self.points.get(index + 1).copied();
+            let previous_inside = previous.is_some_and(|previous| previous.distance(point) <= reach);
+            let next_inside = next.is_some_and(|next| next.distance(point) <= reach);
+            let erased = self_inside
+                || previous.is_some_and(|previous| {
+                    !previous_inside
+                        && distance_to_segment(point, previous, *stroke_point) <= reach
+                })
+                || next.is_some_and(|next| {
+                    !next_inside && distance_to_segment(point, *stroke_point, next) <= reach
+                });
+            if erased {
+                if !current.is_empty() {
+                    runs.push(std::mem::take(&mut current));
+                }
+            } else {
+                current.push(*stroke_point);
+            }
+        }
+        if !current.is_empty() {
+            runs.push(current);
+        }
+        runs.into_iter()
+            .filter(|run| !run.is_empty())
+            .map(|points| {
+                let mut copy = self.clone();
+                copy.points = points;
+                copy
+            })
+            .collect()
+    }
+
     pub fn hit_test(&self, point: Vec2, tolerance: f64) -> bool {
         let reach = (self.line_width / 2.0).max(1.0) + tolerance;
         match self.tool {
@@ -1928,6 +1972,41 @@ impl CanvasDocument {
         self.items.iter_mut().find(|item| item.id == id)
     }
 
+    /// Erase part of a freehand ink stroke, or the whole non-freehand shape.
+    /// Returns true when the document changed.
+    pub fn erase_drawing(&mut self, id: Uuid, point: Vec2, tolerance: f64) -> bool {
+        let Some(index) = self.items.iter().position(|item| item.id == id) else {
+            return false;
+        };
+        let Some(drawing) = self.items[index].drawing_data().cloned() else {
+            return false;
+        };
+        if !drawing.tool.is_freehand() {
+            self.items.remove(index);
+            return true;
+        }
+        let runs = drawing.split_at(point, tolerance);
+        let original = &self.items[index];
+        let x = original.x;
+        let y = original.y;
+        let anchor = original.anchor;
+        let group_id = original.group_id;
+        let locked = original.locked;
+        let layer = original.layer;
+        self.items.remove(index);
+        for (offset, run) in runs.into_iter().enumerate() {
+            let mut item = CanvasItem::drawing(run);
+            item.x = x;
+            item.y = y;
+            item.anchor = anchor;
+            item.group_id = group_id;
+            item.locked = locked;
+            item.layer = layer;
+            self.items.insert(index + offset, item);
+        }
+        true
+    }
+
     pub fn remove_item(&mut self, id: Uuid) {
         self.items.retain(|item| item.id != id);
         self.updated_at = Utc::now();
@@ -2143,4 +2222,64 @@ pub fn welcome_document() -> CanvasDocument {
         },
     ];
     document
+}
+
+#[cfg(test)]
+mod eraser_tests {
+    use super::*;
+
+    fn stroke() -> DrawingData {
+        DrawingData {
+            tool: DrawingTool::Pen,
+            points: (0..10)
+                .map(|index| Vec2::new(index as f64 * 10.0, 0.0))
+                .collect(),
+            start: Vec2::new(0.0, 0.0),
+            end: Vec2::new(90.0, 0.0),
+            line_width: 2.0,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn erasing_the_middle_leaves_two_runs() {
+        let runs = stroke().split_at(Vec2::new(45.0, 0.0), 3.0);
+        assert_eq!(runs.len(), 2);
+        assert_eq!(runs[0].points.last().unwrap().x, 30.0);
+        assert_eq!(runs[1].points.first().unwrap().x, 60.0);
+    }
+
+    #[test]
+    fn erasing_the_end_leaves_one_run() {
+        let runs = stroke().split_at(Vec2::new(90.0, 0.0), 2.0);
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].points.last().unwrap().x, 80.0);
+    }
+
+    #[test]
+    fn shapes_are_removed_whole() {
+        let mut document = CanvasDocument::default();
+        let drawing = DrawingData {
+            tool: DrawingTool::Rectangle,
+            start: Vec2::new(10.0, 10.0),
+            end: Vec2::new(80.0, 60.0),
+            ..Default::default()
+        };
+        let item = CanvasItem::drawing(drawing);
+        let id = item.id;
+        document.items.push(item);
+        assert!(document.erase_drawing(id, Vec2::new(10.0, 10.0), 2.0));
+        assert!(document.items.is_empty());
+    }
+
+    #[test]
+    fn freehand_document_keeps_surviving_runs() {
+        let mut document = CanvasDocument::default();
+        let item = CanvasItem::drawing(stroke());
+        let id = item.id;
+        document.items.push(item);
+        assert!(document.erase_drawing(id, Vec2::new(45.0, 0.0), 3.0));
+        assert_eq!(document.items.len(), 2);
+        assert!(document.items.iter().all(|item| item.is_drawing()));
+    }
 }

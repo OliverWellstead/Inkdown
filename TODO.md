@@ -1,4 +1,12 @@
-# Inkdown — Audit Backlog
+# Inkdown — TODO
+
+Central record of outstanding work for every edition. Each edition keeps its own
+identifier scheme, so identifiers are unique within a section but can repeat
+across sections (for example, Windows and Web both use `W-001`). The macOS app
+remains the reference implementation; the ports track their parity gaps below.
+
+## macOS edition
+
 
 Independent audit of the full macOS app (Swift package, ~40k lines). Every item below was
 derived by reading the implementation and following the relevant call paths. Subsequent repair
@@ -51,7 +59,7 @@ Low (polish / edge case).
 
 ---
 
-## Summary
+### Summary
 
 | Category     | Critical | High | Medium | Low | Total |
 | ------------ | -------: | ---: | -----: | --: | ----: |
@@ -74,9 +82,9 @@ only relevant to the separate web edition.
 
 ---
 
-## Bugs & correctness
+### Bugs & correctness
 
-### B-01 — Image cleanup permanently deletes images that are still referenced
+#### B-01 — Image cleanup permanently deletes images that are still referenced
 - **Category:** Bug
 - **Priority:** High
 - **Location:** `Sources/Inkdown/Workspace.swift` → `cleanupUnreferencedImages()`; `Sources/InkdownCore/NotesRepository.swift` → `removeUnreferencedImages(referenced:)`
@@ -96,7 +104,7 @@ only relevant to the separate web edition.
   `.images-trash` folder instead of deleting, list the exact file names in the confirmation,
   and add the tests in **T-01**.
 
-### B-02 — "Restore Latest Backup" can restore (and then overwrite) a different note
+#### B-02 — "Restore Latest Backup" can restore (and then overwrite) a different note
 - **Category:** Bug
 - **Priority:** High
 - **Location:** `Sources/Inkdown/Workspace.swift` → `restoreLatestBackup()`; `Sources/InkdownCore/NotesRepository.swift` → `backupFile(at:)`, `backupFiles(for:)`
@@ -114,7 +122,7 @@ only relevant to the separate web edition.
   `activeDocument`, keep the current document in the undo stack and restore it on failure.
   Consider a per-note `backupFiles(forID:)` API.
 
-### B-03 — Case-only folder rename produces "Name 2"
+#### B-03 — Case-only folder rename produces "Name 2"
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/InkdownCore/NotesRepository.swift` → `renameFolder(_:to:)`
@@ -127,7 +135,7 @@ only relevant to the separate web edition.
   and use a two-step rename (to a temporary unique name, then to the requested name) so the
   case change is applied on case-insensitive file systems.
 
-### B-04 — Trailing `#` characters are stripped from heading text
+#### B-04 — Trailing `#` characters are stripped from heading text
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/InkdownCore/MarkdownParser.swift` → `parseHeading(_:)`; `Sources/InkdownCore/MarkdownCompatibility.swift` → `headings(in:)`
@@ -140,7 +148,7 @@ only relevant to the separate web edition.
   by whitespace (`\s+#+\s*$`). Apply the same regex/helper in both parsers (and reuse one
   implementation to avoid the drift described in **A-02**).
 
-### B-05 — Wiki-link heading anchors are counted as note tags
+#### B-05 — Wiki-link heading anchors are counted as note tags
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/InkdownCore/MarkdownParser.swift` → `extractTags(from:)`
@@ -153,7 +161,7 @@ only relevant to the separate web edition.
   tag regex, or extend the lookbehind to exclude `[`, `(`, and `]`. Add a unit test covering
   `[[#Heading]]`, `[[Note#Heading|alias]]`, `[x](#anchor)`, `#real-tag`, `C#`, and `#fff`.
 
-### B-06 — The "Log X" chart option is ignored for most chart types
+#### B-06 — The "Log X" chart option is ignored for most chart types
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/Inkdown/Rendering/ChartRenderer.swift` → `scaledX(_:)`; `Sources/Inkdown/UI/ChartEditorView.swift` (Log X toggle)
@@ -166,7 +174,7 @@ only relevant to the separate web edition.
   should not offer it) or hide/disable the Log X toggle for unsupported kinds and explain why.
   Also hide Log X/Y for pie and donut, where axes are not drawn.
 
-### B-07 — A logarithmic Y axis with a non-positive range produces a degenerate domain
+#### B-07 — A logarithmic Y axis with a non-positive range produces a degenerate domain
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/Inkdown/Rendering/ChartRenderer.swift` → `chartView`
@@ -179,7 +187,7 @@ only relevant to the separate web edition.
   positive value derived from the data or from `max / 1000`; when `max <= 0`, hide/disable the
   log scale and show a message. Validate in `ChartData.normalize()` so every renderer agrees.
 
-### B-08 — Merging prose runs silently discards per-paragraph font sizes
+#### B-08 — Merging prose runs silently discards per-paragraph font sizes
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/Inkdown/Workspace.swift` → `mergeProseRuns(in:)` (also reached from `prepareLoadedDocument`, `finishTextEditing`, `deleteItem`, `duplicateItem`)
@@ -192,7 +200,7 @@ only relevant to the separate web edition.
   set (apply to the whole run), or preserve sizes by splitting the merged paragraph at size
   boundaries instead of merging across them. Document the chosen behaviour in `ParagraphData`.
 
-### B-09 — Reference-link expansion rewrites text inside inline code spans
+#### B-09 — Reference-link expansion rewrites text inside inline code spans
 
 - **Status (30 Nov, repair pass):** Fixed: reference expansion now protects code spans, fenced blocks, and backslash-escaped labels.
 - **Category:** Bug
@@ -207,7 +215,7 @@ only relevant to the separate web edition.
   (split the string on backtick runs, or reuse the inline tokenizer). Add tests for escaped
   `\[label]`, backticked references, and image references.
 
-### B-10 — An unclosed `%%` comment hides the remainder of the note
+#### B-10 — An unclosed `%%` comment hides the remainder of the note
 
 - **Status (30 Nov, repair pass):** Fixed: only paired `%%` markers are treated as comments; an unclosed opener stays literal.
 - **Category:** Bug
@@ -221,7 +229,7 @@ only relevant to the separate web edition.
   treating the opener as a comment; otherwise leave the marker literal. This matches
   Obsidian's per-paragraph comment behaviour and fails safe.
 
-### B-11 — Clicking the note title without changing it disables automatic titling
+#### B-11 — Clicking the note title without changing it disables automatic titling
 - **Category:** Bug
 - **Priority:** Low
 - **Location:** `Sources/Inkdown/UI/CanvasView.swift` → `PageTitleView.commit()`; `Sources/Inkdown/Workspace.swift` → `renameActiveNote(_:)`
@@ -233,7 +241,7 @@ only relevant to the separate web edition.
 - **Suggested solution:** Only remove the ID from `autoTitleDocumentIDs` when the normalised
   title actually differs from the current title, or track whether the user edited the field.
 
-### B-12 — Task checkbox hit-testing mis-maps wrapped list items (and ordered tasks are unsupported)
+#### B-12 — Task checkbox hit-testing mis-maps wrapped list items (and ordered tasks are unsupported)
 - **Category:** Bug
 - **Priority:** Low
 - **Location:** `Sources/Inkdown/Workspace.swift` → `handlePreviewInteraction(for:at:)`; `Sources/InkdownCore/MarkdownParser.swift` → `togglingTask(in:taskIndex:)`
@@ -247,7 +255,7 @@ only relevant to the separate web edition.
   `togglingTask` to ordered markers and to a checkbox at end-of-line; add tests for wrapped
   items and mixed list types.
 
-### B-13 — Frontmatter parsing lowercases keys and can attach stray list items to the next key
+#### B-13 — Frontmatter parsing lowercases keys and can attach stray list items to the next key
 - **Category:** Bug
 - **Priority:** Low
 - **Location:** `Sources/InkdownCore/MarkdownParser.swift` (YAML frontmatter loop)
@@ -261,7 +269,7 @@ only relevant to the separate web edition.
   `tags`/`aliases`), ignore list items when no key is pending, and clear `pendingValues` when a
   key receives an inline value.
 
-### B-14 — `GraphData.normalize()`'s implicit-relation loop is a no-op / misapplied
+#### B-14 — `GraphData.normalize()`'s implicit-relation loop is a no-op / misapplied
 - **Category:** Bug
 - **Priority:** Low
 - **Location:** `Sources/InkdownCore/GraphModels.swift` → `GraphData.normalize()`
@@ -274,7 +282,7 @@ only relevant to the separate web edition.
   and repair *invalid* colour values, not invalid equations. Remove the force-unwrapped
   mutation in favour of a local `var relations = implicitRelations ?? []` pass.
 
-### B-15 — Note-graph grouping uses the alphabetically first tag, not the first tag written
+#### B-15 — Note-graph grouping uses the alphabetically first tag, not the first tag written
 
 - **Status (30 Nov, repair pass):** Fixed by documenting the deterministic rule: the alphabetically first tag is the group.
 - **Category:** Bug
@@ -291,7 +299,7 @@ only relevant to the separate web edition.
   property and use its first element. Prefer an explicit `group:` frontmatter key for
   deterministic grouping.
 
-### B-16 — Template names that sanitise to the same file overwrite each other silently
+#### B-16 — Template names that sanitise to the same file overwrite each other silently
 - **Category:** Bug
 - **Priority:** Low
 - **Location:** `Sources/InkdownCore/NotesRepository.swift` → `saveTemplate(_:name:)`
@@ -303,7 +311,7 @@ only relevant to the separate web edition.
   either prompt for confirmation or give the new template a unique file name (as
   `uniqueURL` does for notes) while keeping the display name in `templateName`.
 
-### B-17 — Chart options that do not apply to the selected kind are still rendered
+#### B-17 — Chart options that do not apply to the selected kind are still rendered
 - **Category:** Bug
 - **Priority:** Low
 - **Location:** `Sources/Inkdown/Rendering/ChartRenderer.swift` (`marks`, `errorBarMarks`, `secondaryChart`); `Sources/Inkdown/UI/ChartEditorView.swift`
@@ -317,7 +325,7 @@ only relevant to the separate web edition.
   hide unrelated controls in the editor when a kind is selected, and normalise away
   incompatible fields when the kind changes.
 
-### B-18 — Automatic titling renames the note file on nearly every autosave while typing
+#### B-18 — Automatic titling renames the note file on nearly every autosave while typing
 - **Category:** Bug
 - **Priority:** Low
 - **Location:** `Sources/Inkdown/Workspace.swift` → `updateParagraphMarkdown`, `documentChanged`, `saveNow`; `Sources/InkdownCore/NotesRepository.swift` → `save(_:at:folder:)`
@@ -332,7 +340,7 @@ only relevant to the separate web edition.
   rename a single transactional operation that reports failure. Keep the ID suffix stable for
   the lifetime of the note so save attempts target the same path.
 
-### B-019 — Drawings did not scale with the text
+#### B-019 — Drawings did not scale with the text
 - **Status (1 Dec, repair pass):** Fixed. Page zoom used to re-fit the prose measure to the
   window, so zooming re-wrapped the text while stored ink stayed at its old coordinates; the
   ink looked like it had not scaled with the words. Zoom is now a true page scale: the measure
@@ -347,9 +355,9 @@ only relevant to the separate web edition.
 
 ---
 
-## Performance
+### Performance
 
-### P-01 — Hovering a function graph re-samples every curve and recomputes all key points
+#### P-01 — Hovering a function graph re-samples every curve and recomputes all key points
 
 - **Status (30 Nov, repair pass):** Fixed: graph sampling/key-point caches reuse per graph, size, and sample count.
 - **Category:** Performance
@@ -368,7 +376,7 @@ only relevant to the separate web edition.
   changes, not on hover. Keep hover/trace drawing separate from curve sampling. If a cache is
   too invasive, sample only when the viewport/expressions change and redraw the cached list.
 
-### P-02 — Note Graph View runs a 40-iteration force layout inside `body`
+#### P-02 — Note Graph View runs a 40-iteration force layout inside `body`
 
 - **Status (30 Nov, repair pass):** Fixed: the force layout is cached by nodes/edges/size, so hover no longer recomputes it.
 - **Category:** Performance
@@ -384,7 +392,7 @@ only relevant to the separate web edition.
   approximation or cap iterations by node count. Hover should only change stroke styling, not
   node positions.
 
-### P-03 — Disk I/O and PDF rendering run synchronously on the main actor
+#### P-03 — Disk I/O and PDF rendering run synchronously on the main actor
 - **Status (1 Dec, repair pass):** Partially fixed. The debounced autosave snapshots the dirty
   notes on the main actor and then writes the files, backups, and version snapshots on a
   serialised background task; a manual save or termination flush waits on the same lock so an
@@ -409,7 +417,7 @@ only relevant to the separate web edition.
   main actor (or at least show progress). Until then, add a busy indicator while `saveState ==
   .saving`.
 
-### P-04 — Every library refresh re-parses every note two or three times
+#### P-04 — Every library refresh re-parses every note two or three times
 
 - **Status (30 Nov, verification pass):** Fixed: summaries parse each paragraph once and build
   a search corpus; tag extraction remains a separate cheap pass. Full-library refreshes still
@@ -428,7 +436,7 @@ only relevant to the separate web edition.
   `wordCount`'s parse with a single count over the same parsed blocks. Move summary building
   off the main actor for non-active notes.
 
-### P-05 — The ink layer redraws every stroke on any workspace change
+#### P-05 — The ink layer redraws every stroke on any workspace change
 
 - **Status (30 Nov, repair pass):** Fixed: the ink layer only invalidates when drawing content/geometry changes.
 - **Category:** Performance
@@ -444,7 +452,7 @@ only relevant to the separate web edition.
   during a stroke; consider a dedicated `CALayer` per drawing or a cached bitmap for committed
   ink.
 
-### P-06 — Sidebar search scans every paragraph on every keystroke and redraw
+#### P-06 — Sidebar search scans every paragraph on every keystroke and redraw
 
 - **Status (30 Nov, verification pass):** Fixed: searches are debounced and filter a
   precomputed per-note corpus, falling back to a live scan only while a summary is stale.
@@ -460,7 +468,7 @@ only relevant to the separate web edition.
   per note when summaries are built (in memory or in a small index), and search that corpus.
   Keep the filter cached between redraws via `@State`/`@Published` results.
 
-### P-07 — One full-page invisible view per canvas item
+#### P-07 — One full-page invisible view per canvas item
 
 - **Status (30 Nov, verification pass):** Fixed: every item uses a one-point scroll marker
   instead of a page-sized invisible view; the item content view itself still exists once.
@@ -477,7 +485,7 @@ only relevant to the separate web edition.
   of materialising full-page spacer views. A `ScrollViewProxy.scrollTo` with one tiny anchor
   marker per item (not full-page frames) is enough.
 
-### P-08 — Undo memory estimation ignores drawing points, defeating the 24 MB cap
+#### P-08 — Undo memory estimation ignores drawing points, defeating the 24 MB cap
 
 - **Status (30 Nov, repair pass):** Fixed: undo estimates now include drawing points, chart series/labels/error bars, graph expressions, and text boxes.
 - **Category:** Performance
@@ -493,7 +501,7 @@ only relevant to the separate web edition.
   measure encoded size). Consider sharing immutable drawing arrays between snapshots
   (copy-on-write already helps for unchanged items, so the estimate should reflect it).
 
-### P-09 — Blank-line compaction rescans and restyles the whole document per keystroke
+#### P-09 — Blank-line compaction rescans and restyles the whole document per keystroke
 
 - **Status (30 Nov, repair pass):** Fixed: ordinary typing inside a non-blank line skips the whole-document compaction scan.
 - **Category:** Performance
@@ -509,7 +517,7 @@ only relevant to the separate web edition.
   attributes changed. Cache the set of compacted ranges. Consider doing compaction in
   `textStorage(_:willProcessEditing:…)` only for inserted line breaks.
 
-### P-10 — The editor layout helper walks the entire window view tree on every layout
+#### P-10 — The editor layout helper walks the entire window view tree on every layout
 
 - **Status (30 Nov, repair pass):** Fixed: the editor caches its resolved text view and only walks the window tree when it is gone.
 - **Category:** Performance
@@ -523,7 +531,7 @@ only relevant to the separate web edition.
   window/superview or when the view hierarchy changes; otherwise apply obstacles/caret to the
   cached reference. Prefer a direct reference passed from the wrapper.
 
-### P-11 — Chart data is copied, expression-evaluated, and normalised many times per render
+#### P-11 — Chart data is copied, expression-evaluated, and normalised many times per render
 
 - **Status (30 Nov, repair pass):** Fixed: prepared chart data is cached in view state and recomputed only when the chart changes.
 - **Category:** Performance
@@ -539,9 +547,9 @@ only relevant to the separate web edition.
 
 ---
 
-## Security
+### Security
 
-### S-01 — The HTML preview sheet runs scripts without a CSP on snippet documents
+#### S-01 — The HTML preview sheet runs scripts without a CSP on snippet documents
 
 - **Status (30 Nov, repair pass):** Fixed: snippet previews now have a restrictive CSP, and web-view navigation is cancelled except for explicit external http/https/mailto links.
 - **Category:** Security
@@ -563,7 +571,7 @@ only relevant to the separate web edition.
   navigation and open external URLs in the system browser. Keep Mermaid in its isolated
   document with its CSP/security level.
 
-### S-02 — Private KVC is used to make the web view transparent
+#### S-02 — Private KVC is used to make the web view transparent
 
 - **Status (30 Nov, verification pass):** Fixed: the private `drawsBackground` KVC was removed;
   transparency uses the public `underPageBackgroundColor`, a clear layer, and a transparent page
@@ -579,7 +587,7 @@ only relevant to the separate web edition.
   `WKWebView` via `setValue` guarded by `responds(to:)` with a fallback. Document the
   compatibility intent.
 
-### S-03 — Exported HTML depends on CDN-hosted scripts and preserves raw note HTML
+#### S-03 — Exported HTML depends on CDN-hosted scripts and preserves raw note HTML
 
 - **Status (30 Nov, verification pass):** Fixed: exports are offline and script-free by default;
   the bundled Mermaid source is inlined with a nonce (and `</script>` is escaped), MathJax/CDN use
@@ -599,7 +607,7 @@ only relevant to the separate web edition.
   scripts and event handlers, and document the choice in the export UI. Add an explicit
   warning when the note contains raw HTML/scripts.
 
-### S-04 — Exported HTML preserves `javascript:` links and inline event-handler attributes
+#### S-04 — Exported HTML preserves `javascript:` links and inline event-handler attributes
 
 - **Status (30 Nov, verified):** Fixed for the Markdown renderer: `safeLinkDestination` drops
   non-web/mail schemes (including `javascript:`, `data:`, and `file:`) and allowlisted inline
@@ -625,9 +633,9 @@ only relevant to the separate web edition.
 
 ---
 
-## Architecture & code quality
+### Architecture & code quality
 
-### A-01 — `Workspace` is a 5,300-line god object
+#### A-01 — `Workspace` is a 5,300-line god object
 - **Status (1 Dec, architecture pass):** Partially fixed. `UndoHistory` is extracted, the
   Markdown renderer/layout were split, and session persistence now lives in the tested
   `SessionStore`; `Workspace` remains a large facade for the note library, prose layout,
@@ -649,7 +657,7 @@ only relevant to the separate web edition.
   `DocumentCommandService`. Keep `Workspace` as an observable façade so SwiftUI call sites
   stay stable.
 
-### A-02 — Two `plainInline` implementations already behave differently
+#### A-02 — Two `plainInline` implementations already behave differently
 - **Status (30 Nov, repair pass):** Fixed: `MarkdownParser.plainInline` now delegates to `MarkdownSyntax.plainInline`; a table-driven test pins the shared grammar.
 - **Category:** Architecture
 - **Priority:** Medium
@@ -666,7 +674,7 @@ only relevant to the separate web edition.
   shared `MarkdownInline` utility. Add a table-driven test with headings, links, wiki links,
   code spans, math, HTML, and entities.
 
-### A-03 — Duplicated extension lists and palettes
+#### A-03 — Duplicated extension lists and palettes
 - **Status (30 Nov, verification pass):** Fixed: `GraphData.palette` derives from
   `ChartData.palette`, and the Workspace attachment check reuses its static extension set.
   `Theme.chartPalette` remains a deliberately different UI accent palette.
@@ -686,7 +694,7 @@ only relevant to the separate web edition.
   `isImageFileExtension(_:)` helper) everywhere; define one palette in `InkdownCore` (or
   `Theme`) and derive chart/graph ink from it.
 
-### A-04 — Two independent "find the prose text view" implementations
+#### A-04 — Two independent "find the prose text view" implementations
 - **Status (30 Nov, verification pass):** Fixed: both the caret-restoration layout
   view and math insertion now use `ProseEditorLocator` for focus, tree search, and
   overlap-based discovery.
@@ -702,7 +710,7 @@ only relevant to the separate web edition.
   `ProseEditorLocator`) with a shared predicate and tests for field editors, sheets, and the
   preview text views.
 
-### A-05 — `try?` swallows failures in backup, cleanup, and save side effects
+#### A-05 — `try?` swallows failures in backup, cleanup, and save side effects
 - **Status (30 Nov, repair pass):** Fixed: throwing repository APIs surface listing failures, image cleanup aborts when references are unknown, and backup errors reach the UI.
 - **Category:** Architecture
 - **Priority:** Medium
@@ -717,7 +725,7 @@ only relevant to the separate web edition.
   `RepositoryError` type and avoid `try?` for operations whose failure changes user-visible
   state. Keep `try?` only for best-effort cleanup that is genuinely safe.
 
-### A-06 — Session storage is keyed by absolute path with no versioning or cleanup
+#### A-06 — Session storage is keyed by absolute path with no versioning or cleanup
 - **Status (30 Nov, verification pass):** Fixed: each vault carries a `.inkdown-vault` identity,
   sessions are keyed by that identity (so moves keep their tabs), legacy path keys migrate, and
   stale entries older than 90 days are pruned.
@@ -732,7 +740,7 @@ only relevant to the separate web edition.
   version field, migrate old keys, and prune stale entries when the app closes. Consider a
   JSON session file next to the vault so it moves with the notes.
 
-### A-07 — `MarkdownRenderer` mixes measurement, rendering, and preview UI
+#### A-07 — `MarkdownRenderer` mixes measurement, rendering, and preview UI
 - **Status (30 Nov, repair pass):** Fixed: measurement/cache moved to `MarkdownLayout.swift` and preview/table rendering to `MarkdownViews.swift`.
 - **Category:** Architecture
 - **Priority:** Low
@@ -748,9 +756,9 @@ only relevant to the separate web edition.
 
 ---
 
-## User experience
+### User experience
 
-### U-01 — Zoom resets whenever the note changes
+#### U-01 — Zoom resets whenever the note changes
 
 - **Status (30 Nov, repair pass):** Fixed earlier: page zoom is persisted with `@AppStorage` across notes and launches.
 - **Category:** UX
@@ -764,7 +772,7 @@ only relevant to the separate web edition.
   note or globally (UserDefaults) with a reasonable clamp. Keep the zoom control visible so
   the current level is obvious.
 
-### U-02 — Undo history is discarded on note/tab switches and imports
+#### U-02 — Undo history is discarded on note/tab switches and imports
 
 - **Status (30 Nov, repair pass):** Fixed: undo/redo stacks are archived per note and restored when switching tabs.
 - **Category:** UX
@@ -779,7 +787,7 @@ only relevant to the separate web edition.
   `canUndo/canRedo` for the active document. At minimum, preserve the stack when switching away
   and back.
 
-### U-03 — Floating canvas objects are mouse-only and lack accessibility labels
+#### U-03 — Floating canvas objects are mouse-only and lack accessibility labels
 - **Status (30 Nov, repair pass):** Fixed: Tab traversal, Option-arrow resize, accessibility resize/next/lock actions, and an Object command menu.
 - **Category:** UX
 - **Priority:** Medium
@@ -794,7 +802,7 @@ only relevant to the separate web edition.
   for each object type (including chart title, graph title, image alt, and text-box excerpt).
   Make the context menu reachable from the keyboard.
 
-### U-04 — Trash is all-or-nothing and invisible
+#### U-04 — Trash is all-or-nothing and invisible
 
 - **Status (30 Nov, repair pass):** Fixed: a Trash window supports per-note restore, permanent deletion, restore all, and empty trash with confirmations.
 - **Status:** Closed — `TrashView` now provides per-note Restore/Delete Permanently, Empty Trash,
@@ -811,7 +819,7 @@ only relevant to the separate web edition.
   `trashedDocuments()` with title/date, per-note Restore, Delete Permanently, and Empty Trash,
   plus a confirmation for bulk actions. Show a count in the File menu / sidebar footer.
 
-### U-05 — Save failures are easy to miss and have no recovery affordance
+#### U-05 — Save failures are easy to miss and have no recovery affordance
 
 - **Status (30 Nov, repair pass):** Fixed: failed saves show a Retry action in the sidebar footer.
 - **Category:** UX
@@ -826,7 +834,7 @@ only relevant to the separate web edition.
   on a timer. Distinguish transient errors (file busy) from permanent ones (permissions/disk
   full) and avoid clearing the warning until a save genuinely succeeds.
 
-### U-06 — PDF export produces one enormous page
+#### U-06 — PDF export produces one enormous page
 
 - **Status (30 Nov, repair pass):** Fixed: PDF export uses the paginating print engine and respects the document page size; a regression test checks multiple pages and A4 width.
 - **Category:** UX
@@ -841,7 +849,7 @@ only relevant to the separate web edition.
   width" option in the export panel. Add a regression test that a long document produces
   multiple pages.
 
-### U-07 — Spell checking and smart quotes are hard-disabled with no setting
+#### U-07 — Spell checking and smart quotes are hard-disabled with no setting
 
 - **Status (30 Nov, repair pass):** Fixed earlier: spell/grammar/autocorrection/smart-quote preferences are persisted and fed to the editor.
 - **Category:** UX
@@ -858,7 +866,7 @@ only relevant to the separate web edition.
   feed them into `MarkdownEditorConfiguration`. Default to spell checking on, smart quotes off
   (Markdown-safe).
 
-### U-08 — Settings shows a static "Autosave on" label
+#### U-08 — Settings shows a static "Autosave on" label
 
 - **Status (30 Nov, repair pass):** Fixed earlier: Settings no longer presents autosave as a dead checkbox-style control.
 - **Category:** UX
@@ -872,7 +880,7 @@ only relevant to the separate web edition.
   present this as plain explanatory text ("Notes save automatically") without a checkbox-style
   icon. Describe the actual debounce behaviour accurately.
 
-### U-09 — Sidebar reveal is a no-op when the active note's folder is already selected but collapsed
+#### U-09 — Sidebar reveal is a no-op when the active note's folder is already selected but collapsed
 
 - **Status (30 Nov, repair pass):** Fixed: selecting a note expands its folder and scrolls the sidebar to the active row.
 - **Category:** UX
@@ -887,7 +895,7 @@ only relevant to the separate web edition.
   (not only when `selectedFolder` changes), or call `reveal` after the expansion has been
   applied. Add a test that opens a note in a collapsed folder and asserts the row is visible.
 
-### U-10 — Long table cells are truncated to a single line in the preview
+#### U-10 — Long table cells are truncated to a single line in the preview
 
 - **Status (30 Nov, repair pass):** Fixed: table rows wrap and their heights are measured from the same attributed text.
 - **Category:** UX
@@ -901,7 +909,7 @@ only relevant to the separate web edition.
   `Workspace.tableEditTarget` row maths accordingly), or add a hover tooltip/popover showing the
   full cell and a "wrap cells" reading option.
 
-### U-11 — "Today's Daily Note" can open an unrelated note with the same title
+#### U-11 — "Today's Daily Note" can open an unrelated note with the same title
 - **Category:** UX
 - **Priority:** Low
 - **Location:** `Sources/Inkdown/Workspace.swift` → `openDailyNote(for:)`
@@ -915,9 +923,9 @@ only relevant to the separate web edition.
 
 ---
 
-## Missing functionality
+### Missing functionality
 
-### F-01 — No unlinked-mentions or unresolved-link panel
+#### F-01 — No unlinked-mentions or unresolved-link panel
 
 - **Status (30 Nov, repair pass):** Fixed: the Links popover shows backlinks, unlinked title mentions, and unresolved wiki targets.
 - **Category:** Feature
@@ -932,7 +940,7 @@ only relevant to the separate web edition.
   a title search over other notes’ prose, plus an unresolved/orphan section. Reuse the same
   target-resolution helper as `NoteGraph` so all three views agree.
 
-### F-02 — The notes folder is fixed and silently falls back
+#### F-02 — The notes folder is fixed and silently falls back
 - **Status (30 Nov, repair pass):** Fixed: bookmark-backed preferred vault, live switching, copy-into-empty-folder migration, recent folders, and a startup fallback warning.
 - **Category:** Feature
 - **Priority:** Medium
@@ -945,7 +953,7 @@ only relevant to the separate web edition.
   that moves/copies the library with backups, and a recent-vaults menu. Surface the fallback
   case explicitly instead of silently choosing Application Support.
 
-### F-03 — Document page size cannot be chosen anywhere
+#### F-03 — Document page size cannot be chosen anywhere
 
 - **Status (30 Nov, repair pass):** Fixed: File ▸ Page Size chooses A4/Letter/A3/Infinite, and HTML/PDF exports respect it.
 - **Category:** Feature
@@ -960,7 +968,7 @@ only relevant to the separate web edition.
   (`Workspace.setPageSize`), mark the document dirty, and use it in both HTML and PDF export.
   If the intent is to drop the concept, remove it from the model and export signatures.
 
-### F-04 — No global find & replace or result navigation
+#### F-04 — No global find & replace or result navigation
 - **Status (30 Nov, repair pass):** Fixed: global search sheet with snippets, reveal, and replace-all across loaded notes.
 - **Category:** Feature
 - **Priority:** Low
@@ -973,7 +981,7 @@ only relevant to the separate web edition.
   snippets and navigation, and optionally replace-in-vault with review. Reuse the existing
   `notes(matching:)` data but include match ranges and contexts.
 
-### F-05 — Exported files do not include rendered ink or charts
+#### F-05 — Exported files do not include rendered ink or charts
 - **Status (30 Nov, repair pass):** Fixed: HTML/PDF exports embed rasterised charts, graphs, and ink; the MathJax CDN is gone.
 - **Category:** Feature
 - **Priority:** Low
@@ -986,7 +994,7 @@ only relevant to the separate web edition.
   HTML/PDF, draw ink as an SVG overlay, and include image items with their frames. Keep the
   current text-only export as the lightweight default.
 
-### F-06 — Headings are parsed for anchors but no in-app outline exists
+#### F-06 — Headings are parsed for anchors but no in-app outline exists
 
 - **Status (30 Nov, repair pass):** Fixed: an Outline popover lists headings and jumps the editor to them.
 - **Status:** Closed — a toolbar Outline popover (`OutlineView`) was added at ~13:29; the
@@ -1001,7 +1009,7 @@ only relevant to the separate web edition.
   from all prose items, with click-to-scroll and drag-to-reorder support later. Reuse
   `headings(in:)` and `sourceOffset` for navigation.
 
-### F-08 — No version history, so earlier states of a note cannot be recovered
+#### F-08 — No version history, so earlier states of a note cannot be recovered
 - **Status (30 Nov, repair pass):** Fixed: `VersionStore` keeps timestamped snapshots per document UUID with interval/dedup/retention and labelled versions.
 - **Category:** Feature
 - **Priority:** High
@@ -1024,7 +1032,7 @@ only relevant to the separate web edition.
   daily) that never prunes named versions (**F-11**). List versions in a Version History
   sheet with date/time and size, newest first. Reuse the same storage for **F-09/F-10**.
 
-### F-09 — No document comparison view
+#### F-09 — No document comparison view
 - **Status (30 Nov, repair pass):** Fixed: `TextDiff` and the Version History sheet show a coloured line diff and change counts.
 - **Category:** Feature
 - **Priority:** Medium
@@ -1043,7 +1051,7 @@ only relevant to the separate web edition.
   not show up as noise. Support any two versions, with the current note as the default
   right-hand side.
 
-### F-10 — No safe restore of an earlier version
+#### F-10 — No safe restore of an earlier version
 - **Status (30 Nov, repair pass):** Fixed: restore snapshots the current state, pushes undo, verifies the document ID, and snapshots the restored state.
 - **Category:** Feature
 - **Priority:** Medium
@@ -1061,7 +1069,7 @@ only relevant to the separate web edition.
   entry at the top of the version list so it can be reverted by restoring again. Show a
   confirmation naming the version date and what will be replaced.
 
-### F-11 — Versions cannot be named or pinned
+#### F-11 — Versions cannot be named or pinned
 - **Status (30 Nov, repair pass):** Fixed: labels persist in sidecars, survive retention, and can be renamed or removed from the sheet.
 - **Category:** Feature
 - **Priority:** Low
@@ -1075,7 +1083,7 @@ only relevant to the separate web edition.
   exclude labelled versions from retention pruning. Show a distinct badge/icon for named
   versions and sort them together with the rest by date.
 
-### F-12 — The web converter omits embedded media and cannot read .doc/.pages
+#### F-12 — The web converter omits embedded media and cannot read .doc/.pages
 
 - **Status (1 Dec):** Not applicable to this tree. `README.md` states that the Windows/Linux
   Tauri editions and the static web app are not part of this macOS repository; there is no
@@ -1106,9 +1114,9 @@ only relevant to the separate web edition.
 
 ---
 
-## Testing
+### Testing
 
-### T-01 — The remaining destructive gaps (trash/template images, same-title backup restore) are untested
+#### T-01 — The remaining destructive gaps (trash/template images, same-title backup restore) are untested
 
 - **Status (30 Nov, verification pass):** Fixed: existing cleanup tests cover trash, templates,
   and backups, and a new same-title test asserts each note restores only its own backup.
@@ -1130,7 +1138,7 @@ only relevant to the separate web edition.
   including `imageCleanupProtectsTrashTemplatesAndBackups` and
   `sameTitleNotesRestoreOnlyTheirOwnBackup`. The suite grew to 245 tests by 1 Dec.
 
-### T-02 — Export escaping, trash restore, session restore, and undo caps are untested
+#### T-02 — Export escaping, trash restore, session restore, and undo caps are untested
 
 - **Status (30 Nov, verification pass):** Fixed: tests now cover export escaping/sanitising,
   session restore, trash recovery, paginated PDFs, per-note undo, and the 200-entry undo cap.
@@ -1146,7 +1154,7 @@ only relevant to the separate web edition.
   (delete → restore → load), session round-trip, and undo caps using a document with many/large
   drawings. Keep them headless so they run in `swift test`.
 
-### T-03 — Performance tests use loose budgets and miss the UI hot paths
+#### T-03 — Performance tests use loose budgets and miss the UI hot paths
 - **Status (1 Dec, repair pass):** Fixed. Budgets are now 600 ms–1.5 s instead of a flat 3 s,
   the suite is serialised so budgets are not measured against parallel suites, and new guards
   cover `GraphPlotter.keyPoints`, `Workspace.makeSummary` over 320 notes, and a full ink redraw
@@ -1165,7 +1173,7 @@ only relevant to the separate web edition.
 
 ---
 
-## Verified non-issues (investigated, deliberately not filed)
+### Verified non-issues (investigated, deliberately not filed)
 
 These were checked and are correctly handled; recording them prevents another agent from
 re-investigating:
@@ -1189,7 +1197,7 @@ re-investigating:
 
 ---
 
-## Audit limitations
+### Audit limitations
 
 - On a Command Line Tools–only Mac, plain `swift test` can exit before a large Swift Testing
   batch finishes (no summary, exit 0). The suite was therefore verified with
@@ -1210,7 +1218,7 @@ re-investigating:
 
 ---
 
-## Second-pass findings
+### Second-pass findings
 
 The entries below were added after re-reading the math, unit, chart, graph, backup, editor, and
 export paths. They use new identifiers so the first-pass entries and their cross-references stay
@@ -1218,7 +1226,7 @@ stable. **Status (30 Nov):** the repair pass reports B-19–B-32 as fixed; their
 traceability, and B-33–B-35 carry individual status lines below. Where an entry touches the same subsystem as an earlier one, the relationship is stated
 explicitly instead of restating the earlier finding.
 
-### B-19 — Symbolic integration treats every function argument as linear
+#### B-19 — Symbolic integration treats every function argument as linear
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/InkdownCore/SymbolicMath.swift` → `integrate(_:variable:)` (the `.call` branch), `linearParts(_:variable:)`
@@ -1236,7 +1244,7 @@ explicitly instead of restating the earlier finding.
   `SymbolicMathError.unsupported`. Add tests for `sin(2x + 1)` (correct), `sin(x^2)`,
   `exp(x^2)`, and `cos(x^2 + 1)` (all rejected).
 
-### B-20 — Symbolic differentiation silently returns zero for unsupported functions
+#### B-20 — Symbolic differentiation silently returns zero for unsupported functions
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/InkdownCore/SymbolicMath.swift` → `differentiate(_:variable:)` (the `.call`, `.ternary`, and `default` branches)
@@ -1254,7 +1262,7 @@ explicitly instead of restating the earlier finding.
   document the discontinuity behaviour. Add negative tests asserting a thrown error rather than
   `0`.
 
-### B-21 — Symbolic formatting drops required parentheses on right-hand operands
+#### B-21 — Symbolic formatting drops required parentheses on right-hand operands
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/InkdownCore/SymbolicMath.swift` → `format(_:parentPrecedence:)`
@@ -1271,7 +1279,7 @@ explicitly instead of restating the earlier finding.
   formatted result against the AST at several sample points for expressions with differences
   and quotients on the right.
 
-### B-22 — Unit conversion multiplies by the target factor and mislabels parsed values
+#### B-22 — Unit conversion multiplies by the target factor and mislabels parsed values
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/InkdownCore/SymbolicMath.swift` → `UnitValue.converted(to:)`,
@@ -1290,7 +1298,7 @@ explicitly instead of restating the earlier finding.
   and `/` to convert to a common base first. Add tests for `km → m`, `m → km`, `km/h → m/s`, and
   adding values created by `parse` and by the initializer.
 
-### B-23 — Graph expressions like `ax^2` are parsed as one unknown variable and draw nothing
+#### B-23 — Graph expressions like `ax^2` are parsed as one unknown variable and draw nothing
 - **Category:** Bug
 - **Priority:** High
 - **Location:** `Sources/InkdownCore/MathExpression.swift` → `MathLexer.lexName()`,
@@ -1310,7 +1318,7 @@ explicitly instead of restating the earlier finding.
   Update the help text to use explicit multiplication and add tests for `ax^2` with parameter
   `a`, `a x^2`, and `sinx` (which should be rejected rather than silently blank).
 
-### B-24 — Wiki links to note titles containing a period cannot be opened
+#### B-24 — Wiki links to note titles containing a period cannot be opened
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/Inkdown/Workspace.swift` → `openLink(in:at:)` (the wiki-link branch)
@@ -1328,7 +1336,7 @@ explicitly instead of restating the earlier finding.
   Strip `#fragment` before matching. Add tests for `[[Release 1.2]]`, `[[Note v1.2#Part]]`, and
   a real `[[photo.jpeg]]` embed.
 
-### B-25 — Backups for disambiguated filenames are invisible to "Restore Latest Backup"
+#### B-25 — Backups for disambiguated filenames are invisible to "Restore Latest Backup"
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/InkdownCore/NotesRepository.swift` → `backupFile(at:)`, `backupFiles(for:)`;
@@ -1348,7 +1356,7 @@ explicitly instead of restating the earlier finding.
   both the title prefix and the current URL base. Add a test that saves two same-title notes,
   forces one to a suffixed file, creates a backup, and restores it.
 
-### B-26 — Choosing a source table replaces the whole chart configuration
+#### B-26 — Choosing a source table replaces the whole chart configuration
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/Inkdown/UI/ChartEditorView.swift` (Source table `Picker` setter),
@@ -1366,7 +1374,7 @@ explicitly instead of restating the earlier finding.
   afterwards so stale overlays are pruned predictably. Add a test for preserving `kind`,
   `trendLine`, and `errorBars` across a source-table change.
 
-### B-27 — Error-bar normalisation clamps negative bounds to zero
+#### B-27 — Error-bar normalisation clamps negative bounds to zero
 - **Status (30 Nov, verification pass):** Fixed: `normalize()` keeps finite negative bounds and
   orders each pair, and `lowerValue`/`upperValue` no longer clamp negatives to zero.
 - **Category:** Bug
@@ -1384,7 +1392,7 @@ explicitly instead of restating the earlier finding.
   meant to be a magnitude, change the model to document that and derive bounds in the renderer.
   Add a test with values `-5...-1` and bars spanning `-3...3`.
 
-### B-28 — Tangent (even-multiplicity) roots are not found
+#### B-28 — Tangent (even-multiplicity) roots are not found
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/InkdownCore/GraphModels.swift` → `GraphPlotter.keyPoints(for:sampleCount:)`
@@ -1400,7 +1408,7 @@ explicitly instead of restating the earlier finding.
   `f(x)^2`, and dedupe against sign-change roots. Do not mark inflection crossings as roots.
   Add tests for `x^2`, `(x - 0.37)^2`, and `(x - 1)^4` with a non-aligned viewport.
 
-### B-29 — Duplicate note titles collapse to one target in the note graph
+#### B-29 — Duplicate note titles collapse to one target in the note graph
 - **Category:** Bug
 - **Priority:** Low
 - **Location:** `Sources/InkdownCore/NoteGraph.swift` → `NoteGraph.build(from:folderFor:)`
@@ -1414,7 +1422,7 @@ explicitly instead of restating the earlier finding.
   candidates with a distinct style. Keep a `[String: [UUID]]` index during the build. Add a test
   with `A/Notes` and `B/Notes` linking to `[[Notes]]`.
 
-### B-30 — The caret's blank line stays compacted to a 1 pt line
+#### B-30 — The caret's blank line stays compacted to a 1 pt line
 - **Category:** Bug
 - **Priority:** Low
 - **Location:** `Sources/Inkdown/Support/BlankLineCompactor.swift` → `compact(_:)`
@@ -1432,7 +1440,7 @@ explicitly instead of restating the earlier finding.
   separator. Track compacted ranges rather than relying on the current attributes. Add a test
   that compacts a document, moves the selection to a separator, and asserts the line height.
 
-### B-31 — The chart editor claims "Autosaved" but Cancel discards every change
+#### B-31 — The chart editor claims "Autosaved" but Cancel discards every change
 - **Category:** Bug
 - **Priority:** Low
 - **Location:** `Sources/Inkdown/UI/ChartEditorView.swift` → `footer`; `Sources/Inkdown/UI/GraphEditorView.swift` → `footer`
@@ -1445,7 +1453,7 @@ explicitly instead of restating the earlier finding.
   footers to explain that changes apply on Apply, and prompt/confirm when closing a dirty draft.
   Track a baseline copy to compute dirty state. Add a UI test for closing after editing.
 
-### B-32 — Markdown import flattens nested frontmatter and drops block scalars
+#### B-32 — Markdown import flattens nested frontmatter and drops block scalars
 - **Category:** Bug
 - **Priority:** Low
 - **Location:** `Sources/InkdownCore/MarkdownImport.swift` → `CanvasDocument.importedMarkdown(_:)`
@@ -1467,7 +1475,7 @@ explicitly instead of restating the earlier finding.
   note containing nested frontmatter, a folded description, and an inline tag list, and assert
   the resulting document properties and body.
 
-### B-33 — Locked charts and graphs can still be edited
+#### B-33 — Locked charts and graphs can still be edited
 
 - **Status (30 Nov, repair pass):** Fixed: locked charts and graphs reject edits, viewport changes, parameter moves, and grid/key-point toggles in both the UI and Workspace.
 - **Category:** Bug
@@ -1492,7 +1500,7 @@ explicitly instead of restating the earlier finding.
   meant to allow viewing, keep pan/zoom but do not persist viewport changes. Extend
   `lockedObjectsIgnoreResizeAndDrawingEdits` to cover chart/graph editors and graph parameters.
 
-### B-34 — Backlinks miss text-box links and collapse same-title notes
+#### B-34 — Backlinks miss text-box links and collapse same-title notes
 
 - **Status (30 Nov, repair pass):** Fixed: backlinks scan paragraphs and floating text boxes, and plain-title links resolve to every same-title candidate.
 - **Category:** Bug
@@ -1511,7 +1519,7 @@ explicitly instead of restating the earlier finding.
   `notes.first(where:)`. If a target is ambiguous, list the link under each candidate or mark it
   unresolved. Add a test with a text-box wiki link and two same-title notes.
 
-### B-35 — Outline entries with duplicate heading text all jump to the first heading
+#### B-35 — Outline entries with duplicate heading text all jump to the first heading
 
 - **Status (30 Nov, repair pass):** Fixed: outline entries carry paragraph ID plus source offset, so duplicate heading titles jump independently.
 - **Category:** Bug
@@ -1528,7 +1536,7 @@ explicitly instead of restating the earlier finding.
   If text-box headings are supported elsewhere, include them; otherwise document the prose-only
   scope.
 
-### P-12 — The layout cache uses obstacle rectangles in its key and flushes wholesale
+#### P-12 — The layout cache uses obstacle rectangles in its key and flushes wholesale
 
 - **Status (30 Nov, repair pass):** Fixed: the layout cache is LRU, quantises obstacles to a 4 pt grid, and evicts only the oldest entry.
 - **Category:** Performance
@@ -1548,7 +1556,7 @@ explicitly instead of restating the earlier finding.
   changed. Add a performance test that simulates a drag and asserts the number of cache misses
   stays bounded.
 
-### P-13 — The folder watcher reloads the entire library for Inkdown's own autosaves
+#### P-13 — The folder watcher reloads the entire library for Inkdown's own autosaves
 - **Status (30 Nov, verification pass):** Fixed: the stream uses `kFSEventStreamCreateFlagIgnoreSelf`
   and coalesces events behind a 0.65 s debounce, so autosaves and backup copies no longer trigger
   a full-library reload.
@@ -1571,7 +1579,7 @@ explicitly instead of restating the earlier finding.
   single background scan with a longer debounce. Extend the watcher test to prove an in-process
   write does not fire the callback.
 
-### P-14 — Typeset math caches are discarded wholesale at the limit
+#### P-14 — Typeset math caches are discarded wholesale at the limit
 
 - **Status (30 Nov, repair pass):** Fixed: both math caches use LRU eviction instead of flushing every entry.
 - **Category:** Performance
@@ -1587,7 +1595,7 @@ explicitly instead of restating the earlier finding.
   consider a two-generation cache so a flush does not drop the current viewport's equations.
   Add a test that inserts `limit + 1` distinct equations and asserts the first entry remains.
 
-### P-15 — Images are stored and decoded at full resolution with no downsampling or cache
+#### P-15 — Images are stored and decoded at full resolution with no downsampling or cache
 
 - **Status (30 Nov, repair pass):** Fixed: pasted images are downsampled to 2560 px, and decoded images go through a shared ImageIO cache.
 - **Status:** Closed — pasted images are downsampled to 2560 px and `ImageCache` uses
@@ -1613,7 +1621,7 @@ explicitly instead of restating the earlier finding.
   decode off the main thread, and reuse the thumbnail in previews and the editor. Add a test
   that imports a large image and asserts the stored pixel dimensions, plus a cache-reuse check.
 
-### A-08 — `Workspace` publishes the whole document on every keystroke
+#### A-08 — `Workspace` publishes the whole document on every keystroke
 - **Status (1 Dec, repair pass):** Still open. A bounded `UndoHistory` and the new background
   save pipeline reduce some of the cost, but `activeDocument` and ~30 other properties remain
   on one `ObservableObject`, so every observer is still invalidated per keystroke. Closing this
@@ -1638,7 +1646,7 @@ explicitly instead of restating the earlier finding.
   `CanvasDocument` for pure UI state (tool, scroll, zoom, filters). Profile with the SwiftUI
   instrument to confirm which bodies re-run per keystroke before restructuring.
 
-### A-09 — Several core math features have no production call sites
+#### A-09 — Several core math features have no production call sites
 - **Status (30 Nov, repair pass):** Fixed: Math Tools exposes symbolic calculus, linear systems, numerical roots, units, and equation references.
 - **Category:** Architecture
 - **Priority:** Low
@@ -1661,7 +1669,7 @@ explicitly instead of restating the earlier finding.
   that drives it through the same path the UI would use. Document the intended surface in the
   README so future work does not assume it is live.
 
-### U-12 — Tool shortcut customization accepts duplicate and reserved keys
+#### U-12 — Tool shortcut customization accepts duplicate and reserved keys
 
 - **Status (30 Nov, verification pass):** Fixed: duplicate assignments swap, cleared keys stay
   disabled, and reserved control keys are rejected with an inline message.
@@ -1682,7 +1690,7 @@ explicitly instead of restating the earlier finding.
   a "Restore defaults" action separate from "Reset shortcuts". Test duplicate detection without
   mounting the app.
 
-### U-13 — Chart CSV import fails silently and replaces data without confirmation
+#### U-13 — Chart CSV import fails silently and replaces data without confirmation
 
 - **Status (30 Nov, verification pass):** Fixed: decoding tries UTF-8 (BOM-stripped), UTF-16,
   then Latin-1; failures name the expected shape and replacement still asks for confirmation.
@@ -1702,7 +1710,7 @@ explicitly instead of restating the earlier finding.
   for confirmation before replacing them, and show the imported row/column count. Add parser
   tests for BOM and CRLF CSV.
 
-### U-14 — Chart and graph placement can overflow the page's right edge
+#### U-14 — Chart and graph placement can overflow the page's right edge
 
 - **Status (30 Nov, repair pass):** Fixed earlier: chart/graph insertion clamps to the page's right edge.
 - **Category:** UX
@@ -1721,7 +1729,7 @@ explicitly instead of restating the earlier finding.
   "bring into view" action on the selection overlay. Add a workspace test that inserts at the
   right edge and asserts `maxX <= layoutWidth - 16`.
 
-### F-07 — HTML export references images but never copies or embeds them
+#### F-07 — HTML export references images but never copies or embeds them
 
 - **Status (30 Nov, repair pass):** Fixed: HTML export copies referenced images into `<name>_files/images` and rewrites their sources.
 - **Category:** Feature
@@ -1740,7 +1748,7 @@ explicitly instead of restating the earlier finding.
   warn that the HTML must stay next to the notes folder. Add a round-trip test that exports a
   note with an image and verifies the referenced file exists in the output bundle.
 
-### T-04 — The newly found math, backup, chart, and graph edge cases have no tests
+#### T-04 — The newly found math, backup, chart, and graph edge cases have no tests
 - **Status (30 Nov, repair pass):** Fixed: `CoverageEdgeCaseTests` covers formatter associativity, duplicate wiki titles, blank-line carets, and nested frontmatter; earlier tests cover comments, PDF pagination, trash retention, locked graphs, restores, the export sanitiser, nonlinear integration, derivatives, error bars, roots, units, and CSV encodings.
 - **Category:** Testing
 - **Priority:** Medium
@@ -1762,12 +1770,12 @@ explicitly instead of restating the earlier finding.
 
 ---
 
-## Security & optimisation pass (30 November 2026)
+### Security & optimisation pass (30 November 2026)
 
 These entries were added after the repair pass and verified against the source at 13:20 on
 30 Nov 2026. None of them is covered by S-01–S-04 or P-01–P-15.
 
-### S-05 — Markdown links can launch local applications and arbitrary URL handlers
+#### S-05 — Markdown links can launch local applications and arbitrary URL handlers
 
 - **Status (30 Nov, repair pass):** Fixed: a shared URLPolicy gates every link path; only web/mail links and non-executable assets inside the notes folder can open.
 - **Category:** Security
@@ -1794,7 +1802,7 @@ These entries were added after the repair pass and verified against the source a
   root so attributed `Text` links follow the same policy, and gate the embed "Open" button on
   `UTType` conformance instead of any asset URL.
 
-### S-06 — Raw HTML and remote images can load framed or remote content without consent
+#### S-06 — Raw HTML and remote images can load framed or remote content without consent
 
 - **Status (30 Nov, repair pass):** Fixed: HTML/preview documents default to `script-src none` with no frames/connections, Mermaid has its own policy, and remote Markdown images are opt-in.
 - **Category:** Security
@@ -1820,7 +1828,7 @@ These entries were added after the repair pass and verified against the source a
   preference (default off) with a per-image placeholder, and apply it to raw HTML frames and
   embeds so opening a shared note cannot beacon silently.
 
-### S-07 — Release builds are ad-hoc signed, unnotarized, and unsandboxed
+#### S-07 — Release builds are ad-hoc signed, unnotarized, and unsandboxed
 
 - **Status (1 Dec, verification pass):** Blocked on credentials. The packaging path is complete:
   `DEVELOPER_ID_APPLICATION` enables hardened-runtime signing, `NOTARY_PROFILE` enables
@@ -1855,7 +1863,7 @@ These entries were added after the repair pass and verified against the source a
   unsigned, state that as an explicit trust decision instead of recommending a Gatekeeper
   bypass.
 
-### S-08 — Permanent deletion leaves backup copies (and their images) on disk
+#### S-08 — Permanent deletion leaves backup copies (and their images) on disk
 
 - **Status (30 Nov, repair pass):** Fixed: permanent deletion and Empty Trash remove that note's recovery copies and rerun image cleanup.
 - **Category:** Security
@@ -1877,7 +1885,7 @@ These entries were added after the repair pass and verified against the source a
   (for example 7/30 days/forever) in Settings, and disclose that backups survive deletion until
   they age out.
 
-### S-09 — Export link sanitiser is bypassable with HTML-entity or control-character obfuscation
+#### S-09 — Export link sanitiser is bypassable with HTML-entity or control-character obfuscation
 - **Status (30 Nov, verification pass):** Fixed: the shared `MarkdownHTMLSanitizer.safeURL`
   decodes numeric and named entities, rejects controls, normalises whitespace before the scheme
   check, and attribute escaping now escapes `&` unconditionally. The four bypass payloads are
@@ -1902,7 +1910,7 @@ These entries were added after the repair pass and verified against the source a
   `mailto`. In attributes, escape `&` unconditionally instead of preserving entities. Add the
   four payloads above to `SecurityPolicyTests`.
 
-### P-16 — Every autosave scans, stats, regex-filters, and sorts the whole backups folder
+#### P-16 — Every autosave scans, stats, regex-filters, and sorts the whole backups folder
 
 - **Status (30 Nov, repair pass):** Fixed: backup cadence is kept in memory, seeded from disk once per base name, so ordinary autosaves no longer scan `.backups/`.
 - **Category:** Performance
@@ -1926,9 +1934,9 @@ These entries were added after the repair pass and verified against the source a
 
 ---
 
-## Build & packaging
+### Build & packaging
 
-### B-36 — `scripts/package.sh` cannot sign the bundle in File Provider–managed folders
+#### B-36 — `scripts/package.sh` cannot sign the bundle in File Provider–managed folders
 - **Status (1 Dec, build pass):** Fixed: signing now retries on a copy in an unmanaged scratch
   directory, moves the sealed bundle back, and fails the build if
   `codesign --verify --deep --strict` rejects the result. Verified by a full
@@ -1948,9 +1956,9 @@ These entries were added after the repair pass and verified against the source a
 
 ---
 
-## Display accessibility pass (1 December 2026)
+### Display accessibility pass (1 December 2026)
 
-### F-13 — No dyslexia or colour-vision display modes
+#### F-13 — No dyslexia or colour-vision display modes
 - **Status (1 Dec):** Implemented. Settings ▸ Accessibility and the Accessibility menu expose
   `ReadingAid` (Standard, Dyslexia comfort, Dyslexia spacious) and `ColorVisionMode` (Standard,
   Protanopia, Deuteranopia, Tritanopia, Monochrome). Reading aids rescale prose inside
@@ -1975,7 +1983,7 @@ These entries were added after the repair pass and verified against the source a
 
 ---
 
-## Third-pass audit (1 December 2026, 21:50 AWST)
+### Third-pass audit (1 December 2026, 21:50 AWST)
 
 Independent pass over the macOS tree after the 21:27–21:48 edits (canvas zoom geometry,
 `SessionStore` extraction, sidebar/document actions, and the test reshuffle). The tree is still
@@ -2001,7 +2009,7 @@ drift; the cited functions are the stable references.
 The summary near the top of the file now counts these 18 items in addition to the four open items
 from earlier passes (21 open in total).
 
-### B-37 — Image cleanup still deletes visible images referenced through definitions or unquoted HTML
+#### B-37 — Image cleanup still deletes visible images referenced through definitions or unquoted HTML
 - **Category:** Bug
 - **Priority:** High
 - **Location:** `Sources/Inkdown/Workspace.swift` → `cleanupUnreferencedImages()` (`htmlRegex`,
@@ -2024,7 +2032,7 @@ from earlier passes (21 open in total).
   `<img src=images/photo.png>`, and `src="images/photo&amp;.png"`; keep the existing abort-on-scan-
   error behaviour.
 
-### B-38 — Table click mapping still assumes 30 pt rows after cells were allowed to wrap
+#### B-38 — Table click mapping still assumes 30 pt rows after cells were allowed to wrap
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/Inkdown/Workspace.swift` → `tableEditTarget(for:at:)`;
@@ -2043,7 +2051,7 @@ from earlier passes (21 open in total).
   width/font sizes), then walk the cumulative heights to find the row. Test a table with one
   multi-line cell and clicks on the header and last row.
 
-### B-39 — Replace All has no undo checkpoint, leaves stale paragraph heights, and edits locked objects
+#### B-39 — Replace All has no undo checkpoint, leaves stale paragraph heights, and edits locked objects
 - **Category:** Bug
 - **Priority:** High
 - **Location:** `Sources/Inkdown/Workspace.swift` → `replaceAllNotes(query:with:)`,
@@ -2062,7 +2070,7 @@ from earlier passes (21 open in total).
   one history entry so a single Undo restores all notes, and add a confirmation note that locked
   objects were skipped. Test undo after a replace that changes paragraph heights.
 
-### B-40 — A failed vault switch leaves the bad folder preferred and the watcher stopped
+#### B-40 — A failed vault switch leaves the bad folder preferred and the watcher stopped
 - **Category:** Bug
 - **Priority:** High
 - **Location:** `Sources/Inkdown/Workspace.swift` → `switchVault(to:)`;
@@ -2082,7 +2090,7 @@ from earlier passes (21 open in total).
   path. Restart the watcher on failure. Persist the new preference only after `prepare()` and the
   initial load succeed. Test with an unwritable target folder.
 
-### B-41 — Restoring a backup or version while text editing bypasses checkpoint and can be overwritten
+#### B-41 — Restoring a backup or version while text editing bypasses checkpoint and can be overwritten
 - **Category:** Bug
 - **Priority:** High
 - **Location:** `Sources/Inkdown/Workspace.swift` → `restoreLatestBackup()`, `restoreVersion(_:)`,
@@ -2098,7 +2106,7 @@ from earlier passes (21 open in total).
   path) before `checkpoint()` in both restores, then snapshot and replace. Add a test that begins
   editing, restores a version, and verifies both the restored content and a working Undo entry.
 
-### B-42 — Deleting chart rows or series leaves expressions, error bars, and annotations misaligned
+#### B-42 — Deleting chart rows or series leaves expressions, error bars, and annotations misaligned
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/Inkdown/UI/ChartEditorView.swift` → `removeRow(_:)`,
@@ -2116,7 +2124,7 @@ from earlier passes (21 open in total).
   error bars for a removed series ID; have `normalize()` reject dangling series IDs. Cover
   deletion in the middle of a series and of the first series with annotations.
 
-### B-43 — CSV import replaces the whole chart configuration and reattaches stale expressions
+#### B-43 — CSV import replaces the whole chart configuration and reattaches stale expressions
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/Inkdown/UI/ChartEditorView.swift` → pending-CSV alert handler
@@ -2134,7 +2142,7 @@ from earlier passes (21 open in total).
   Undo and mention configuration preservation in the confirmation. Add a test importing fewer and
   more rows into a styled chart.
 
-### B-44 — Changing reading aid or colour vision recreates the window content and discards open UI state
+#### B-44 — Changing reading aid or colour vision recreates the window content and discards open UI state
 - **Category:** Bug
 - **Priority:** Medium
 - **Location:** `Sources/Inkdown/InkdownApp.swift` → `ContentView(...).id(workspace.displayRevision)`;
@@ -2151,7 +2159,7 @@ from earlier passes (21 open in total).
   If an identity change is unavoidable, scope it to the canvas subtree rather than `ContentView`
   and preserve sheet state. Add a UI test that changes the aid with a chart sheet open.
 
-### B-45 — Insert Graph and Group share the same ⌥⌘G shortcut
+#### B-45 — Insert Graph and Group share the same ⌥⌘G shortcut
 - **Category:** Bug
 - **Priority:** Low
 - **Location:** `Sources/Inkdown/InkdownApp.swift` → `CommandGroup(after: .newItem)` “Insert
@@ -2164,7 +2172,7 @@ from earlier passes (21 open in total).
 - **Suggested solution:** Give Group its own shortcut (for example ⌘G, or ⇧⌥⌘G if ⌘G is reserved)
   and keep ⌥⌘G for Insert Graph. Add a menu-construction test that asserts shortcuts are unique.
 
-### B-46 — Manual save skips dirty background notes that have no file URL yet
+#### B-46 — Manual save skips dirty background notes that have no file URL yet
 - **Category:** Bug
 - **Priority:** Low
 - **Location:** `Sources/Inkdown/Workspace.swift` → `saveNow()` background loop;
@@ -2180,7 +2188,7 @@ from earlier passes (21 open in total).
   nil URL, exactly as `saveInBackground` does, and let the repository choose the destination.
   Test a failed initial create followed by a tab switch and a manual save.
 
-### B-47 — Initial note selection can open the wrong document after duplicate-ID repair
+#### B-47 — Initial note selection can open the wrong document after duplicate-ID repair
 - **Category:** Bug
 - **Priority:** Low
 - **Location:** `Sources/Inkdown/Workspace.swift` → `init(repository:)`, `switchVault(to:)`
@@ -2195,7 +2203,7 @@ from earlier passes (21 open in total).
   `lastOpenedAt`/`updatedAt`) or carry the prepared document alongside each report entry instead
   of looking its ID up again after repair. Test two files with the same embedded ID.
 
-### B-48 — Cancelled autosave can still write an older snapshot after a manual save
+#### B-48 — Cancelled autosave can still write an older snapshot after a manual save
 - **Category:** Bug
 - **Priority:** Low
 - **Location:** `Sources/Inkdown/Workspace.swift` → `saveInBackground()`, `saveNow()`,
@@ -2212,7 +2220,7 @@ from earlier passes (21 open in total).
   write older than the last applied revision. Add a test with a gate that blocks the background
   task while a manual save runs.
 
-### U-15 — Restoring from Trash loses the note's original folder and can rename it
+#### U-15 — Restoring from Trash loses the note's original folder and can rename it
 - **Category:** UX
 - **Priority:** Medium
 - **Location:** `Sources/InkdownCore/NotesRepository.swift` → `restoreTrash(at:)`,
@@ -2228,7 +2236,7 @@ from earlier passes (21 open in total).
   collision. Show the destination path in the Trash row and confirmation. Test nested folders and
   a name collision in the original folder.
 
-### U-16 — VoiceOver object actions operate on the selection, not the focused object
+#### U-16 — VoiceOver object actions operate on the selection, not the focused object
 - **Category:** UX
 - **Priority:** Medium
 - **Location:** `Sources/Inkdown/UI/CanvasView.swift` → `CanvasItemAccessibility` modifier;
@@ -2245,7 +2253,7 @@ from earlier passes (21 open in total).
   based commands for the Object menu. Add an accessibility test that focuses one item while
   another is selected and verifies the focused item moves.
 
-### U-17 — Sidebar delete dialog points to a File command that no longer exists
+#### U-17 — Sidebar delete dialog points to a File command that no longer exists
 - **Category:** UX
 - **Priority:** Low
 - **Location:** `Sources/Inkdown/UI/SidebarView.swift` → delete confirmation message;
@@ -2259,7 +2267,7 @@ from earlier passes (21 open in total).
   add a direct “Show Trash” button in the dialog). Add a UI string check so menu renames update
   the confirmation.
 
-### P-17 — Image cleanup decodes the entire recovery store on the main actor after every permanent delete
+#### P-17 — Image cleanup decodes the entire recovery store on the main actor after every permanent delete
 - **Category:** Performance
 - **Priority:** Medium
 - **Location:** `Sources/Inkdown/Workspace.swift` → `cleanupUnreferencedImages(announce:)`,
@@ -2280,7 +2288,7 @@ from earlier passes (21 open in total).
   the batch. Store the document UUID in backup names (as B-02 recommends) so `deleteBackups` can
   delete by filename without decoding every file.
 
-### T-05 — No coverage for the third-pass defects
+#### T-05 — No coverage for the third-pass defects
 - **Category:** Testing
 - **Priority:** Low
 - **Location:** `Tests/InkdownCoreTests/` (all suites)
@@ -2296,3 +2304,178 @@ from earlier passes (21 open in total).
   (B-42), CSV configuration preservation (B-43), duplicate-ID initial selection (B-47), and
   focused-item VoiceOver actions (U-16). These are unit/model-level tests; no UI session is needed
   for most of them.
+
+## Windows edition
+
+
+Status: the core model, parsers, repository, search, versions, and exports are
+covered by **54 passing tests**. The Avalonia application builds with zero
+errors on the development host. No Windows 10/11 machine has run it yet.
+
+### Blocking before a public Windows release
+
+- **W-009 — Run and validate on Windows 10 and Windows 11.** Launch the
+  published `win-x64` build on clean x64 machines, check first-run vault
+  creation, file dialogs, single-file extraction, DPI scaling, dark theme,
+  PDF export, and shutdown. Capture any crash logs.
+- **W-010 — Produce a signed installer.** Add an MSIX or WiX/Inno Setup
+  installer, Authenticode signing, upgrade/uninstall behavior, and Explorer
+  association for `.inkdown` files. The portable zip is not a substitute.
+- **W-011 — Add a Windows UI automation test pass.** Verify keyboard focus,
+  tab order, screen-reader names, high-contrast behavior, and text scaling at
+  125%, 150%, and 200% DPI.
+
+### Remaining feature parity
+
+- **W-002 — Finish Mermaid diagram coverage.** Flowcharts/graphs (top-down,
+  bottom-up, left-right, right-left) and sequence diagrams now use the native
+  layout engine. Class, state, ER, gantt, pie, journey, and Git diagrams still
+  fall back to a labelled source block.
+- **W-006 — Complete the accessibility pass.** Automation names, a live status
+  region, and canvas Tab/Shift+Tab traversal are present. Sidebar rows,
+  swatches, chart/graph controls, and every dialog control still need a
+  systematic screen-reader and high-contrast review.
+- **W-007 — Verify exact interface scaling.** Chrome text and dialogs scale
+  with the interface-size setting, independently of document prose. Exact
+  per-region Standard/Large/Extra Large/Largest behavior still needs a Windows
+  DPI validation pass.
+- **W-015 — UI-level tests.** Add Avalonia headless tests for MainWindow
+  construction, page editing, chart/graph dialogs, and export commands.
+
+### Completed
+
+- [x] Swift-compatible `.inkdown` model and JSON contract.
+- [x] Markdown parser, inline parser, tags, comments, references, tables,
+  callouts, footnotes, and sanitisation.
+- [x] Charts, graphs, math evaluation, repository, trash, folders, backups,
+  versions, search, backlinks, and export core.
+- [x] Avalonia shell, page renderer, chart/graph/ink canvases, editors,
+  dialogs, version diff, note graph, settings, templates, trash, search, and
+  exports.
+- [x] Self-contained `win-x64` packaging scripts and app icon.
+- [x] **W-001:** Native display-math layout for fractions, superscripts and
+  subscripts, radicals, matrices, big operators, scalable delimiters, accents,
+  text, and spacing. Unsupported commands fall back to readable Unicode.
+- [x] **W-003:** Ink lasso selection, group transforms, 8-point snapping,
+  group/ungroup, eraser splitting, select-all, nudge, and group-aware delete.
+- [x] **W-004:** Chart editor exposes per-series expressions, secondary-axis
+  flags, error bars, annotations, and trend-series selection.
+- [x] **W-005:** Graph editor exposes annotations and a named geometry
+  construction editor, plus parametric/polar colour and visibility controls.
+- [x] **W-008:** Paginated PDF export with an invisible text layer, so prose is
+  selectable and searchable without embedding fonts.
+- [x] **W-012:** Open `.inkdown`, Markdown, and text files from the menu,
+  drag-and-drop, or a startup argument; outside files are copied into the
+  vault and in-vault files open in place.
+- [x] **W-013:** Switch vaults in the current window, preserving the shell and
+  reloading the library instead of relaunching.
+- [x] **W-016:** Sidebar rows honour the word-count preference.
+- [x] **W-019:** PDF, audio, video, file, image, and note embeds render as
+  clickable cards and open in the OS default application.
+- [x] **W-020:** The Settings reading-width toggle controls the narrow measure.
+
+## Linux edition
+
+
+The macOS app in `inkdown-mac/` remains the reference. Items are ordered by
+user impact; none of them blocks the current native build.
+
+### Export and rich content
+
+- [x] PDF export with charts, graphs, ink and Mermaid flowcharts drawn as
+      vectors, matching the macOS print page sizes and margins.
+- [x] Native layout for Mermaid `graph`/`flowchart` blocks on the page, in HTML
+      (inline SVG, no script) and in PDF. Other Mermaid diagram kinds still show
+      their source.
+- [ ] Render sanitised raw HTML in an isolated preview surface.
+- [ ] Embed PDF, audio and video attachments with native controls.
+- [x] Add a properties inspector for YAML frontmatter and per-note page size.
+- [x] Parse `[^1]` footnotes and render them in the page, HTML and PDF.
+- [ ] Draw charts, graphs and ink into HTML export rather than data tables and
+      captions.
+
+### Canvas
+
+- [x] Lasso selection, grouping/ungrouping, snapping and moving/resizing canvas
+      objects with keyboard modifiers.
+- [x] Eraser splitting rather than whole-stroke deletion.
+- [x] CSV file picker feeding the existing chart CSV decoder.
+- [x] Resize handles for images, charts, graphs and text boxes.
+- [x] Align/distribute and lock/unlock a multi-selection.
+- [ ] Rotation and layer ordering controls.
+
+### History and navigation
+
+- [x] Scroll-to-paragraph for search hits and outline headings.
+- [x] Recent-vault switcher and copy-library-into-empty-folder flow.
+- [x] Command-line file association: open a `.inkdown` path from the desktop.
+- [x] Per-vault tab and active-note session restoration.
+- [x] Backlinks and unlinked-mention panel.
+
+### Platform polish
+
+- [ ] Screen-reader/AT-SPI bridge. The `accesskit` dependency is not available
+      to the offline build; high-contrast and reduced-transparency preferences
+      are implemented, as are colour-vision palettes and reading aids.
+- [x] Optional CJK/complex-script fallback fonts on distros with minimal font
+      sets.
+- [ ] Background saves so a slow or network-mounted vault never stutters the UI.
+- [ ] Full TeX/SwiftMath coverage.
+
+### Verification still required on Linux
+
+- [ ] Build and launch the release binary on X11 and Wayland.
+- [ ] Exercise canvas selection, dragging, resizing and lasso input by hand.
+- [ ] Build the AppImage with `packaging/build-appimage.sh` and launch it inside
+      a clean container with FUSE (`APPIMAGE_EXTRACT_AND_RUN=1` works without
+      FUSE).
+- [ ] Exercise file dialogs through the XDG desktop portal on GNOME and KDE.
+- [ ] Open an exported PDF in a Linux viewer (Evince, Okular, Firefox) and check
+      pagination, embedded images, vector charts and Mermaid flowcharts.
+- [ ] Verify font discovery on Fedora, Debian/Ubuntu and Arch.
+
+## Web edition
+
+
+Parity gaps and follow-up work for `inkdown-web`. The browser edition renders
+the same document model but does not reproduce native filesystem and canvas
+interactions.
+
+### Ink and freeform canvas
+
+- [ ] W-001 Add pen, highlighter, eraser, shape, lasso, and text-box authoring.
+      Existing drawings and text boxes render as SVG cards, but cannot be edited
+      in the browser.
+- [ ] W-002 Lay figures out at their stored page coordinates instead of flowing
+      them after the prose. This keeps reading order but changes the Mac page
+      composition.
+- [ ] W-003 Add page zoom and the Mac's page-size/preview modes to the web
+      workspace.
+
+### Files and export
+
+- [ ] W-004 Add PDF export (the Mac app uses native typesetting; the web app
+      currently exports Markdown, HTML, `.inkdown`, and text).
+- [ ] W-005 Add a directory-backed vault using the File System Access API where
+      available, keeping `localStorage` as the fallback.
+- [ ] W-006 Import and export companion folders (backups, templates, version
+      history) rather than a single `.inkdown` file with embedded assets.
+
+### Editing
+
+- [ ] W-007 Add the Mac's native LaTeX typesetting preview; KaTeX currently
+      approximates it and exports preserve TeX source.
+- [ ] W-008 Add drag handles for figure cards (move, resize, reorder) instead of
+      insertion order only.
+- [ ] W-009 Add table cell editing and image replacement from the preview.
+
+### Platform polish
+
+- [ ] W-010 Add a service worker/offline install path and verify the exported
+      HTML in Safari and Firefox.
+- [ ] W-011 Add automated browser tests (Playwright) for paste, file download,
+      drag interaction, and responsive layouts; jsdom currently covers startup
+      and dialog wiring only.
+- [ ] W-012 Add a storage-usage warning and guided migration when `localStorage`
+      approaches its quota.
+

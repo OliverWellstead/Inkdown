@@ -1,0 +1,354 @@
+# Changelog
+
+All notable changes to every Inkdown edition. Each edition keeps its own release
+history because version numbers differ. Entries follow
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
+[Semantic Versioning](https://semver.org/); platform tags (`[All]`, `[macOS]`,
+`[Windows]`, `[Linux]`, `[Web]`) mark where a change applies.
+
+## macOS edition
+
+Platform tags mark where a change applies: `[All]` means the behaviour should be
+matched on every platform (macOS, Windows, Linux); a native tag marks an
+implementation detail that only exists there. Entries describe user-visible
+behaviour so the Windows and Linux ports can implement the same feature.
+
+### [Unreleased]
+
+#### Added
+
+- [macOS] `SessionStore` now owns versioned, per-vault tab persistence, legacy path-key
+  migration, and 90-day pruning, with direct round-trip, migration, and pruning tests.
+- [All] Performance guards for function-graph key points, note-summary building, and a full
+  ink redraw, plus tighter time budgets for the existing graph, search, and parse benchmarks.
+- [macOS] `scripts/test.sh` runs the whole suite in bounded batches. It is the reliable
+  full-suite command on a Command Line Tools–only Mac, where SwiftPM's `swift test` can exit
+  before a large Swift Testing batch finishes.
+
+#### Changed
+
+- [All] Autosave writes notes, backups, and version snapshots on a serialised background task
+  instead of blocking the main actor; manual saves and termination flush through the same lock,
+  and an edit made during a write stays queued for the next autosave.
+- [All] The sidebar shows a progress spinner while a save is in flight, and PDF export shows the
+  system progress panel while a long note paginates.
+- [All] The test suite uses Swift Testing throughout instead of mixing XCTest and Swift Testing.
+  The tests build and run without Xcode; on a Command Line Tools–only machine use
+  `scripts/test.sh` for the complete run.
+- [macOS] Development policy: `AGENTS.md` now requires a changelog entry and a
+  platform tag for every behaviour-changing edit, and keeps `TODO.md` and this
+  file in step.
+
+#### Fixed
+
+- [All] Page zoom is now a true scale of the whole page. Previously it also re-fitted the prose
+  column, so zooming re-wrapped the text while stored ink kept its old coordinates and appeared
+  not to scale with the words. The measure now stays fixed in page points; only a window resize
+  re-fits it, and text, ink, charts, and floats zoom together (`B-019`).
+
+### [1.1.0] — 2026-12-01
+
+#### Added
+
+- [All] Dyslexia reading aids (Standard, Dyslexia comfort, Dyslexia spacious) in
+  Settings ▸ Accessibility and the Accessibility menu. They switch prose to a
+  rounded face, enlarge it, widen tracking and line spacing, narrow and centre
+  the measure, and warm the paper. The aids are display-only: notes, per-note
+  files, and authored text sizes are never rewritten, and turning an aid off
+  restores the original page.
+- [All] Colour-vision modes (Standard, Protanopia, Deuteranopia, Tritanopia,
+  Monochrome) for the interface accent, links, chart and graph series,
+  note-graph groups, text-box accent, and pen swatches. Palettes use Okabe–Ito
+  for the three deficiencies and a lightness-ordered grey ramp for monochrome,
+  with light and dark variants. Authored ink, images, and colours stored in a
+  note are left untouched.
+- [macOS] A standalone display-mode model in `InkdownCore` so the palettes and
+  reading metrics can be reused by the other platform ports.
+- [macOS] A reproducible release build for projects stored in iCloud
+  Desktop/Documents folders: packaging now retries signing from an unmanaged
+  scratch directory and fails the build if the signature does not verify.
+
+#### Changed
+
+- [All] Changing a reading aid or colour-vision mode repaints and reflows the
+  whole library immediately, including cached note layouts, without reopening
+  the note.
+
+#### Fixed
+
+- [macOS] `scripts/package.sh` no longer leaves an unsigned app when the project
+  folder is managed by a File Provider; a failed seal now stops the build
+  instead of reporting success.
+
+### [1.0.0] — 2026-11-30
+
+#### Added
+
+- [All] One continuous page for Markdown, LaTeX, tables, callouts, highlighted
+  code, images, and PDF/audio/video embeds, with a single WYSIWYG flow.
+- [All] Native inline and display mathematics typeset with SwiftMath, with no
+  web view, JavaScript, or network round trip.
+- [All] Live function graphs with multiple functions, implicit, parametric, and
+  polar curves, named parameter sliders, pan and zoom, and numerically found
+  roots and intersections.
+- [All] Fourteen chart types (line, smooth line, step line, area, stacked area,
+  bar, stacked bar, horizontal bar, scatter, histogram, box plot, dot plot,
+  pie, and donut) with CSV and Markdown-table binding.
+- [All] Vector ink above the page: pen, highlighter, shapes, lasso, grouping,
+  snapping, and eraser splitting, stored with the note.
+- [All] Notes stored as readable `.inkdown` JSON in a user-chosen folder, with
+  subfolders, favourites, pins, templates, daily notes, trash, and
+  five-backup retention.
+- [All] Version history with timestamped snapshots, named milestones that
+  retention never prunes, a line diff against the current text, and safe
+  one-click restore that keeps the pre-restore state.
+- [All] Vault-wide search and replace with snippets, match navigation, and
+  backlinks, unlinked mentions, unresolved links, and an outline.
+- [All] Markdown, HTML, and PDF export. HTML is offline and script-free, embeds
+  Mermaid, rasterises charts, graphs, and ink, and copies referenced images;
+  PDF paginates and honours the document page size.
+- [All] Page sizes (A4, Letter, A3, Infinite), page zoom, and per-note readable
+  page geometry.
+- [All] Accessibility: VoiceOver labels and actions for canvas objects, sidebar
+  rows, the tool dock, and save failures; keyboard traversal and nudging for
+  canvas objects; interface text sizes; and support for Increase Contrast and
+  Reduce Transparency.
+- [macOS] A styled DMG installer, an app-bundle ZIP, and SHA-256 checksums for
+  release builds, with optional Developer ID signing and notarisation.
+
+## Windows edition
+
+### [Unreleased]
+
+#### Added
+
+- [Windows] Native display-math layout for fractions, scripts, radicals,
+  matrices, big operators, delimiters, accents, text, and display spacing,
+  with a readable-Unicode fallback for unsupported commands.
+- [Windows] Native Mermaid layout for flowcharts/graphs and sequence diagrams,
+  with source-block fallback for other diagram types.
+- [Windows] Open `.inkdown`, Markdown, and text files from the File menu,
+  drag-and-drop, or a startup argument; import outside files into the vault.
+- [Windows] Switch vaults in the current window and reload the library without
+  relaunching.
+- [Windows] Sidebar word-count preference and the Settings reading-width
+  toggle.
+- [Windows] PDF export text layer: prose is selectable and searchable while
+  chart, graph, text-box, and ink visuals remain on the page image.
+- [Windows] Chart editor per-series expressions, secondary-axis flags, error
+  bars, annotations, and trend-series selection.
+- [Windows] Graph annotations, a named geometry construction editor, and
+  parametric/polar colour and visibility controls.
+- [Windows] Ink lasso selection, group/ungroup transforms, 8-point snapping,
+  eraser splitting, select-all, nudge, and group-aware delete.
+- [Windows] Clickable PDF, audio, video, file, image, and note embed cards that
+  open in the OS default application.
+- [Windows] Automation names, a live status region, interface-text scaling,
+  and Tab/Shift+Tab plus Enter/resize traversal for canvas objects.
+
+#### Fixed
+
+- [Windows] PDF export no longer produces a purely raster page.
+- [Windows] Switching vaults preserves the active window and session shell.
+
+#### Known limits
+
+- Mermaid support covers flowcharts/graphs and sequence diagrams; class,
+  state, ER, gantt, pie, journey, and Git diagrams fall back to source.
+- Some advanced LaTeX commands fall back to readable Unicode instead of
+  native layout.
+- The accessibility and exact interface-scaling passes are not complete, and
+  there are no Avalonia UI-level tests yet.
+- Signed MSIX packaging, Explorer file association, and real Windows 10/11
+  execution remain open. See `TODO.md`.
+
+### [2.0.0] - 2026-12-01
+
+#### Added
+
+- [Windows] Native C# 12 / .NET 8 / Avalonia 11 desktop application for
+  Windows 10 and 11, packaged as a self-contained `win-x64` executable.
+- [All] Read/write compatibility with macOS `.inkdown` vaults, including the
+  Swift Codable item-payload envelope, uppercase UUIDs, ISO-8601 timestamps,
+  omitted optional properties, anchors, layers, and page sizes.
+- [Windows] Continuous paper page with in-place paragraph editing, title
+  editing, reflowing prose, image floats, text boxes, drag, resize, locking,
+  nudging, deletion, and page zoom.
+- [Windows] Native Markdown layout: headings, lists, task lists, tables,
+  callouts, fenced code, frontmatter, quotes, rules, images, reference links,
+  comments, wiki links, footnotes, and inline styles.
+- [All] Native math conversion for inline and display LaTeX, plus an
+  expression evaluator used by graphs and parameters.
+- [Windows] Chart editor with CSV import, fourteen chart kinds, series colours,
+  axis ranges and labels, logarithmic axes, trend lines, live preview, and
+  save/cancel.
+- [Windows] Graph editor for functions, derivatives, parameters, implicit
+  relations, parametric and polar curves, viewport presets, grid/axes/key-point
+  toggles, and live preview.
+- [Windows] Fourteen chart painters and a native graph painter with roots,
+  intersections, pan, and zoom.
+- [Windows] Ink layer with pen, highlighter, line, arrow, rectangle, ellipse,
+  diamond, eraser, colour and width controls, persisted in the note.
+- [Windows] Sidebar with title/body search, favourites, pins, folder and tag
+  filters, note context menus, rename, duplicate, move, template saving, and
+  trash.
+- [Windows] Tabbed editing with autosave, undo/redo, session restore, and
+  workspace state.
+- [Windows] Whole-vault search with snippets, jump-to-match, and replace across
+  every note.
+- [Windows] Outline, linked mentions, unlinked mentions, unresolved links, and
+  object/document information panels.
+- [Windows] Version history with named milestones, line diff, retention, and
+  restore with a pre-restore snapshot.
+- [Windows] Templates and trash windows, daily notes, folder management, image
+  import, image cleanup, and backup retention.
+- [Windows] Markdown, self-contained script-free HTML, paginated PDF, and page
+  PNG export. HTML embeds chart, graph, text-box, and ink visuals; canvas
+  images are inlined.
+- [Windows] Light, dark, and system themes, dyslexia reading aids, colour-vision
+  palettes, page sizes, autosave delay, and delete confirmation settings.
+- [Windows] Note graph window with clickable notes and wiki-link edges.
+- [Windows] Cross-platform packaging scripts for `win-x64`, plus README, agent
+  guidelines, changelog, and TODO.
+
+#### Fixed
+
+- [All] Tags ignore wiki links, URL fragments, and hex colours.
+- [All] Closing hashes in ATX headings are preserved.
+- [All] Unclosed HTML comments remain literal text.
+- [All] Reference links are expanded without touching fenced or inline code.
+- [All] HTML export strips scripts, event handlers, and unsafe URL schemes and
+  emits a restrictive CSP.
+- [All] Graph roots and intersections are included when they land exactly on a
+  sample point.
+- [All] Backup timestamps retain the full 19-character Swift-compatible stamp.
+
+#### Known limits
+
+- Full LaTeX typesetting, Mermaid layout, lasso/group/eraser splitting,
+  annotation and error-bar editors, UI Automation, signed MSIX packaging,
+  Explorer file association, and real Windows 10/11 execution remained open
+  in this release. These are tracked in `TODO.md`.
+
+## Linux edition
+
+### Unreleased
+
+#### Added
+
+- Canvas selection: click or Shift-click images, charts, graphs and text
+  boxes; drag with 8-point snapping, resize from the corner handle, lasso,
+  group/ungroup, lock/unlock, align, distribute, delete and keyboard
+  nudge/resize. Direct transforms are undoable.
+- The ink eraser now splits freehand strokes at the crossing instead of
+  deleting the whole stroke; shapes are still removed whole.
+- Mermaid `graph`/`flowchart` blocks are parsed and laid out natively on the
+  page, as inline SVG in HTML export, and as vector boxes/arrows in PDF export.
+  Other Mermaid diagram kinds still show their source.
+- Note properties inspector for frontmatter and per-note page size (A4, Letter,
+  A3, Infinite), plus a CSV picker in the chart editor.
+- Backlinks and unlinked mentions panel, scroll-to-match from search hits and
+  outline headings, a recent-vault switcher, copy-library-into-empty-folder,
+  command-line `.inkdown`/vault opening, daily notes and per-vault tab sessions.
+- Reading aids (Dyslexia comfort/spacious), increased contrast, reduced
+  transparency, and CJK system-font fallback. Reading aids only change typeset
+  output, never the stored note.
+- Markdown footnotes: `[^1]: definition` blocks and `[^1]` references are
+  parsed, shown in the page, linked in HTML and written as superscript markers
+  in PDF.
+- HTML export now has a linked table of contents.
+- Version history shows a line diff between a snapshot and the current note,
+  with added and removed line counts.
+- PDF export, from File ▸ Export ▸ PDF… or `Ctrl+P`. Pages use the macOS print
+  geometry for A4, Letter and A3; prose, headings, lists, tables, callouts,
+  highlighted code, frontmatter properties and page numbers are laid out in a
+  paginated column.
+- Charts of all fourteen types, function graphs, text boxes and ink are drawn
+  into the PDF as vector graphics, and referenced images are embedded, so an
+  export stays sharp and self-contained.
+- Mathematics is written as readable linear text (`\frac{a}{b}` becomes
+  `(a)/(b)`, `\int` becomes `integral`) because base-14 PDF fonts cannot
+  typeset the app's native math layout. Characters outside WinAnsi fall back
+  to ASCII names or `?`.
+
+#### Fixed
+
+- A blank line between different list kinds no longer merges the first ordered
+  item into a preceding bulleted list, so the exported numbering matches the
+  page.
+
+#### Tests
+
+- 36 new core tests over 1.0.0’s 44: PDF document structure and xref offsets,
+  pagination, page sizes, escaping and WinAnsi fallbacks, math linearisation,
+  vector chart/ink/Mermaid drawing, image XObjects and wiki embeds,
+  placeholders, tables, the list fix, version line diffs, stroke splitting,
+  footnote parsing, Mermaid parsing/layout, backlinks, HTML table of contents
+  and inline SVG.
+
+### 1.0.0 — 1 December 2026
+
+First native Linux edition of Inkdown.
+
+- Rust + egui application with X11 and Wayland support and no web runtime.
+- Continuous page with editable title, in-place Markdown editing and native
+  display/inline mathematics.
+- Live function graphs: derivatives, parameters, implicit, parametric and polar
+  curves, key points, pan and zoom.
+- All fourteen chart types with log axes, error bars, trend lines, annotations
+  and Markdown-table binding.
+- Pen, highlighter, shape and eraser ink stored with the note.
+- `.inkdown` vault format compatible with the macOS model: autosave, folders,
+  favourites, pinning, tags, templates, images, backups and trash recovery.
+- Version history with named snapshots and restore, global search/replace,
+  outline, note graph, Markdown and sanitised HTML export.
+- Light/dark paper, page zoom, interface scaling and colour-vision palettes.
+- Desktop entry, scalable icon, AppStream metadata, AppImage build script and
+  system installer.
+- 44 core tests covering models, parsing, mathematics, graphs, charts, storage,
+  versions, search, note graph and export security.
+
+## Web edition
+
+### [Unreleased]
+
+#### Added
+
+- [Web] Local-first browser library with notes, folders, tags, favourites, pins,
+  trash, session tabs, and `localStorage` persistence under one versioned key.
+- [Web] Markdown block and inline rendering ported from `MarkdownParser.swift`
+  and `MarkdownCompatibility.swift`: headings with closing sequences, GFM
+  tables, nested lists, tasks, callouts, comments, footnotes, reference links,
+  wiki links/embeds, frontmatter, raw HTML sanitisation, math, code, and Mermaid.
+- [Web] KaTeX and Mermaid hydration for the preview, with safe failure states
+  and no remote assets.
+- [Web] Expression engine ported from `MathExpression.swift`, including implicit
+  multiplication, functions, constants, ternaries, conditionals, factorials, and
+  the expression cache.
+- [Web] All fourteen chart kinds with CSV import, labels, stacked variants,
+  legend, trend lines, error bars, annotations, secondary axes, log scales, and
+  a live editor preview.
+- [Web] Function graphs with sampling, discontinuity handling, derivatives,
+  parameter sliders, implicit equations via marching squares, parametric and
+  polar curves, roots/intersections/intercepts, and pan/zoom.
+- [Web] Note graph with force layout, wiki-link navigation, backlinks, outline,
+  command palette, find and replace, image paste, and keyboard shortcuts.
+- [Web] Version history with named snapshots, a line diff, and restore that keeps
+  the current text as a new version.
+- [Web] Markdown, script-free standalone HTML with inline SVG figures, `.inkdown`
+  JSON with assets, and plain-text export.
+- [Web] Vitest coverage for the parser, sanitiser, math, charts, graphs, export,
+  library, and a jsdom UI smoke test for booting, editing, editors, and dialogs.
+
+#### Fixed
+
+- [Web] Function roots are detected when a sample lands exactly on zero, and
+  intersection labels use the correct bisected value.
+- [Web] Inline links parse correctly after image-specific bracket handling was
+  separated from ordinary links.
+
+#### Security
+
+- [Web] Raw HTML is rebuilt from an allowlist; scripts, event handlers, frames,
+  and unsafe URL schemes are removed. Exported HTML carries a restrictive CSP.
+

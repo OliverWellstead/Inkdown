@@ -10,6 +10,7 @@ use eframe::egui::{
     Response, RichText, Sense, Stroke, TextEdit, Ui, Vec2,
 };
 use inkdown_core::markdown::{self, Alignment, Block, Inline};
+use inkdown_core::mermaid;
 use inkdown_core::models::{
     CanvasDocument, CanvasItem, ChartData, DrawingData, DrawingTool, ItemKind, PageMetrics,
 };
@@ -30,7 +31,10 @@ pub enum DocAction {
     EditGraph(Uuid),
     EditTextBox(Uuid),
     DeleteItem(Uuid),
+    EraseStroke { id: Uuid, point: (f64, f64), tolerance: f64 },
     DuplicateItem(Uuid),
+    /// Push an undo snapshot before a direct canvas transform.
+    Snapshot,
     AddInk(DrawingData),
 }
 
@@ -39,6 +43,9 @@ pub struct EditorState {
     pub editing: Option<Uuid>,
     pub buffer: String,
     pub focus_request: bool,
+    pub selected: Vec<Uuid>,
+    pub drag_origin: Option<Vec<(Uuid, f64, f64, f64, f64)>>,
+    pub resize_origin: Option<(Uuid, f64, f64, f64, f64)>,
 }
 
 impl EditorState {
@@ -49,6 +56,8 @@ impl EditorState {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum InkTool {
+    Select,
+    Lasso,
     Pen,
     Highlighter,
     Line,
@@ -69,12 +78,14 @@ impl InkTool {
             Self::Rectangle => Some(DrawingTool::Rectangle),
             Self::Ellipse => Some(DrawingTool::Ellipse),
             Self::Diamond => Some(DrawingTool::Diamond),
-            Self::Eraser => None,
+            Self::Select | Self::Lasso | Self::Eraser => None,
         }
     }
 
     pub fn display_name(&self) -> &'static str {
         match self {
+            Self::Select => "Select",
+            Self::Lasso => "Lasso",
             Self::Pen => "Pen",
             Self::Highlighter => "Highlighter",
             Self::Line => "Line",
@@ -86,7 +97,9 @@ impl InkTool {
         }
     }
 
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
+        Self::Select,
+        Self::Lasso,
         Self::Pen,
         Self::Highlighter,
         Self::Line,
@@ -104,11 +117,18 @@ pub struct InkState {
     pub color: Color32,
     pub width: f32,
     pub current: Option<DrawingData>,
+    pub lasso_start: Option<Pos2>,
 }
 
 impl Default for InkState {
     fn default() -> Self {
-        Self { tool: None, color: Color32::from_rgb(37, 34, 28), width: 2.5, current: None }
+        Self {
+            tool: None,
+            color: Color32::from_rgb(37, 34, 28),
+            width: 2.5,
+            current: None,
+            lasso_start: None,
+        }
     }
 }
 
@@ -200,7 +220,7 @@ pub fn show(
 ) -> DocResponse {
     let mut response = DocResponse { changed: false, actions: Vec::new(), scale: 1.0 };
     let available = ui.available_width();
-    let base = (available - 110.0).clamp(280.0, 720.0);
+    let base = (available - 110.0).clamp(280.0, 720.0) * palette.reading_aid.measure_scale();
     let content_width = base * zoom.clamp(0.6, 2.0);
     let scale = content_width / PageMetrics::COLUMN_WIDTH as f32;
     response.scale = scale;
@@ -226,7 +246,7 @@ pub fn show(
     painter.rect(
         paper_rect,
         2.0,
-        palette.paper,
+        palette.note_paper(),
         Stroke::new(1.0_f32, palette.border),
         egui::StrokeKind::Inside,
     );
@@ -328,10 +348,11 @@ pub fn show(
                 };
                 if clicked {
                     response.changed |= commit_edit(document, editor);
+                    editor.selected.clear();
                     begin_edit(document, editor, *id);
                     response.actions.push(DocAction::BeginEdit(*id));
                 }
-                ui.add_space(12.0);
+                ui.add_space(12.0 * palette.reading_aid.spacing_scale());
 
                 for (float_id, _anchor, _offset) in anchored
                     .iter()
@@ -366,6 +387,7 @@ pub fn show(
 
             // Absolute items keep their stored page coordinates; anchored
             // items with a deliberate offset start at their anchor.
+            let mut float_responses = Vec::new();
             for item in document.items.clone() {
                 if item.is_paragraph() || item.is_drawing() || rendered.contains(&item.id) {
                     continue;
@@ -382,14 +404,138 @@ pub fn show(
                         (item.height as f32 * scale).max(90.0),
                     ),
                 );
-                render_float_absolute(ui, &item, rect, textures, repo, palette, &mut response);
+                let interaction = render_float_absolute(
+                    ui,
+                    &item,
+                    rect,
+                    textures,
+                    repo,
+                    palette,
+                    &mut response,
+                );
+                float_responses.push((item.id, rect, interaction));
+            }
+
+            let shift = ui.input(|input| input.modifiers.shift);
+            for (id, rect, interaction) in &float_responses {
+                let locked = document.item(*id).map(|item| item.is_locked()).unwrap_or(false);
+                if interaction.clicked() {
+                    if shift {
+                        if let Some(index) = editor.selected.iter().position(|selected| selected == id) {
+                            editor.selected.remove(index);
+                        } else {
+                            editor.selected.push(*id);
+                        }
+                    } else {
+                        editor.selected = vec![*id];
+                    }
+                }
+                if interaction.drag_started() && !locked {
+                    if !editor.selected.contains(id) {
+                        editor.selected = vec![*id];
+                    }
+                    editor.drag_origin = Some(
+                        document
+                            .items
+                            .iter()
+                            .filter(|item| {
+                                editor.selected.contains(&item.id)
+                                    && item.anchor.is_none()
+                                    && !item.is_locked()
+                            })
+                            .map(|item| (item.id, item.x, item.y, item.width, item.height))
+                            .collect(),
+                    );
+                    response.actions.push(DocAction::Snapshot);
+                } else if interaction.dragged() && !locked {
+                    if let Some(origins) = editor.drag_origin.clone() {
+                        let delta = interaction.drag_delta() / scale.max(0.1);
+                        let snap = |value: f64| (value / 8.0).round() * 8.0;
+                        for (item_id, x, y, _, _) in origins {
+                            if let Some(item) = document.item_mut(item_id) {
+                                item.x = snap(x + delta.x as f64);
+                                item.y = snap(y + delta.y as f64);
+                            }
+                        }
+                        response.changed = true;
+                    }
+                }
+                if interaction.drag_stopped() {
+                    editor.drag_origin = None;
+                }
+                if editor.selected.contains(id) {
+                    ui.painter().rect_stroke(
+                        *rect,
+                        CornerRadius::same(3),
+                        Stroke::new(1.6_f32, palette.accent),
+                        egui::StrokeKind::Outside,
+                    );
+                }
+            }
+
+            if editor.selected.len() == 1 {
+                let id = editor.selected[0];
+                if let Some(item) = document.item(id).cloned() {
+                    if item.anchor.is_none() && !item.is_locked() {
+                        let origin = page_y + item.y as f32 * scale;
+                        let rect = Rect::from_min_size(
+                            Pos2::new(page_x + item.x as f32 * scale, origin),
+                            Vec2::new(
+                                (item.width as f32 * scale).max(140.0),
+                                (item.height as f32 * scale).max(90.0),
+                            ),
+                        );
+                        let handle = Rect::from_center_size(
+                            rect.right_bottom(),
+                            Vec2::splat(12.0),
+                        );
+                        let handle_response = ui.interact(
+                            handle,
+                            Id::new(("resize-float", id)),
+                            Sense::drag(),
+                        );
+                        ui.painter().rect_filled(handle, 2.0, palette.accent);
+                        if handle_response.hovered() {
+                            ui.ctx().set_cursor_icon(CursorIcon::ResizeNwSe);
+                        }
+                        if handle_response.drag_started() {
+                            editor.resize_origin = Some((id, item.x, item.y, item.width, item.height));
+                            response.actions.push(DocAction::Snapshot);
+                        } else if handle_response.dragged() {
+                            if let Some((_, x, y, width, height)) = editor.resize_origin {
+                                let delta = handle_response.drag_delta() / scale.max(0.1);
+                                let snap = |value: f64| (value / 8.0).round() * 8.0;
+                                if let Some(item) = document.item_mut(id) {
+                                    item.x = x;
+                                    item.y = y;
+                                    item.width = snap(width + delta.x as f64).max(120.0);
+                                    item.height = snap(height + delta.y as f64).max(80.0);
+                                }
+                                response.changed = true;
+                            }
+                        }
+                        if handle_response.drag_stopped() {
+                            editor.resize_origin = None;
+                        }
+                    }
+                }
             }
 
             paint_ink(ui, document, page_x, page_y, scale);
             if let Some(current) = &ink.current {
                 paint_drawing(ui.painter(), current, page_x, page_y, scale, 0.7);
             }
-            handle_ink_input(ui, document, ink, page_rect, page_x, page_y, scale, &mut response);
+            handle_ink_input(
+                ui,
+                document,
+                editor,
+                ink,
+                page_rect,
+                page_x,
+                page_y,
+                scale,
+                &mut response,
+            );
             ui.add_space((page_rect.bottom() - ui.cursor().top()).max(120.0));
         });
     });
@@ -442,7 +588,7 @@ fn render_editor(
 fn editor_job(text: &str, wrap_width: f32, palette: &Palette) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_width = wrap_width;
-    let size = 16.0;
+    let size = 16.0 * palette.reading_aid.size_scale();
     let parts: Vec<&str> = text.split('\n').collect();
     for (index, line) in parts.iter().enumerate() {
         let trimmed = line.trim_start();
@@ -465,7 +611,8 @@ fn editor_job(text: &str, wrap_width: f32, palette: &Palette) -> egui::text::Lay
             egui::TextFormat {
                 font_id: font,
                 color,
-                line_height: Some(font_size * 1.55),
+                line_height: Some(font_size * 1.55 * palette.reading_aid.line_scale()),
+                extra_letter_spacing: font_size * palette.reading_aid.tracking(),
                 ..Default::default()
             },
         );
@@ -507,7 +654,7 @@ fn render_paragraph(
 ) -> ParagraphRender {
     let mut result = ParagraphRender { clicked: false, changed: false, actions: Vec::new() };
     let blocks = markdown::parse(source);
-    let text_size = 16.0 * scale.clamp(0.82, 1.5);
+    let text_size = 16.0 * scale.clamp(0.82, 1.5) * palette.reading_aid.size_scale();
 
     if blocks.is_empty() {
         let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::click());
@@ -750,22 +897,49 @@ fn render_paragraph(
                 ui.add_space(5.0);
             }
             Block::Mermaid(text) => {
-                let job = code_job(&text, palette, 12.0);
-                let galley = ui.fonts(|fonts| fonts.layout_job(job));
-                let (rect, _) = ui.allocate_exact_size(
-                    Vec2::new(width, galley.size().y + 34.0),
-                    Sense::hover(),
-                );
-                ui.painter().rect_filled(rect, 6.0, palette.panel);
-                ui.painter().text(
-                    rect.left_top() + Vec2::new(12.0, 8.0),
-                    Align2::LEFT_TOP,
-                    "Mermaid diagram — source shown (no JavaScript runtime)",
-                    FontId::proportional(10.5),
-                    palette.faint,
-                );
-                ui.painter()
-                    .galley(rect.left_top() + Vec2::new(12.0, 26.0), galley, palette.muted);
+                if let Some(diagram) = mermaid::layout(&text) {
+                    paint_mermaid(ui, &diagram, palette, width);
+                } else {
+                    let job = code_job(&text, palette, 12.0);
+                    let galley = ui.fonts(|fonts| fonts.layout_job(job));
+                    let (rect, _) = ui.allocate_exact_size(
+                        Vec2::new(width, galley.size().y + 34.0),
+                        Sense::hover(),
+                    );
+                    ui.painter().rect_filled(rect, 6.0, palette.panel);
+                    ui.painter().text(
+                        rect.left_top() + Vec2::new(12.0, 8.0),
+                        Align2::LEFT_TOP,
+                        "Mermaid source (this diagram kind is not laid out natively)",
+                        FontId::proportional(10.5),
+                        palette.faint,
+                    );
+                    ui.painter()
+                        .galley(rect.left_top() + Vec2::new(12.0, 26.0), galley, palette.muted);
+                }
+            }
+            Block::Footnote { id, text } => {
+                ui.horizontal_top(|ui| {
+                    ui.label(
+                        RichText::new(format!("^{id}"))
+                            .small()
+                            .color(palette.accent),
+                    );
+                    let painted = paint_inline(
+                        ui,
+                        &text,
+                        palette,
+                        13.0 * scale.clamp(0.82, 1.3),
+                        (width - 30.0).max(80.0),
+                        Id::new((block_id, "footnote")),
+                        false,
+                    );
+                    if painted.response.clicked() {
+                        result.clicked = true;
+                        resolve_links(ui, &painted, &mut result);
+                    }
+                });
+                ui.add_space(6.0);
             }
             Block::Html(text) => {
                 let plain = strip_tags(&inkdown_core::export::sanitize_html(&text));
@@ -782,6 +956,97 @@ fn render_paragraph(
         }
     }
     result
+}
+
+fn paint_mermaid(
+    ui: &mut Ui,
+    diagram: &mermaid::Flowchart,
+    palette: &Palette,
+    width: f32,
+) {
+    let scale = (width as f64 / diagram.width).min(1.0).max(0.35);
+    let height = (diagram.height * scale) as f32;
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height.max(90.0)), Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, 6.0, palette.panel);
+    let offset = rect.min + Vec2::new(6.0, 6.0);
+    let map = |x: f64, y: f64| offset + Vec2::new((x * scale) as f32, (y * scale) as f32);
+    for edge in &diagram.edges {
+        let Some(((from_x, from_y), (to_x, to_y))) = mermaid::edge_points(diagram, edge) else {
+            continue;
+        };
+        let start = map(from_x, from_y);
+        let end = map(to_x, to_y);
+        let color = if edge.dotted {
+            palette.faint
+        } else {
+            palette.muted
+        };
+        painter.line_segment(
+            [start, end],
+            Stroke::new(if edge.thick { 2.0_f32 } else { 1.1_f32 }, color),
+        );
+        let direction = (end - start).normalized();
+        let normal = Vec2::new(-direction.y, direction.x);
+        let base = end - direction * 8.0;
+        painter.add(egui::Shape::convex_polygon(
+            vec![end, base + normal * 3.5, base - normal * 3.5],
+            color,
+            Stroke::NONE,
+        ));
+        if !edge.label.is_empty() {
+            painter.text(
+                start + (end - start) * 0.5 + normal * 8.0,
+                Align2::CENTER_CENTER,
+                &edge.label,
+                FontId::proportional((10.0 * scale as f32).max(8.0)),
+                palette.faint,
+            );
+        }
+    }
+    for node in &diagram.nodes {
+        let min = map(node.x, node.y);
+        let size = Vec2::new(
+            (node.width * scale) as f32,
+            (node.height * scale) as f32,
+        );
+        let node_rect = Rect::from_min_size(min, size);
+        let stroke = Stroke::new(1.1_f32, palette.border);
+        match node.shape {
+            mermaid::NodeShape::Rectangle => {
+                painter.rect(node_rect, 4.0, palette.paper, stroke, egui::StrokeKind::Inside);
+            }
+            mermaid::NodeShape::Rounded => {
+                painter.rect(node_rect, 9.0, palette.paper, stroke, egui::StrokeKind::Inside);
+            }
+            mermaid::NodeShape::Stadium => {
+                painter.rect(
+                    node_rect,
+                    (size.y / 2.0).max(4.0),
+                    palette.paper,
+                    stroke,
+                    egui::StrokeKind::Inside,
+                );
+            }
+            mermaid::NodeShape::Diamond => {
+                let points = vec![
+                    Pos2::new(node_rect.center().x, node_rect.top()),
+                    Pos2::new(node_rect.right(), node_rect.center().y),
+                    Pos2::new(node_rect.center().x, node_rect.bottom()),
+                    Pos2::new(node_rect.left(), node_rect.center().y),
+                ];
+                painter.add(egui::Shape::convex_polygon(points, palette.paper, stroke));
+            }
+        }
+        let font_size = ((node.height * scale) as f32 * 0.30).clamp(8.0, 14.0);
+        painter.text(
+            node_rect.center(),
+            Align2::CENTER_CENTER,
+            &node.label,
+            FontId::proportional(font_size),
+            palette.ink,
+        );
+    }
 }
 
 fn resolve_links(_ui: &Ui, painted: &PaintedText, result: &mut ParagraphRender) {
@@ -932,6 +1197,21 @@ fn append_inline(
                     .push((start..end, DocAction::OpenNote(target.clone())));
             }
             Inline::Image { alt, .. } => append_text(layout, alt, palette, size * 0.9, heading, true, false),
+            Inline::FootnoteRef(id) => {
+                let start = layout.job.sections.len();
+                append_text(
+                    layout,
+                    &format!("^{id}"),
+                    palette,
+                    size * 0.72,
+                    heading,
+                    false,
+                    false,
+                );
+                for section in &mut layout.job.sections[start..] {
+                    section.format.color = palette.accent;
+                }
+            }
         }
     }
 }
@@ -948,19 +1228,20 @@ fn append_text(
     if text.is_empty() {
         return;
     }
-    let family = if bold {
-        FontFamily::Name("serif-bold".into())
+    let font = if bold && !palette.reading_aid.is_enabled() {
+        FontId::new(size, FontFamily::Name("serif-bold".into()))
     } else {
-        FontFamily::Name("serif".into())
+        palette.prose_font(size)
     };
     layout.job.append(
         text,
         0.0,
         egui::TextFormat {
-            font_id: FontId::new(size, family),
+            font_id: font,
             color: palette.ink,
             italics: italic,
-            line_height: Some(size * 1.62),
+            line_height: Some(size * 1.62 * palette.reading_aid.line_scale()),
+            extra_letter_spacing: size * palette.reading_aid.tracking(),
             ..Default::default()
         },
     );
@@ -1295,7 +1576,7 @@ fn render_float_absolute(
     repo: &NotesRepository,
     palette: &Palette,
     response: &mut DocResponse,
-) {
+) -> Response {
     let painter = ui.painter();
     match &item.kind {
         ItemKind::chart(chart) => {
@@ -1354,7 +1635,8 @@ fn render_float_absolute(
             _ => {}
         }
     }
-    interaction.context_menu(|ui| {
+    let menu_response = interaction.clone();
+    menu_response.context_menu(|ui| {
         if matches!(item.kind, ItemKind::chart(_)) && ui.button("Edit chart…").clicked() {
             response.actions.push(DocAction::EditChart(item.id));
             ui.close_menu();
@@ -1376,6 +1658,7 @@ fn render_float_absolute(
             ui.close_menu();
         }
     });
+    interaction
 }
 
 // ---------------------------------------------------------------------------
@@ -1386,6 +1669,7 @@ fn render_float_absolute(
 fn handle_ink_input(
     ui: &mut Ui,
     document: &CanvasDocument,
+    editor: &mut EditorState,
     ink: &mut InkState,
     page_rect: Rect,
     page_x: f32,
@@ -1394,6 +1678,10 @@ fn handle_ink_input(
     response: &mut DocResponse,
 ) {
     let Some(tool) = ink.tool.clone() else { return };
+    if matches!(tool, InkTool::Select) {
+        ink.lasso_start = None;
+        return;
+    }
     let surface = Rect::from_min_max(
         Pos2::new(page_rect.left(), page_rect.top()),
         Pos2::new(page_rect.right(), page_rect.bottom() - 20.0),
@@ -1406,9 +1694,7 @@ fn handle_ink_input(
     if surface_response.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
     }
-    let Some(pointer) = ui.input(|i| i.pointer.interact_pos()).filter(|p| surface.contains(*p)) else {
-        return;
-    };
+    let pointer = ui.input(|i| i.pointer.interact_pos());
     let page_point = |position: Pos2| {
         inkdown_core::models::Vec2::new(
             ((position.x - page_x) / scale) as f64,
@@ -1416,14 +1702,69 @@ fn handle_ink_input(
         )
     };
 
+    if matches!(tool, InkTool::Lasso) {
+        if surface_response.drag_started() {
+            if let Some(start) = pointer.filter(|point| surface.contains(*point)) {
+                ink.lasso_start = Some(start);
+            }
+        }
+        if let Some(start) = ink.lasso_start {
+            let current = ui
+                .input(|i| i.pointer.latest_pos())
+                .or(pointer)
+                .unwrap_or(start);
+            let lasso = Rect::from_two_pos(start, current);
+            ui.painter().rect_filled(lasso, 0.0, Color32::from_rgba_unmultiplied(47, 107, 79, 26));
+            ui.painter().rect_stroke(
+                lasso,
+                0.0,
+                Stroke::new(1.0_f32, Color32::from_rgb(47, 107, 79)),
+                egui::StrokeKind::Inside,
+            );
+            if surface_response.drag_stopped() {
+                let a = page_point(lasso.min);
+                let b = page_point(lasso.max);
+                let (min_x, max_x) = (a.x.min(b.x), a.x.max(b.x));
+                let (min_y, max_y) = (a.y.min(b.y), a.y.max(b.y));
+                editor.selected = document
+                    .items
+                    .iter()
+                    .filter(|item| {
+                        item.anchor.is_none()
+                            && !item.is_paragraph()
+                            && !item.is_drawing()
+                            && item.x < max_x
+                            && item.x + item.width > min_x
+                            && item.y < max_y
+                            && item.y + item.height > min_y
+                    })
+                    .map(|item| item.id)
+                    .collect();
+                ink.lasso_start = None;
+            }
+        } else if surface_response.clicked() {
+            editor.selected.clear();
+        }
+        return;
+    }
+
+    let Some(pointer) = pointer.filter(|p| surface.contains(*p)) else {
+        return;
+    };
+
     if surface_response.clicked() && matches!(tool, InkTool::Eraser) {
         let point = page_point(pointer);
+        let tolerance = 9.0 / scale.max(0.1) as f64;
         if let Some(hit) = document.drawing_items().iter().rev().find(|item| {
             item.drawing_data()
-                .map(|drawing| drawing.hit_test(point, 9.0 / scale.max(0.1) as f64))
+                .map(|drawing| drawing.hit_test(point, tolerance))
                 .unwrap_or(false)
         }) {
-            response.actions.push(DocAction::DeleteItem(hit.id));
+            response.actions.push(DocAction::EraseStroke {
+                id: hit.id,
+                point: (point.x, point.y),
+                tolerance,
+            });
         }
         return;
     }

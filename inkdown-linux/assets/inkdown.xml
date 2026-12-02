@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-inkdown">
+    <comment>Inkdown note</comment>
+    <comment xml:lang="en">Inkdown note</comment>
+    <glob pattern="*.inkdown"/>
+    <icon name="inkdown"/>
+  </mime-type>
+</mime-info>

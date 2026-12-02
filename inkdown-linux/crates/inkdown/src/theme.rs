@@ -35,6 +35,78 @@ impl ColorVision {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum ReadingAid {
+    #[default]
+    Standard,
+    Comfortable,
+    Spacious,
+}
+
+impl ReadingAid {
+    pub const ALL: [Self; 3] = [Self::Standard, Self::Comfortable, Self::Spacious];
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Self::Standard => "Standard",
+            Self::Comfortable => "Dyslexia comfort",
+            Self::Spacious => "Dyslexia spacious",
+        }
+    }
+
+    pub fn summary(self) -> &'static str {
+        match self {
+            Self::Standard => "System serif, standard spacing, and plain paper.",
+            Self::Comfortable => "Rounded sans-serif, extra letter and line spacing, a shorter measure, and warm paper.",
+            Self::Spacious => "Comfort settings with larger type and even wider spacing for slower reading.",
+        }
+    }
+
+    pub fn size_scale(self) -> f32 {
+        match self {
+            Self::Standard => 1.0,
+            Self::Comfortable => 1.08,
+            Self::Spacious => 1.16,
+        }
+    }
+
+    pub fn line_scale(self) -> f32 {
+        match self {
+            Self::Standard => 1.0,
+            Self::Comfortable => 1.35,
+            Self::Spacious => 1.6,
+        }
+    }
+
+    pub fn spacing_scale(self) -> f32 {
+        match self {
+            Self::Standard => 1.0,
+            Self::Comfortable => 1.35,
+            Self::Spacious => 1.6,
+        }
+    }
+
+    pub fn tracking(self) -> f32 {
+        match self {
+            Self::Standard => 0.0,
+            Self::Comfortable => 0.014,
+            Self::Spacious => 0.022,
+        }
+    }
+
+    pub fn measure_scale(self) -> f32 {
+        match self {
+            Self::Standard => 1.0,
+            Self::Comfortable => 0.92,
+            Self::Spacious => 0.84,
+        }
+    }
+
+    pub fn is_enabled(self) -> bool {
+        self != Self::Standard
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Palette {
     pub dark: bool,
@@ -51,10 +123,13 @@ pub struct Palette {
     pub highlight: Color32,
     pub danger: Color32,
     pub series: [Color32; 8],
+    pub reading_aid: ReadingAid,
+    pub high_contrast: bool,
+    pub reduce_transparency: bool,
 }
 
 impl Palette {
-    pub fn for_mode(dark: bool, vision: ColorVision) -> Self {
+    pub fn for_mode(dark: bool, vision: ColorVision, reading_aid: ReadingAid) -> Self {
         let (bg, paper, panel, sidebar, ink, muted, faint, border) = if dark {
             (
                 hex("#14130F"),
@@ -135,6 +210,32 @@ impl Palette {
             highlight: if dark { hex("#4A4130") } else { hex("#F2E3B8") },
             danger: hex("#B4473C"),
             series,
+            reading_aid,
+            high_contrast: false,
+            reduce_transparency: false,
+        }
+    }
+
+    pub fn with_accessibility(mut self, high_contrast: bool, reduce_transparency: bool) -> Self {
+        self.high_contrast = high_contrast;
+        self.reduce_transparency = reduce_transparency;
+        if high_contrast {
+            self.muted = self.ink.gamma_multiply(0.72);
+            self.faint = self.ink.gamma_multiply(0.55);
+            self.border = self.ink.gamma_multiply(0.45);
+        }
+        self
+    }
+
+    /// The note paper only. Windows and panels keep the normal UI paper so a
+    /// reading aid never tints the whole application.
+    pub fn note_paper(&self) -> Color32 {
+        match (self.reading_aid, self.dark) {
+            (ReadingAid::Standard, _) => self.paper,
+            (ReadingAid::Comfortable, false) => hex("#FBF7EC"),
+            (ReadingAid::Spacious, false) => hex("#F9F3E2"),
+            (ReadingAid::Comfortable, true) => hex("#15130E"),
+            (ReadingAid::Spacious, true) => hex("#12100B"),
         }
     }
 
@@ -143,7 +244,12 @@ impl Palette {
     }
 
     pub fn prose_font(&self, size: f32) -> FontId {
-        FontId::new(size, FontFamily::Name("serif".into()))
+        if self.reading_aid.is_enabled() {
+            // The system sans is the closest available rounded, open face.
+            FontId::new(size, FontFamily::Proportional)
+        } else {
+            FontId::new(size, FontFamily::Name("serif".into()))
+        }
     }
 
     pub fn math_font(&self, size: f32) -> FontId {
@@ -229,6 +335,19 @@ pub fn install_fonts(ctx: &egui::Context) {
         "DejaVu Sans", "Noto Sans", "Liberation Sans", "Cantarell", "FreeSans",
         "Ubuntu", "Inter", "Arial", "Helvetica",
     ]);
+    // CJK coverage is registered as an extra fallback rather than replacing
+    // the Latin face, so Chinese, Japanese and Korean notes render instead of
+    // showing tofu boxes on distributions that ship Noto CJK.
+    let cjk = find(&[
+        "Noto Sans CJK SC",
+        "Noto Sans CJK JP",
+        "Noto Sans CJK KR",
+        "Source Han Sans SC",
+        "Source Han Sans",
+        "WenQuanYi Micro Hei",
+        "WenQuanYi Zen Hei",
+        "Droid Sans Fallback",
+    ]);
     let serif = find(&[
         "DejaVu Serif", "Noto Serif", "Liberation Serif", "Source Serif Pro",
         "Times New Roman", "Georgia", "FreeSerif",
@@ -270,6 +389,16 @@ pub fn install_fonts(ctx: &egui::Context) {
     register("SystemSans", sans);
     register("SystemSerif", serif);
     register("SystemMono", mono);
+    register("SystemCjk", cjk);
+    for family in [
+        FontFamily::Name("serif".into()),
+        FontFamily::Name("math".into()),
+    ] {
+        if let Some(names) = definitions.families.get_mut(&family) {
+            names.retain(|name| name != "SystemCjk");
+            names.push("SystemCjk".into());
+        }
+    }
     if let Some(bytes) = serif_bold {
         definitions
             .font_data
@@ -321,28 +450,38 @@ pub fn apply(ctx: &egui::Context, palette: &Palette, ui_scale: f32) {
     visuals.code_bg_color = palette.panel;
     visuals.selection.bg_fill = palette.accent.gamma_multiply(0.35);
     visuals.selection.stroke = Stroke::new(1.0_f32, palette.ink);
+    let border_width = if palette.high_contrast { 1.6_f32 } else { 1.0_f32 };
     visuals.widgets.noninteractive.bg_fill = palette.paper;
-    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, palette.border);
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(border_width, palette.border);
     visuals.widgets.inactive.bg_fill = palette.panel;
     visuals.widgets.inactive.weak_bg_fill = palette.panel;
-    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, palette.border);
+    visuals.widgets.inactive.bg_stroke = Stroke::new(border_width, palette.border);
     visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, palette.muted);
     visuals.widgets.hovered.bg_fill = palette.panel;
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, palette.accent);
+    visuals.widgets.hovered.bg_stroke = Stroke::new(border_width + 0.4, palette.accent);
     visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, palette.ink);
     visuals.widgets.active.bg_fill = palette.accent_soft;
-    visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, palette.accent);
+    visuals.widgets.active.bg_stroke = Stroke::new(border_width + 0.4, palette.accent);
     visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, palette.accent);
     visuals.widgets.open.bg_fill = palette.panel;
     visuals.window_corner_radius = 10.into();
     visuals.menu_corner_radius = 8.into();
-    visuals.window_stroke = Stroke::new(1.0_f32, palette.border);
+    visuals.window_stroke = Stroke::new(border_width, palette.border);
     visuals.window_shadow = egui::epaint::Shadow {
         offset: [0, 6],
         blur: 24,
         spread: 0,
-        color: Color32::from_black_alpha(if palette.dark { 120 } else { 40 }),
+        color: if palette.reduce_transparency {
+            Color32::TRANSPARENT
+        } else {
+            Color32::from_black_alpha(if palette.dark { 120 } else { 40 })
+        },
     };
+    if palette.high_contrast {
+        visuals.selection.bg_fill = palette.accent.gamma_multiply(0.55);
+        visuals.override_text_color = Some(palette.ink);
+        visuals.widgets.inactive.weak_bg_fill = palette.paper;
+    }
     ctx.set_visuals(visuals);
 
     let mut style = (*ctx.style()).clone();

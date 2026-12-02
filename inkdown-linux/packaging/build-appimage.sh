@@ -29,7 +29,8 @@ rm -rf "$APPDIR"
 install -d "$APPDIR/usr/bin" \
   "$APPDIR/usr/share/applications" \
   "$APPDIR/usr/share/icons/hicolor/scalable/apps" \
-  "$APPDIR/usr/share/metainfo"
+  "$APPDIR/usr/share/metainfo" \
+  "$APPDIR/usr/share/mime/packages"
 install -m755 "$ROOT/target/release/inkdown" "$APPDIR/usr/bin/inkdown"
 install -m644 "$ROOT/assets/inkdown.desktop" \
   "$APPDIR/usr/share/applications/inkdown.desktop"
@@ -37,6 +38,8 @@ install -m644 "$ROOT/assets/inkdown.svg" \
   "$APPDIR/usr/share/icons/hicolor/scalable/apps/inkdown.svg"
 install -m644 "$ROOT/assets/io.github.inkdown.Inkdown.metainfo.xml" \
   "$APPDIR/usr/share/metainfo/io.github.inkdown.Inkdown.metainfo.xml"
+install -m644 "$ROOT/assets/inkdown.xml" \
+  "$APPDIR/usr/share/mime/packages/inkdown.xml"
 
 if [ ! -x "$LINUXDEPLOY" ]; then
   mkdir -p "$TOOLS"

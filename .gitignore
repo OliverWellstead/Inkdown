@@ -1,6 +1,3 @@
-# Local agent instructions — never publish
-AGENTS.md
-
 # Local agent tooling and runtime state
 .tools/
 .runtime.pid

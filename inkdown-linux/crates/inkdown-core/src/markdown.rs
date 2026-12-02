@@ -39,6 +39,7 @@ pub enum Block {
     Embed(String),
     Mermaid(String),
     Html(String),
+    Footnote { id: String, text: String },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -53,6 +54,7 @@ pub enum Inline {
     Link { text: Vec<Inline>, destination: String },
     Wiki { target: String, alias: Option<String> },
     Image { alt: String, source: String },
+    FootnoteRef(String),
 }
 
 /// Removes Obsidian-style `%%` comments, but only when a closing marker exists
@@ -152,6 +154,35 @@ pub fn parse(source: &str) -> Vec<Block> {
             }
             blocks.push(Block::Math(content.join("\n").trim().to_string()));
             continue;
+        }
+
+        // Footnote definition, including indented continuation lines.
+        if let Some(rest) = trimmed.strip_prefix("[^") {
+            if let Some(close) = rest.find("]:") {
+                let id = rest[..close].trim().to_string();
+                if !id.is_empty() {
+                    let mut text = vec![rest[close + 2..].trim().to_string()];
+                    index += 1;
+                    while index < lines.len() {
+                        let candidate = lines[index];
+                        if candidate.starts_with("  ") || candidate.starts_with('\t') {
+                            text.push(candidate.trim().to_string());
+                            index += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    blocks.push(Block::Footnote {
+                        id,
+                        text: text
+                            .into_iter()
+                            .filter(|line| !line.is_empty())
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    });
+                    continue;
+                }
+            }
         }
 
         // ATX headings: remove a closing sequence only when spaced.
@@ -563,6 +594,19 @@ pub fn parse_inline(source: &str) -> Vec<Inline> {
             }
         }
 
+        if character == '[' && index + 1 < chars.len() && chars[index + 1] == '^' {
+            if let Some(end) = find_unescaped(&chars, index + 2, ']', 1) {
+                let id: String = chars[index + 2..end].iter().collect();
+                let followed_by_definition = chars.get(end + 1) == Some(&':');
+                if !id.trim().is_empty() && !followed_by_definition {
+                    flush!();
+                    tokens.push(Inline::FootnoteRef(id.trim().to_string()));
+                    index = end + 1;
+                    continue;
+                }
+            }
+        }
+
         if character == '[' || (character == '!' && index + 1 < chars.len() && chars[index + 1] == '[') {
             let image = character == '!';
             let start = if image { index + 2 } else { index + 1 };
@@ -751,6 +795,7 @@ pub fn plain_inline(tokens: &[Inline]) -> String {
                 output.push_str(alias.as_deref().unwrap_or(target));
             }
             Inline::Image { alt, .. } => output.push_str(alt),
+            Inline::FootnoteRef(id) => output.push_str(id),
         }
     }
     output
@@ -900,6 +945,9 @@ pub fn plain_text(source: &str) -> String {
             Block::Embed(name) => pieces.push(name),
             Block::Mermaid(text) => pieces.push(text),
             Block::Html(text) => pieces.push(text),
+            Block::Footnote { id, text } => {
+                pieces.push(format!("[^{id}] {}", inline_plain_text(&text)));
+            }
             Block::Rule => {}
         }
     }
@@ -1068,6 +1116,7 @@ pub fn blocks_to_markdown(blocks: &[Block]) -> String {
             Block::Embed(name) => format!("![[{name}]]"),
             Block::Mermaid(text) => format!("```mermaid\n{text}\n```"),
             Block::Html(text) => text.clone(),
+            Block::Footnote { id, text } => format!("[^{id}]: {text}"),
         });
     }
     pieces.join("\n\n")
@@ -1159,6 +1208,22 @@ mod tests {
     fn unclosed_comment_stays_literal() {
         assert!(removing_comments("%% alone").contains("%% alone"));
         assert_eq!(removing_comments("a %% hidden %% b"), "a  b");
+    }
+
+    #[test]
+    fn footnotes_parse_definitions_and_references() {
+        let blocks = parse("[^1]: A **useful** note\n  continued here\n\nBody[^1].");
+        match &blocks[0] {
+            Block::Footnote { id, text } => {
+                assert_eq!(id, "1");
+                assert!(text.contains("useful"));
+                assert!(text.contains("continued"));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        let inline = parse_inline("See[^1] and [^note].");
+        assert!(inline.contains(&Inline::FootnoteRef("1".into())));
+        assert!(inline.contains(&Inline::FootnoteRef("note".into())));
     }
 
     #[test]

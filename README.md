@@ -8,10 +8,10 @@ Inkdown is a native desktop app on macOS, Windows, and Linux, with a TypeScript 
 
 | Edition | Stack | Status | Guide |
 | --- | --- | --- | --- |
-| macOS | Swift 6, SwiftUI, AppKit, Core Text, SwiftMath | Reference app. Full canvas; 245 tests. | [inkdown-mac](inkdown-mac/README.md) |
-| Windows | C# 12, .NET 8, Avalonia 11, SkiaSharp | Native port; 54 tests. Not yet executed on Windows 10/11 hardware. | [inkdown-windows](inkdown-windows/README.md) |
-| Linux | Rust, egui/eframe, OpenGL | Native port; 64 core tests. AppImage not yet built or launched on Linux. | [inkdown-linux](inkdown-linux/README.md) |
-| Web | TypeScript, Vite, KaTeX, Mermaid | Browser app. TypeScript check, production build, and 34 core/UI tests pass. | [inkdown-web](inkdown-web/README.md) |
+| macOS | Swift 6, SwiftUI, AppKit, Core Text, SwiftMath | Reference app. Full canvas; 245 tests. | [macOS edition](#macos-edition) |
+| Windows | C# 12, .NET 8, Avalonia 11, SkiaSharp | Native port; 54 tests. Not yet executed on Windows 10/11 hardware. | [Windows edition](#windows-edition) |
+| Linux | Rust, egui/eframe, OpenGL | Native port; 64 core tests. AppImage not yet built or launched on Linux. | [Linux edition](#linux-edition) |
+| Web | TypeScript, Vite, KaTeX, Mermaid | Browser app. TypeScript check, production build, and 34 core/UI tests pass. | [Web edition](#web-edition) |
 
 Each edition uses the same `.inkdown` document shape. Vaults can move between the macOS, Windows, and Linux apps without conversion.
 
@@ -29,33 +29,95 @@ Each edition uses the same `.inkdown` document shape. Vaults can move between th
 ## Repository layout
 
 ```text
-inkdown-mac/                    Full Swift app and reference implementation
-inkdown-windows/                Native .NET/Avalonia port
-inkdown-linux/                  Native Rust/egui port
-inkdown-web/                    TypeScript browser app and local-first store
-other/Inkdown-file-converter/   Static document-to-.inkdown converter
-other/inkdown-website/          Static product site and release browser
+inkdown-mac/        Full Swift app and reference implementation
+inkdown-windows/    Native .NET/Avalonia port
+inkdown-linux/      Native Rust/egui port
+inkdown-web/        TypeScript browser app and local-first store
 ```
 
-## Build and run
+## macOS edition
 
-Each edition has its own toolchain and guide. The shortest path:
+Requirements: macOS 14 Sonoma or newer, a Swift 6 toolchain (Command Line Tools are enough; Xcode is not required), and network access on the first build so Swift Package Manager can fetch SwiftMath and swift-markdown-engine.
 
 ```bash
-# macOS 14+, Swift 6
-cd inkdown-mac && bash scripts/package.sh
+cd inkdown-mac
+bash scripts/package.sh          # build build/Inkdown.app
+open build/Inkdown.app
 
-# Windows 10/11, .NET 8
-dotnet run --project inkdown-windows/src/Inkdown.Windows/Inkdown.Windows.csproj
-
-# Linux, Rust 1.80+
-cd inkdown-linux && cargo build --release --locked
-
-# Web app, Node 18+
-cd inkdown-web && npm install && npm run build
+swift run Inkdown                # development build straight from SwiftPM
+bash scripts/test.sh             # whole test suite, in bounded batches
+bash scripts/package-dmg.sh      # build build/Inkdown.dmg
 ```
 
-Packaging, installer, signing, and sandbox details are in each edition's README.
+For a distributable build, set `DEVELOPER_ID_APPLICATION="Developer ID Application: …"` before packaging; `package.sh` then signs with the hardened runtime and seals the resource bundles. Set `NOTARY_PROFILE` to a `notarytool` keychain profile and `package-dmg.sh` notarizes and staples the DMG, then writes `build/Inkdown.dmg.sha256`. Without those variables the build is ad-hoc signed and intended for local use. To build a sandboxed app, run `ENABLE_APP_SANDBOX=1 bash scripts/package.sh release`.
+
+Notes autosave to `~/Documents/Inkdown` by default. Settings can open another folder, copy the current library into an empty folder, and switch between recent vaults without relaunching. Pasted images are written to `images/`, deleted notes move to `.trash/`, saves keep up to five timestamped backups in `.backups/`, and version history lives under `.versions/`.
+
+Known limits: the canvas (ink, charts, and live function graphs) is macOS-only. LaTeX support is math-mode typesetting, not a full TeX engine. HTML exports strip raw-HTML scripts and inline the bundled Mermaid renderer rather than loading a CDN. HTML and PDF exports rasterize charts, graphs, and floating ink as PNG figures.
+
+## Windows edition
+
+Requirements: Windows 10 1809 or newer, or Windows 11, x64. For development, the .NET 8 SDK (Visual Studio 2022 or the SDK alone). The published application needs no installed runtime.
+
+```powershell
+dotnet run --project src/Inkdown.Windows/Inkdown.Windows.csproj
+
+powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1
+dotnet test tests/Inkdown.Core.Tests/Inkdown.Core.Tests.csproj
+
+# From macOS or Linux:
+bash scripts/package-windows.sh
+```
+
+Packaging writes a self-contained single-file executable and a zip:
+
+```text
+dist/Inkdown-win-x64/Inkdown.exe
+dist/Inkdown-2.0.0-win-x64.zip
+```
+
+The executable can be copied anywhere; there is no installer and no registry write. Windows SmartScreen may warn about the unsigned executable. A signed MSIX/installer and `.inkdown` shell association are tracked in [TODO.md](TODO.md).
+
+The default vault is `%USERPROFILE%\Documents\Inkdown`; `settings.json` and `session.json` live under `%APPDATA%\Inkdown`. Images are in `images/`, and trash, templates, backups, and version history live in hidden `.trash`, `.templates`, `.backups`, and `.versions` folders inside the vault.
+
+Known limits: native Mermaid coverage is limited to flowcharts/graphs and sequence diagrams. Media cards open files in the OS default application rather than embedding a reader. Accessibility names and keyboard traversal cover the main shell and canvas, but the full screen-reader and high-contrast review is still open. The UI compiles with zero errors, but it has not been executed on a real Windows 10/11 machine yet.
+
+## Linux edition
+
+Requirements: Rust 1.80 or newer (`rustup` recommended), a C toolchain and `pkg-config`, development headers for X11 and Wayland (`libx11-dev`, `libxkbcommon-dev`, `libwayland-dev` on Debian/Ubuntu), and OpenGL drivers (Mesa or the vendor driver).
+
+```bash
+cd inkdown-linux
+cargo build --release --locked
+./target/release/inkdown
+
+./packaging/build-appimage.sh    # build/Inkdown-1.0.0-<arch>.AppImage
+sudo ./packaging/install.sh      # PREFIX and DESTDIR are honoured
+
+cargo test -p inkdown-core       # 64 core tests
+cargo build -p inkdown           # native UI crate
+```
+
+The binary supports both X11 and Wayland and chooses at runtime. It needs no system web view and no Python/Node runtime. The AppImage carries the Rust binary and its non-system libraries while still using the host GPU drivers. `LINUXDEPLOY=/path/to/linuxdeploy` reuses an existing copy.
+
+The default vault is `$INKDOWN_VAULT` if set, otherwise `~/Documents/Inkdown`. Application settings live in `~/.config/inkdown/settings.json` and `~/.config/inkdown/app.json`; `INKDOWN_SETTINGS` overrides the former for portable/test runs.
+
+Known limits: PDFs use the base-14 fonts, so text outside WinAnsi appears as `?`, and mathematics is written as readable linear text. Mermaid source is shown with a clear notice. Raw HTML is sanitised and shown as text, and PDF/audio/video attachments are not embedded. Ink lasso, grouping, snapping, and eraser splitting are absent. There is no screen-reader bridge in egui. The AppImage has not been built or launched on Linux.
+
+## Web edition
+
+```bash
+cd inkdown-web
+npm install
+npm run dev       # development server
+npm run build     # typecheck and build dist/
+npm run preview   # serve the production build
+npm test          # vitest: core parser/renderer/math/library and UI smoke tests
+```
+
+The web edition ports the macOS core model and rendering rules, not a screenshot of the app. It reads and writes the same `.inkdown` JSON document shape used by `inkdown-mac`. Notes and pasted images live in browser `localStorage`, with export/import for files.
+
+Deliberate differences from the macOS app: the freeform canvas becomes a responsive column. Ink drawings and text boxes are displayed, not authored; the pen/highlighter/lasso tools remain macOS-only. Filesystem folders, PDF export, and native LaTeX typesetting are not reproduced. Math is rendered with KaTeX in the app and preserved as TeX source in exported HTML.
 
 ## Notes format
 
@@ -66,14 +128,21 @@ The default vault is `~/Documents/Inkdown` on macOS and Linux and `%USERPROFILE%
 | Edition | Command |
 | --- | --- |
 | macOS | `bash scripts/test.sh` from `inkdown-mac/` |
-| Windows | `dotnet test inkdown-windows/tests/Inkdown.Core.Tests/Inkdown.Core.Tests.csproj` |
+| Windows | `dotnet test tests/Inkdown.Core.Tests/Inkdown.Core.Tests.csproj` from `inkdown-windows/` |
 | Linux | `cargo test -p inkdown-core` from `inkdown-linux/` |
 | Web | `npm test` from `inkdown-web/` (Vitest) |
 
 ## Status
 
-The macOS app is the reference implementation. Windows and Linux are native ports with parity gaps tracked in their `TODO.md` files; neither has been validated on its target operating system in this workspace. The browser edition in `inkdown-web/` builds, typechecks, and passes its Vitest suite; its remaining parity gaps are tracked in `inkdown-web/TODO.md`. The document converter and product site are standalone static pages.
+The macOS app is the reference implementation. Windows and Linux are native ports with parity gaps tracked in [TODO.md](TODO.md); neither has been validated on its target operating system in this workspace. The browser edition in `inkdown-web/` builds, typechecks, and passes its Vitest suite; its remaining parity gaps are tracked in [TODO.md](TODO.md).
+
+## Documentation
+
+- [CHANGELOG.md](CHANGELOG.md) — release history for every edition.
+- [TODO.md](TODO.md) — outstanding work and known gaps, grouped by edition.
+- [CONTRIBUTING.md](CONTRIBUTING.md) — contributor and agent guidelines.
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — bundled third-party licences.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Inkdown is proprietary software. See [LICENSE](LICENSE) for the full terms.

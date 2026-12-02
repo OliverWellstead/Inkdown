@@ -6,10 +6,10 @@
 //! the macOS print layout (PostScript points, 48-point margins).
 //!
 //! Prose is laid out in a single paginated column. Canvas objects — charts,
-//! function graphs, images, text boxes and ink — are drawn as vector graphics
-//! in page order, which keeps them crisp at any zoom and avoids the raster
-//! step a web-view print would need. Decoded bitmap images are embedded as
-//! Flate-compressed image XObjects.
+//! function graphs, images, text boxes, ink and Mermaid flowcharts — are drawn
+//! as vector graphics in page order, which keeps them crisp at any zoom and
+//! avoids the raster step a web-view print would need. Decoded bitmap images
+//! are embedded as Flate-compressed image XObjects.
 //!
 //! Text is encoded as WinAnsi (the base-14 default). Characters outside the
 //! encoding fall back to a readable ASCII form (for example `α` becomes
@@ -953,6 +953,15 @@ fn append_inline(
                     runs,
                 );
             }
+            Inline::FootnoteRef(id) => append_inline(
+                &[Inline::Text(format!("^{id}"))],
+                size * 0.75,
+                Rgb::MUTED,
+                face,
+                false,
+                background,
+                runs,
+            ),
         }
     }
 }
@@ -1471,11 +1480,13 @@ impl<'a> Layout<'a> {
                 }
             }
             Block::Mermaid(source) => {
-                self.note_box(
-                    "Mermaid diagram (source shown; no renderer in PDF export)",
-                    self.content_width(),
-                );
-                self.code_block(source);
+                if !self.mermaid_diagram(source) {
+                    self.note_box(
+                        "Mermaid source (this diagram kind is not laid out natively)",
+                        self.content_width(),
+                    );
+                    self.code_block(source);
+                }
             }
             Block::Html(source) => {
                 let text = plain_html(source);
@@ -1484,6 +1495,12 @@ impl<'a> Layout<'a> {
                     self.paragraph_runs(&runs, 16.0);
                     self.y += 6.0;
                 }
+            }
+            Block::Footnote { id, text } => {
+                let runs = vec![Run::plain(format!("^{id} {text}"))
+                    .styled(Face::Body, Rgb::MUTED)];
+                self.paragraph_runs(&runs, 12.0);
+                self.y += 6.0;
             }
         }
     }
@@ -1520,6 +1537,103 @@ impl<'a> Layout<'a> {
             );
             self.y += line_height;
         }
+    }
+
+    fn mermaid_diagram(&mut self, source: &str) -> bool {
+        let Some(diagram) = crate::mermaid::layout(source) else {
+            return false;
+        };
+        let available_height = (self.bottom() - self.margin - 24.0).max(120.0);
+        let scale = (self.content_width() / diagram.width)
+            .min(available_height / diagram.height)
+            .min(1.0)
+            .max(0.25);
+        let height = diagram.height * scale;
+        self.ensure(height + 18.0);
+        let left = self.left();
+        let top = self.y;
+        let map = |x: f64, y: f64| (left + x * scale, top + y * scale);
+        for edge in &diagram.edges {
+            let Some(((from_x, from_y), (to_x, to_y))) = crate::mermaid::edge_points(&diagram, edge)
+            else {
+                continue;
+            };
+            let (x1, y1) = map(from_x, from_y);
+            let (x2, y2) = map(to_x, to_y);
+            if edge.dotted {
+                self.dashed_line(x1, y1, x2, y2, Rgb::MUTED, 0.8);
+            } else {
+                self.line(x1, y1, x2, y2, Rgb::MUTED, if edge.thick { 1.4 } else { 0.7 });
+            }
+            let dx = x2 - x1;
+            let dy = y2 - y1;
+            let length = (dx * dx + dy * dy).sqrt().max(0.001);
+            let (ux, uy) = (dx / length, dy / length);
+            let base_x = x2 - ux * 7.0;
+            let base_y = y2 - uy * 7.0;
+            self.polygon(
+                &[
+                    (x2, y2),
+                    (base_x - uy * 3.0, base_y + ux * 3.0),
+                    (base_x + uy * 3.0, base_y - ux * 3.0),
+                ],
+                Rgb::MUTED,
+                None,
+            );
+            if !edge.label.is_empty() {
+                self.text_center(
+                    (x1 + x2) / 2.0,
+                    (y1 + y2) / 2.0 - 6.0,
+                    (9.0 * scale).clamp(6.5, 9.0),
+                    Face::Body,
+                    Rgb::MUTED,
+                    &edge.label,
+                );
+            }
+        }
+        for node in &diagram.nodes {
+            let (x, y) = map(node.x, node.y);
+            let width = node.width * scale;
+            let height = node.height * scale;
+            match node.shape {
+                crate::mermaid::NodeShape::Diamond => {
+                    let cx = x + width / 2.0;
+                    let cy = y + height / 2.0;
+                    let points = [
+                        (cx, y),
+                        (x + width, cy),
+                        (cx, y + height),
+                        (x, cy),
+                    ];
+                    self.polygon(&points, Rgb::WHITE, None);
+                    for index in 0..4 {
+                        let (x1, y1) = points[index];
+                        let (x2, y2) = points[(index + 1) % 4];
+                        self.line(x1, y1, x2, y2, Rgb::MUTED, 0.7);
+                    }
+                }
+                _ => {
+                    self.rect(
+                        x,
+                        y,
+                        width,
+                        height,
+                        Some(Rgb::WHITE),
+                        Some((Rgb::MUTED, 0.7)),
+                    );
+                }
+            }
+            self.text_center(
+                x + width / 2.0,
+                y + height / 2.0 - (9.0 * scale).clamp(6.0, 9.0) * 0.35,
+                (9.5 * scale).clamp(6.0, 9.5),
+                Face::Body,
+                Rgb::INK,
+                &node.label,
+            );
+        }
+        self.y = top + height + 14.0;
+        true
     }
 
     fn code_block(&mut self, source: &str) {
@@ -3471,7 +3585,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn produces_a_complete_pdf_document() {
         let bytes = document_with_images(
             &with_paragraph("# Heading\n\nBody text."),
@@ -3701,6 +3814,18 @@ mod tests {
             "integral_0^inf e^(-x^2) dx"
         );
         assert_eq!(math_text("a \\le b \\times c"), "a <= b \u{00d7} c");
+    }
+
+    #[test]
+    fn mermaid_flowcharts_draw_boxes_arrows_and_labels() {
+        let content = text(&document_with_images(
+            &with_paragraph("```mermaid\ngraph TD\nA[Start] --> B[Done]\n```"),
+            &PdfImages::new(),
+        ));
+        assert!(content.contains("(Start) Tj"));
+        assert!(content.contains("(Done) Tj"));
+        assert!(content.contains(" re B") || content.contains(" re S"));
+        assert!(content.contains(" l "), "edges are stroked");
     }
 
     #[test]
