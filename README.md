@@ -4,6 +4,8 @@
 
 Inkdown is a native desktop app on macOS, Windows, and Linux, with a TypeScript browser edition as well. There is no account, cloud service, telemetry, or network requirement for writing.
 
+switch at any time using built-in file converters
+
 ## Editions
 
 | Edition | Stack | Status | Guide |
