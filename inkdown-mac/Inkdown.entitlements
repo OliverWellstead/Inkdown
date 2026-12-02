@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!--
+      Inkdown is currently distributed outside the App Sandbox because its
+      notes folder is chosen implicitly and the app has no security-scoped
+      bookmark migration yet. The hardened runtime is enabled by package.sh
+      when a Developer ID identity is supplied; these entitlements document
+      that no additional runtime exceptions are required.
+    -->
+</dict>
+</plist>

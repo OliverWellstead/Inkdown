@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Inkdown file converter</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/png" href="favicon.png">
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <p class="eyebrow">Inkdown</p>
+      <h1>File converter</h1>
+      <p class="intro">
+        Turn documents and notes into <strong>.inkdown</strong> files that open in
+        Inkdown. Conversion happens locally in your browser — nothing is uploaded.
+      </p>
+    </header>
+
+    <section class="converter" aria-labelledby="converter-heading">
+      <h2 id="converter-heading" class="visually-hidden">Convert files</h2>
+
+      <div class="drop-zone" id="drop-zone" role="button" tabindex="0"
+           aria-describedby="drop-help">
+        <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M12 3v11m0 0 4-4m-4 4-4-4M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"
+                fill="none" stroke="currentColor" stroke-width="1.6"
+                stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <p class="drop-title">Drop files here</p>
+        <p class="drop-help" id="drop-help">or <span class="link-like">choose files</span> from your Mac</p>
+      </div>
+      <input id="file-input" type="file" multiple hidden>
+
+      <div class="toolbar">
+        <button type="button" class="button" id="choose-button">Choose files</button>
+        <button type="button" class="button secondary" id="download-all" disabled>Download all</button>
+        <button type="button" class="button quiet" id="clear-button" hidden>Clear</button>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </div>
+
+      <ul class="results" id="results" aria-label="Converted files"></ul>
+    </section>
+
+    <section class="details" aria-labelledby="formats-heading">
+      <h2 id="formats-heading">Supported formats</h2>
+      <p>
+        Markdown, plain text, HTML, CSV/TSV, JSON, YAML, XML, Org mode,
+        reStructuredText, LaTeX, RTF, Word (.docx), OpenDocument (.odt),
+        EPUB, Jupyter notebooks (.ipynb), and existing .inkdown files.
+      </p>
+      <p class="muted">
+        Images, charts, and embedded media are not extracted from the source
+        document. Place referenced images in the vault’s <code>images/</code>
+        folder after importing. Password-protected and ZIP64 archives are not
+        supported.
+      </p>
+      <p class="muted">
+        Two document types cannot be read in a browser: legacy <code>.doc</code>
+        and Apple <code>.pages</code>. Export them as DOCX or PDF first.
+      </p>
+    </section>
+  </main>
+
+  <script src="converters.js"></script>
+  <script src="app.js"></script>
+  <noscript>
+    <p class="noscript">This converter needs JavaScript to run locally in your browser.</p>
+  </noscript>
+</body>
+</html>

@@ -1,0 +1,227 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:automation="using:Avalonia.Automation"
+        x:Class="Inkdown.Windows.Views.MainWindow"
+        Title="Inkdown"
+        Width="1440"
+        Height="920"
+        MinWidth="980"
+        MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource InkChromeBrush}">
+  <Grid x:Name="Shell" ColumnDefinitions="280,*,320" RowDefinitions="*,30">
+    <Border x:Name="Sidebar" Grid.RowSpan="2"
+            Background="{DynamicResource InkSidebarBrush}"
+            BorderBrush="{DynamicResource InkBorderBrush}"
+            BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" Margin="12,0,12,0">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="4,16,0,12">
+          <StackPanel Spacing="1">
+            <TextBlock Text="Inkdown" FontSize="21" FontWeight="SemiBold" />
+            <TextBlock Text="Mathematical writing" FontSize="10.5"
+                       Foreground="{DynamicResource InkMutedBrush}" />
+          </StackPanel>
+          <Button x:Name="MenuButton" Grid.Column="1" Content="⋯" Classes="tool"
+                  FontSize="18" Padding="8,0" ToolTip.Tip="Menu" VerticalAlignment="Top"
+                  automation:AutomationProperties.Name="Open menu" />
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+          <Button x:Name="NewNoteButton" Grid.Column="0" Content="New note" Classes="primary"
+                  HorizontalAlignment="Stretch" automation:AutomationProperties.Name="New note" />
+          <Button x:Name="DailyNoteButton" Grid.Column="1" Content="Today" Classes="tool"
+                  ToolTip.Tip="Open today's daily note"
+                  automation:AutomationProperties.Name="Open today's daily note" />
+        </Grid>
+
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+          <TextBox x:Name="SearchBox" Grid.Column="0" Classes="search"
+                   Watermark="Search notes…"
+                   automation:AutomationProperties.Name="Search notes" />
+          <Button x:Name="VaultSearchButton" Grid.Column="1" Content="⌕" Classes="tool"
+                  FontSize="16" ToolTip.Tip="Search the whole vault (Ctrl+Shift+F)"
+                  automation:AutomationProperties.Name="Search the whole vault" />
+        </Grid>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="5" Margin="2,0,0,8">
+          <Button x:Name="AllFilterButton" Content="All" Classes="chip" />
+          <Button x:Name="FavoritesFilterButton" Content="★ Favourites" Classes="chip" />
+          <Button x:Name="PinnedFilterButton" Content="Pinned" Classes="chip" />
+          <Button x:Name="ClearFilterButton" Content="×" Classes="chip" IsVisible="False" />
+        </StackPanel>
+
+        <Border Grid.Row="4" Margin="-4,0">
+          <ListBox x:Name="NotesList" Classes="notes" SelectionMode="Single"
+                   automation:AutomationProperties.Name="Notes"
+                   automation:AutomationProperties.HelpText="Select a note to open it.">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Grid RowDefinitions="Auto,Auto,Auto"
+                      automation:AutomationProperties.Name="{Binding Title}">
+                  <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
+                             TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Row="1" Text="{Binding Snippet}" FontSize="11"
+                             TextWrapping="Wrap" MaxLines="2"
+                             TextTrimming="CharacterEllipsis"
+                             Foreground="{DynamicResource InkMutedBrush}"
+                             Margin="0,2,0,0" />
+                  <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+                    <TextBlock Text="{Binding Folder}" FontSize="10"
+                               TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource InkMutedBrush}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                      <TextBlock Text="{Binding WordLabel}" FontSize="9.5"
+                                 Foreground="{DynamicResource InkMutedBrush}"
+                                 IsVisible="{Binding ShowWordCount}"
+                                 VerticalAlignment="Center" />
+                      <TextBlock Text="★" FontSize="10"
+                                 Foreground="{DynamicResource InkAccentBrush}"
+                                 IsVisible="{Binding Favorite}" />
+                      <TextBlock Text="●" FontSize="9"
+                                 Foreground="{DynamicResource InkAccentBrush}"
+                                 IsVisible="{Binding Pinned}" />
+                    </StackPanel>
+                  </Grid>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+
+        <Border Grid.Row="5" Classes="section" Padding="2,10,2,4">
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="FOLDERS" Classes="sectionTitle" />
+              <Button x:Name="AddFolderButton" Content="+" Classes="tool" FontSize="14"
+                      Padding="6,0" ToolTip.Tip="New folder" />
+            </Grid>
+            <ScrollViewer MaxHeight="128" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="FoldersPanel" Spacing="1" />
+            </ScrollViewer>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Row="6" Classes="section" Padding="2,10,2,8">
+          <StackPanel Spacing="5">
+            <TextBlock Text="TAGS" Classes="sectionTitle" />
+            <ScrollViewer MaxHeight="92" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+              <WrapPanel x:Name="TagsPanel" Orientation="Horizontal" />
+            </ScrollViewer>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Row="7" BorderBrush="{DynamicResource InkBorderBrush}"
+                BorderThickness="0,1,0,0" Padding="0,7,0,8" Margin="0,2,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="1">
+            <Button x:Name="TrashButton" Content="Trash" Classes="tool" ToolTip.Tip="Trashed notes" />
+            <Button x:Name="TemplatesButton" Content="Templates" Classes="tool" />
+            <Button x:Name="SettingsButton" Content="Settings" Classes="tool" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Column="1" Grid.RowSpan="2" RowDefinitions="Auto,Auto,*,Auto">
+              <Border x:Name="TopToolbar" Grid.Row="0" BorderBrush="{DynamicResource InkBorderBrush}"
+              BorderThickness="0,0,0,1" Background="{DynamicResource InkChromeBrush}">
+        <Grid ColumnDefinitions="*,Auto" Margin="14,6,10,6">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <TextBlock x:Name="ToolbarTitle" FontSize="14" FontWeight="SemiBold"
+                       TextTrimming="CharacterEllipsis" MaxWidth="320" />
+            <Border Background="{DynamicResource InkAccentSoftBrush}" CornerRadius="8"
+                    Padding="7,2" VerticalAlignment="Center">
+              <TextBlock x:Name="SaveStateText" Text="Saved" FontSize="10"
+                         Foreground="{DynamicResource InkAccentBrush}" />
+            </Border>
+          </StackPanel>
+          <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollBarVisibility="Disabled">
+            <StackPanel Orientation="Horizontal" Spacing="1">
+              <Button x:Name="UndoButton" Content="Undo" Classes="tool" ToolTip.Tip="Undo (Ctrl+Z)" />
+              <Button x:Name="RedoButton" Content="Redo" Classes="tool" ToolTip.Tip="Redo (Ctrl+Y)" />
+              <Border Width="1" Margin="4,6" Background="{DynamicResource InkBorderBrush}" />
+              <Button x:Name="ChartButton" Content="Chart" Classes="tool" ToolTip.Tip="Add a chart" />
+              <Button x:Name="GraphButton" Content="Graph" Classes="tool" ToolTip.Tip="Add a function graph" />
+              <Button x:Name="ImageButton" Content="Image" Classes="tool" ToolTip.Tip="Add an image" />
+              <Button x:Name="TextBoxButton" Content="Text" Classes="tool" ToolTip.Tip="Add a floating text box" />
+              <Button x:Name="InkButton" Content="Ink" Classes="tool" ToolTip.Tip="Ink and shapes" />
+              <Border Width="1" Margin="4,6" Background="{DynamicResource InkBorderBrush}" />
+              <Button x:Name="OutlineButton" Content="Outline" Classes="tool" />
+              <Button x:Name="BacklinksButton" Content="Links" Classes="tool" />
+              <Button x:Name="VersionsButton" Content="Versions" Classes="tool" />
+              <Button x:Name="ExportButton" Content="Export" Classes="tool" />
+              <Border Width="1" Margin="4,6" Background="{DynamicResource InkBorderBrush}" />
+              <Button x:Name="ZoomOutButton" Content="−" Classes="tool" FontSize="15"
+                      ToolTip.Tip="Zoom page out (Ctrl+−)" />
+              <Button x:Name="ZoomButton" Content="100%" Classes="tool"
+                      ToolTip.Tip="Reset page zoom (Ctrl+0)" />
+              <Button x:Name="ZoomInButton" Content="+" Classes="tool" FontSize="15"
+                      ToolTip.Tip="Zoom page in (Ctrl++)" />
+              <Button x:Name="ThemeButton" Content="◐" Classes="tool" FontSize="14"
+                      ToolTip.Tip="Toggle light and dark" />
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+
+      <Border x:Name="TabStrip" Grid.Row="1" BorderBrush="{DynamicResource InkBorderBrush}"
+              BorderThickness="0,0,0,1" Background="{DynamicResource InkChromeAltBrush}">
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="TabsPanel" Orientation="Horizontal" Spacing="2"
+                      Margin="10,5,10,5" />
+        </ScrollViewer>
+      </Border>
+
+      <ScrollViewer x:Name="PageScroll" Grid.Row="2"
+                    Background="{DynamicResource InkDeskBrush}"
+                    HorizontalScrollBarVisibility="Auto"
+                    VerticalScrollBarVisibility="Auto"
+                    automation:AutomationProperties.Name="Note page" />
+      <Border x:Name="StatusBar" Grid.Row="3" BorderBrush="{DynamicResource InkBorderBrush}"
+              BorderThickness="0,1,0,0" Background="{DynamicResource InkChromeBrush}"
+              Padding="14,5">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock x:Name="StatusText" FontSize="10.5"
+                       Foreground="{DynamicResource InkMutedBrush}"
+                       automation:AutomationProperties.Name="Status"
+                       automation:AutomationProperties.LiveSetting="Assertive" />
+            <TextBlock x:Name="WordCountText" FontSize="10.5"
+                       Foreground="{DynamicResource InkMutedBrush}" />
+            <TextBlock x:Name="VaultStatusText" FontSize="10.5"
+                       Foreground="{DynamicResource InkMutedBrush}" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="NoteCountText" FontSize="10.5"
+                       Foreground="{DynamicResource InkMutedBrush}" />
+          </StackPanel>
+          <TextBlock x:Name="ZoomText" Grid.Column="1" FontSize="10.5"
+                     Foreground="{DynamicResource InkMutedBrush}" />
+        </Grid>
+      </Border>
+    </Grid>
+
+    <Border x:Name="InspectorPanel" Grid.Column="2" Grid.RowSpan="2"
+            Background="{DynamicResource InkChromeBrush}"
+            BorderBrush="{DynamicResource InkBorderBrush}"
+            BorderThickness="1,0,0,0" IsVisible="False">
+      <Grid RowDefinitions="Auto,*">
+        <Border BorderBrush="{DynamicResource InkBorderBrush}" BorderThickness="0,0,0,1"
+                Padding="12,10">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <Button x:Name="InspectorOutlineButton" Content="Outline" Classes="tool" />
+              <Button x:Name="InspectorLinksButton" Content="Links" Classes="tool" />
+              <Button x:Name="InspectorInfoButton" Content="Info" Classes="tool" />
+            </StackPanel>
+            <Button x:Name="InspectorCloseButton" Grid.Column="1" Content="×" Classes="tool"
+                    FontSize="17" Padding="7,0" />
+          </Grid>
+        </Border>
+        <ScrollViewer Grid.Row="1" Padding="14,12">
+          <StackPanel x:Name="InspectorContent" Spacing="8" />
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

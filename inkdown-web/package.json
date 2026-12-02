@@ -1,0 +1,23 @@
+{
+  "name": "inkdown-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Inkdown Web — a local-first notebook with live math, charts, and function graphs",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "katex": "^0.16.11",
+    "mermaid": "^11.4.1"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.0",
+    "vitest": "^2.1.5"
+  }
+}

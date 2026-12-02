@@ -1,0 +1,168 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="InkChromeBrush" Color="#F4F2EC" />
+          <SolidColorBrush x:Key="InkChromeAltBrush" Color="#EDEAE2" />
+          <SolidColorBrush x:Key="InkSidebarBrush" Color="#F7F5EF" />
+          <SolidColorBrush x:Key="InkBorderBrush" Color="#DED9CF" />
+          <SolidColorBrush x:Key="InkTextBrush" Color="#26241F" />
+          <SolidColorBrush x:Key="InkMutedBrush" Color="#6B675E" />
+          <SolidColorBrush x:Key="InkPageBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="InkHoverBrush" Color="#14000000" />
+          <SolidColorBrush x:Key="InkSelectedBrush" Color="#1F3B7F5B" />
+          <SolidColorBrush x:Key="InkAccentSoftBrush" Color="#E7F0EA" />
+          <SolidColorBrush x:Key="InkDangerBrush" Color="#A34433" />
+          <SolidColorBrush x:Key="InkDeskBrush" Color="#E8E5DC" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="InkChromeBrush" Color="#171715" />
+          <SolidColorBrush x:Key="InkChromeAltBrush" Color="#1E1E1B" />
+          <SolidColorBrush x:Key="InkSidebarBrush" Color="#141412" />
+          <SolidColorBrush x:Key="InkBorderBrush" Color="#33322D" />
+          <SolidColorBrush x:Key="InkTextBrush" Color="#EEEAE2" />
+          <SolidColorBrush x:Key="InkMutedBrush" Color="#A8A399" />
+          <SolidColorBrush x:Key="InkPageBrush" Color="#101010" />
+          <SolidColorBrush x:Key="InkHoverBrush" Color="#1AFFFFFF" />
+          <SolidColorBrush x:Key="InkSelectedBrush" Color="#407DCE9F" />
+          <SolidColorBrush x:Key="InkAccentSoftBrush" Color="#1E3325" />
+          <SolidColorBrush x:Key="InkDangerBrush" Color="#E08B7A" />
+          <SolidColorBrush x:Key="InkDeskBrush" Color="#0B0B0A" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <SolidColorBrush x:Key="InkAccentBrush" Color="#3B7F5B" />
+      <SolidColorBrush x:Key="InkAccentStrongBrush" Color="#2F6B4F" />
+      <FontFamily x:Key="InkUiFont">Segoe UI</FontFamily>
+      <FontFamily x:Key="InkMonoFont">Cascadia Mono, Consolas</FontFamily>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <Style Selector="Window">
+    <Setter Property="FontFamily" Value="{DynamicResource InkUiFont}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Background" Value="{DynamicResource InkChromeBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource InkTextBrush}" />
+  </Style>
+
+  <Style Selector="TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource InkTextBrush}" />
+  </Style>
+
+  <Style Selector="Button.tool">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource InkTextBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="9,5" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.tool:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource InkHoverBrush}" />
+  </Style>
+  <Style Selector="Button.tool.active">
+    <Setter Property="Background" Value="{DynamicResource InkSelectedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource InkAccentBrush}" />
+  </Style>
+
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="{DynamicResource InkAccentStrongBrush}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Padding" Value="13,7" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#2A6046" />
+  </Style>
+
+  <Style Selector="Button.sidebar">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="9,6" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="FontSize" Value="12.5" />
+  </Style>
+  <Style Selector="Button.sidebar:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource InkHoverBrush}" />
+  </Style>
+
+  <Style Selector="Button.chip">
+    <Setter Property="Background" Value="{DynamicResource InkChromeAltBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="9,3" />
+    <Setter Property="FontSize" Value="11" />
+  </Style>
+  <Style Selector="Button.chip:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource InkSelectedBrush}" />
+  </Style>
+
+  <Style Selector="TextBox.search">
+    <Setter Property="Background" Value="{DynamicResource InkChromeAltBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="FontSize" Value="12.5" />
+  </Style>
+
+  <Style Selector="Border.section">
+    <Setter Property="BorderBrush" Value="{DynamicResource InkBorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="12,12,12,6" />
+  </Style>
+
+  <Style Selector="TextBlock.sectionTitle">
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource InkMutedBrush}" />
+    <Setter Property="Margin" Value="2,0,0,6" />
+  </Style>
+
+  <Style Selector="ListBox.notes">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="4,0" />
+  </Style>
+  <Style Selector="ListBox.notes ListBoxItem">
+    <Setter Property="Padding" Value="9,8" />
+    <Setter Property="Margin" Value="0,1" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="ListBox.notes ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource InkSelectedBrush}" />
+  </Style>
+  <Style Selector="ListBox.notes ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource InkHoverBrush}" />
+  </Style>
+
+  <Style Selector="TabControl.ink">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+
+  <Style Selector="Border.card">
+    <Setter Property="Background" Value="{DynamicResource InkChromeAltBrush}" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="10" />
+  </Style>
+
+  <Style Selector="ScrollViewer.ink">
+    <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
+    <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+  </Style>
+
+  <Style Selector="TextBox">
+    <Setter Property="FontFamily" Value="{DynamicResource InkUiFont}" />
+  </Style>
+
+  <Style Selector="ToolTip">
+    <Setter Property="FontSize" Value="11.5" />
+  </Style>
+</Styles>
