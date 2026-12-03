@@ -17,6 +17,7 @@ struct ContentView: View {
     @State private var searchText = ""
     @State private var chartEditorTarget: ChartEditorTarget?
     @State private var graphEditorTarget: GraphEditorTarget?
+    @State private var imageMarkupTarget: ImageMarkupTarget?
     @State private var showNoteGraph = false
     @State private var showBacklinks = false
     @State private var showOutline = false
@@ -92,6 +93,11 @@ struct ContentView: View {
         .sheet(item: $graphEditorTarget) { target in
             GraphEditorView(itemID: target.id, initialGraph: target.graph) { updated in
                 workspace.updateGraph(id: target.id, graph: updated)
+            }
+        }
+        .sheet(item: $imageMarkupTarget) { target in
+            ImageMarkupView(workspace: workspace, target: target) { newName in
+                workspace.updateImage(id: target.id, fileName: newName)
             }
         }
         .sheet(isPresented: $showGlobalSearch) {
@@ -178,7 +184,8 @@ struct ContentView: View {
             CanvasView(
                 workspace: workspace,
                 onEditChart: openChartEditor,
-                onEditGraph: openGraphEditor
+                onEditGraph: openGraphEditor,
+                onEditImage: openImageMarkup
             )
             .id(document.id)
         } else {
@@ -210,6 +217,15 @@ struct ContentView: View {
     private func openGraphEditor(_ id: UUID) {
         guard let item = workspace.activeDocument?.item(id: id), let graph = item.graph else { return }
         graphEditorTarget = GraphEditorTarget(id: id, graph: graph)
+    }
+
+    private func openImageMarkup(_ id: UUID) {
+        guard let item = workspace.activeDocument?.item(id: id), let image = item.image else { return }
+        imageMarkupTarget = ImageMarkupTarget(
+            id: id,
+            fileName: image.fileName,
+            altText: image.altText
+        )
     }
 }
 

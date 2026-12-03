@@ -364,7 +364,7 @@ struct InkdownCommands: Commands {
             Button("Send Backward") { workspace.sendSelectionBackward() }
                 .disabled(workspace.selectedItemID == nil)
             Button("Group") { workspace.groupSelection() }
-                .keyboardShortcut("g", modifiers: [.command, .option])
+                .keyboardShortcut("g", modifiers: [.command, .option, .shift])
                 .disabled(workspace.selectedItemIDs.count < 2)
             Button("Ungroup") { workspace.ungroupSelection() }
                 .keyboardShortcut("g", modifiers: [.command, .option, .shift])

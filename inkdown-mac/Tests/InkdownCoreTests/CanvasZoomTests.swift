@@ -106,7 +106,7 @@ struct CanvasZoomTests {
         UserDefaults.standard.set(2.0, forKey: "inkdown.page-zoom")
         defer { UserDefaults.standard.removeObject(forKey: "inkdown.page-zoom") }
 
-        let root = CanvasView(workspace: workspace, onEditChart: { _ in }, onEditGraph: { _ in })
+        let root = CanvasView(workspace: workspace, onEditChart: { _ in }, onEditGraph: { _ in }, onEditImage: { _ in })
             .frame(width: 900, height: 700)
         let hosting = NSHostingView(rootView: root)
         hosting.frame = CGRect(x: 0, y: 0, width: 900, height: 700)

@@ -555,7 +555,6 @@ final class Workspace: ObservableObject {
         autoTitleRenameTask?.cancel()
         autoTitleRenameTask = nil
 
-        NotesRepository.rememberPreferredFolder(target)
         let previousPath = repository.folderURL.path
         repository = NotesRepository(folderURL: target)
         versionStore = VersionStore(folderURL: target)
@@ -575,6 +574,7 @@ final class Workspace: ObservableObject {
                 folderURL: previous.folderURL,
                 vaultIdentifier: previous.vaultIdentifier
             )
+            startWatchingFolder()
             folderWarning = "Couldn’t open \(target.path): \(error.localizedDescription)"
             return
         }
@@ -651,6 +651,9 @@ final class Workspace: ObservableObject {
         }
         startWatchingFolder()
         persistSession()
+        // Persist the choice only after the new vault is fully open; a failed
+        // switch must keep the previous folder as the launch default.
+        NotesRepository.rememberPreferredFolder(target)
         folderWarning = nil
         showNotice("Switched to \(target.lastPathComponent).")
     }
@@ -1034,6 +1037,7 @@ final class Workspace: ObservableObject {
         let needle = query
         guard !needle.isEmpty else { return 0 }
         finishTextEditing()
+        checkpoint()
         var documents = cache
         if let activeDocument { documents[activeDocument.id] = activeDocument }
         var changed: [UUID: CanvasDocument] = [:]
@@ -1041,6 +1045,7 @@ final class Workspace: ObservableObject {
         for (id, var document) in documents {
             var documentChanged = false
             for index in document.items.indices {
+                guard !document.items[index].isLocked else { continue }
                 if let paragraph = document.items[index].paragraph {
                     let updated = paragraph.markdown.replacingOccurrences(
                         of: needle,
@@ -1070,6 +1075,7 @@ final class Workspace: ObservableObject {
                 }
             }
             guard documentChanged else { continue }
+            reflowParagraphs(in: &document)
             document.updatedAt = Date()
             cache[id] = document
             changed[id] = document
@@ -1557,6 +1563,7 @@ final class Workspace: ObservableObject {
             saveState = .failed("Couldn’t check backups: \(error.localizedDescription)")
             return
         }
+        finishTextEditing()
         checkpoint()
         let prepared = prepareLoadedDocument(backup.document)
         activeDocument = prepared
@@ -1605,6 +1612,7 @@ final class Workspace: ObservableObject {
     /// Restoring never destroys history: the current state is snapshotted with
     /// a “Before restore” label first, then pushed onto the undo stack.
     func restoreVersion(_ snapshot: VersionSnapshot) throws {
+        finishTextEditing()
         guard let current = activeDocument,
               current.id == snapshot.documentID else {
             throw CocoaError(.fileReadCorruptFile, userInfo: [
@@ -2033,8 +2041,12 @@ final class Workspace: ObservableObject {
             if let space = value.firstIndex(where: \.isWhitespace) {
                 value = String(value[..<space])
             }
-            let decoded = value.removingPercentEncoding ?? value
-            for candidate in [value, decoded] where !candidate.isEmpty {
+            if value.hasSuffix("/") { value.removeLast() }
+            let entityDecoded = decodingHTMLEntities(in: value)
+            let percentDecoded = value.removingPercentEncoding ?? value
+            let entityAndPercent = entityDecoded.removingPercentEncoding ?? entityDecoded
+            for candidate in [value, entityDecoded, percentDecoded, entityAndPercent]
+            where !candidate.isEmpty {
                 let name = (candidate as NSString).lastPathComponent
                 guard !name.isEmpty else { continue }
                 referenced.insert(candidate)
@@ -2075,13 +2087,22 @@ final class Workspace: ObservableObject {
                 }
                 let sources = [item.paragraph?.markdown, item.textBox?.text].compactMap { $0 }
                 for markdown in sources {
-                    let range = NSRange(location: 0, length: (markdown as NSString).length)
+                    // Reference-style images render through their definition
+                    // line, so expand them before collecting destinations.
+                    let definitions = MarkdownSyntax
+                        .extractingReferenceDefinitions(from: markdown)
+                        .definitions
+                    let expanded = MarkdownSyntax.expandingReferenceLinks(
+                        in: markdown,
+                        definitions: definitions
+                    )
+                    let range = NSRange(location: 0, length: (expanded as NSString).length)
                     let regex = try? NSRegularExpression(pattern: "!\\[\\[([^\\]]+)\\]\\]")
-                    for match in regex?.matches(in: markdown, range: range) ?? [] {
+                    for match in regex?.matches(in: expanded, range: range) ?? [] {
                         guard match.numberOfRanges > 1,
-                              let matchRange = Range(match.range(at: 1), in: markdown) else { continue }
+                              let matchRange = Range(match.range(at: 1), in: expanded) else { continue }
                         // A wiki embed may carry a size or alias after `|`.
-                        let target = String(markdown[matchRange])
+                        let target = String(expanded[matchRange])
                             .split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)[0]
                             .split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0]
                         record(String(target))
@@ -2090,21 +2111,25 @@ final class Workspace: ObservableObject {
                     let linkRegex = try? NSRegularExpression(
                         pattern: #"!\[[^\]]*\]\(([^)]+)\)"#
                     )
-                    for match in linkRegex?.matches(in: markdown, range: range) ?? [] {
+                    for match in linkRegex?.matches(in: expanded, range: range) ?? [] {
                         guard match.numberOfRanges > 1,
-                              let matchRange = Range(match.range(at: 1), in: markdown) else { continue }
-                        record(String(markdown[matchRange]))
+                              let matchRange = Range(match.range(at: 1), in: expanded) else { continue }
+                        record(String(expanded[matchRange]))
                     }
                     // Raw HTML blocks render in the preview and export, so
-                    // their image sources are live references too.
+                    // their image sources are live references too. `src` may
+                    // be quoted or unquoted, and entities must be decoded.
                     let htmlRegex = try? NSRegularExpression(
-                        pattern: #"<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']"#,
+                        pattern: #"<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))"#,
                         options: .caseInsensitive
                     )
-                    for match in htmlRegex?.matches(in: markdown, range: range) ?? [] {
-                        guard match.numberOfRanges > 1,
-                              let matchRange = Range(match.range(at: 1), in: markdown) else { continue }
-                        record(String(markdown[matchRange]))
+                    for match in htmlRegex?.matches(in: expanded, range: range) ?? [] {
+                        for group in 1...3 where match.range(at: group).location != NSNotFound {
+                            guard let matchRange = Range(match.range(at: group), in: expanded)
+                            else { continue }
+                            record(String(expanded[matchRange]))
+                            break
+                        }
                     }
                 }
             }
@@ -2123,6 +2148,43 @@ final class Workspace: ObservableObject {
         } catch {
             saveState = .failed("Couldn’t clean up images: \(error.localizedDescription)")
         }
+    }
+
+    /// Decodes the HTML entities that can appear in a raw `<img src>` value.
+    /// Only the named entities HTML defines plus numeric forms are needed here.
+    private func decodingHTMLEntities(in raw: String) -> String {
+        guard raw.contains("&") else { return raw }
+        var text = raw
+        for (entity, value) in [
+            ("&amp;", "&"), ("&quot;", "\""), ("&apos;", "'"),
+            ("&lt;", "<"), ("&gt;", ">"),
+        ] {
+            text = text.replacingOccurrences(of: entity, with: value)
+        }
+        guard let regex = try? NSRegularExpression(pattern: "&#(x?)([0-9A-Fa-f]+);") else {
+            return text
+        }
+        let nsText = text as NSString
+        var output = ""
+        var cursor = 0
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
+            output += nsText.substring(
+                with: NSRange(location: cursor, length: match.range.location - cursor)
+            )
+            let isHex = nsText.substring(with: match.range(at: 1)) == "x"
+            let digits = nsText.substring(with: match.range(at: 2))
+            if let value = UInt32(digits, radix: isHex ? 16 : 10),
+               let scalar = UnicodeScalar(value) {
+                output.append(Character(scalar))
+            } else {
+                output += nsText.substring(with: match.range)
+            }
+            cursor = match.range.location + match.range.length
+        }
+        if cursor < nsText.length {
+            output += nsText.substring(from: cursor)
+        }
+        return output
     }
 
     /// Moves a folder (including its notes and subfolders) into another
@@ -2831,6 +2893,31 @@ final class Workspace: ObservableObject {
         document.items[index].y = max(0, frame.minY)
         document.items[index].width = max(80, frame.width)
         document.items[index].height = max(60, frame.height)
+        refreshAnchorOffset(at: index, in: &document)
+        reflowParagraphs(in: &document)
+        document.updatedAt = Date()
+        activeDocument = document
+    }
+
+    /// Points an image object at a freshly saved file after Markup. The frame
+    /// keeps its width and adopts the new aspect ratio, so a crop or rotation
+    /// is reflected on the canvas immediately.
+    func updateImage(id: UUID, fileName: String) {
+        guard var document = activeDocument,
+              let index = document.items.firstIndex(where: { $0.id == id }),
+              var image = document.items[index].image,
+              !document.items[index].isLocked else { return }
+        checkpoint()
+        image.fileName = fileName
+        document.items[index].kind = .image(image)
+        if let url = repository.imageURL(named: fileName),
+           let size = NSImage(contentsOf: url)?.size,
+           size.width > 0, size.height > 0 {
+            document.items[index].height = max(
+                60,
+                document.items[index].width * size.height / size.width
+            )
+        }
         refreshAnchorOffset(at: index, in: &document)
         reflowParagraphs(in: &document)
         document.updatedAt = Date()
