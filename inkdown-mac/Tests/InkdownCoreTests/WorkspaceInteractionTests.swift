@@ -1306,6 +1306,112 @@ struct WorkspaceInteractionTests {
         #expect(workspace.activeDocument?.item(id: paragraphID)?.paragraph?.markdown == "omega beta omega")
     }
 
+    @Test @MainActor func imageCleanupKeepsReferenceStyleUnquotedAndEntityImages() throws {
+        let (workspace, folder) = try Self.makeWorkspace()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let repository = workspace.repository
+
+        let referenceImage = try repository.storeImage(Data([0x01]), fileExtension: "png")
+        let quotedImage = try repository.storeImage(Data([0x02]), fileExtension: "png")
+        let unquotedImage = try repository.storeImage(Data([0x03]), fileExtension: "png")
+        let entityBase = "entity&photo"
+        try Data([0x04]).write(
+            to: repository.imagesURL.appendingPathComponent("\(entityBase).png")
+        )
+        let unused = try repository.storeImage(Data([0x05]), fileExtension: "png")
+
+        workspace.createNote()
+        let paragraphID = try #require(workspace.activeDocument?.paragraphs.first?.id)
+        workspace.updateParagraphMarkdown(
+            id: paragraphID,
+            markdown: """
+            ![alt][photo]
+
+            [photo]: images/\(referenceImage).png
+
+            <img src="images/\(quotedImage).png">
+
+            <img src=images/\(unquotedImage).png>
+
+            <img src="images/\(entityBase.replacingOccurrences(of: "&", with: "&amp;")).png">
+            """
+        )
+        workspace.saveNow()
+
+        workspace.cleanupUnreferencedImages()
+        let remaining = Set(repository.imageFiles().map {
+            $0.deletingPathExtension().lastPathComponent
+        })
+        #expect(remaining == [referenceImage, quotedImage, unquotedImage, entityBase])
+        #expect(!remaining.contains(unused))
+    }
+
+    @Test @MainActor func replaceAllCheckpointsReflowsAndSkipsLockedObjects() throws {
+        let (workspace, folder) = try Self.makeWorkspace()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        workspace.createNote()
+        let paragraphID = try #require(workspace.activeDocument?.paragraphs.first?.id)
+        workspace.updateParagraphMarkdown(id: paragraphID, markdown: "Alpha")
+        workspace.saveNow()
+        let beforeHeight = try #require(workspace.activeDocument?.item(id: paragraphID)?.height)
+
+        let longReplacement = String(repeating: "Alpha beta gamma delta. ", count: 40)
+        #expect(workspace.replaceAllNotes(query: "Alpha", with: longReplacement) == 1)
+        let after = try #require(workspace.activeDocument?.item(id: paragraphID))
+        #expect(after.paragraph?.markdown.hasPrefix(longReplacement) == true)
+        #expect(after.height > beforeHeight + 10)
+        #expect(workspace.canUndo)
+
+        workspace.undo()
+        #expect(workspace.activeDocument?.item(id: paragraphID)?.paragraph?.markdown == "Alpha")
+
+        workspace.setLocked(id: paragraphID, true)
+        #expect(workspace.replaceAllNotes(query: "Alpha", with: "Omega") == 0)
+        #expect(workspace.activeDocument?.item(id: paragraphID)?.paragraph?.markdown == "Alpha")
+    }
+
+    @Test @MainActor func failedVaultSwitchRestoresWatcherAndPreference() throws {
+        let (workspace, folder) = try Self.makeWorkspace()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let badTarget = folder.appendingPathComponent("not-a-folder")
+        try Data("not a directory".utf8).write(to: badTarget)
+        let defaults = UserDefaults.standard
+        let oldPath = defaults.string(forKey: NotesRepository.preferredFolderDefaultsKey)
+        let oldBookmark = defaults.data(forKey: NotesRepository.preferredFolderBookmarkKey)
+        let oldRecent = defaults.stringArray(forKey: NotesRepository.recentFoldersDefaultsKey)
+        defer {
+            if let oldPath {
+                defaults.set(oldPath, forKey: NotesRepository.preferredFolderDefaultsKey)
+            } else {
+                defaults.removeObject(forKey: NotesRepository.preferredFolderDefaultsKey)
+            }
+            if let oldBookmark {
+                defaults.set(oldBookmark, forKey: NotesRepository.preferredFolderBookmarkKey)
+            } else {
+                defaults.removeObject(forKey: NotesRepository.preferredFolderBookmarkKey)
+            }
+            if let oldRecent {
+                defaults.set(oldRecent, forKey: NotesRepository.recentFoldersDefaultsKey)
+            } else {
+                defaults.removeObject(forKey: NotesRepository.recentFoldersDefaultsKey)
+            }
+        }
+        NotesRepository.rememberPreferredFolder(folder)
+
+        workspace.switchVault(to: badTarget)
+
+        #expect(workspace.repository.folderURL.standardizedFileURL == folder.standardizedFileURL)
+        #expect(workspace.isWatchingFolder)
+        #expect(
+            NotesRepository.preferredFolderURL()?.standardizedFileURL
+                == folder.standardizedFileURL
+        )
+        let recents = UserDefaults.standard.stringArray(
+            forKey: NotesRepository.recentFoldersDefaultsKey
+        ) ?? []
+        #expect(!recents.contains(badTarget.standardizedFileURL.path))
+    }
+
     @Test func copiesAnEntireLibraryIntoAnEmptyFolder() throws {
         let source = FileManager.default.temporaryDirectory
             .appendingPathComponent("inkdown-copy-source-\(UUID().uuidString)", isDirectory: true)

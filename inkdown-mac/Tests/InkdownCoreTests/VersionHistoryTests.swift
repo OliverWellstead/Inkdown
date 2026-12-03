@@ -96,4 +96,31 @@ struct VersionHistoryTests {
         let after = try workspace.versions(for: documentID)
         #expect(after.contains { $0.label?.hasPrefix("Before restore") == true })
     }
+
+    @Test @MainActor func restoringAVersionWhileEditingKeepsRestoredTextAndUndo() throws {
+        _ = NSApplication.shared
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let workspace = Workspace(repository: NotesRepository(folderURL: folder))
+        workspace.createNote()
+        let paragraphID = try #require(workspace.activeDocument?.paragraphs.first?.id)
+        workspace.updateParagraphMarkdown(id: paragraphID, markdown: "Before restore")
+        workspace.saveNow()
+        let baseline = try #require(try workspace.createVersion(label: "Baseline"))
+
+        workspace.beginTextEditing(id: paragraphID)
+        workspace.updateParagraphMarkdown(id: paragraphID, markdown: "Unsaved edit")
+        try workspace.restoreVersion(baseline)
+
+        #expect(
+            workspace.activeDocument?.item(id: paragraphID)?.paragraph?.markdown
+                == "Before restore"
+        )
+        #expect(workspace.canUndo)
+        workspace.undo()
+        #expect(
+            workspace.activeDocument?.item(id: paragraphID)?.paragraph?.markdown
+                == "Unsaved edit"
+        )
+    }
 }
