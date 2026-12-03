@@ -39,6 +39,9 @@ history because version numbers differ. Entries follow
   publishes and installer payloads now go to the repository's `build/` folder,
   and the zips, setup executable, and `.sha256` files go to `release/`. Both
   are ignored by git.
+- [All] The README now opens with a Windows download button that points straight
+  at `Inkdown-0.1.1-Setup.exe`, and the editions table reports Windows as
+  released for x64 and x86 instead of "under development".
 
 ## macOS edition
 
@@ -213,6 +216,11 @@ behaviour so the Windows and Linux ports can implement the same feature.
 
 #### Fixed
 
+- [Windows] Page layout no longer reshapes every word from scratch. Shaped
+  `FormattedText` words are cached across layouts, which is the work a keystroke
+  in a long note repeats; a full layout of an 80 KB, 13,361-token note fell from
+  110 ms to 46 ms on x64 and from 124 ms to 26 ms on x86 (median of 15 layouts,
+  single-file builds, Windows 11 x64). Tracked in issue #3.
 - [Windows] PDF export no longer produces a purely raster page.
 - [Windows] Switching vaults preserves the active window and session shell.
 - [Windows] The main window no longer fails to open with "Inkdown could not
