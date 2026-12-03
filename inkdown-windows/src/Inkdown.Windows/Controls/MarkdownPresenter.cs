@@ -121,6 +121,11 @@ public sealed class MarkdownPresenter : Control
 
     public double ContentHeight => _height;
 
+    /// <summary>True when the laid-out width no longer matches, either because
+    /// the presenter changed or because it has never been measured.</summary>
+    public bool NeedsLayout(double width) =>
+        _layoutWidth < 0 || Math.Abs(_layoutWidth - width) > 0.5;
+
     /// <summary>Text runs in presenter coordinates, used to build the
     /// selectable PDF text layer.</summary>
     public IReadOnlyList<MarkdownTextRun> TextRuns()
