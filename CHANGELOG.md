@@ -169,6 +169,61 @@ behaviour so the Windows and Linux ports can implement the same feature.
 
 #### Added
 
+- [Windows] The release workflow can submit the built installer to SignPath
+  Foundation for free code signing and republish the signed bytes with a fresh
+  SHA-256. It is inactive until the repository owner's SignPath application is
+  approved and the repository variables are set; tagged builds stay unsigned and
+  otherwise unchanged.
+
+#### Fixed
+
+- [Windows] Keyboard shortcuts now follow the macOS edition where Windows has
+  the same command: Ctrl+G opens the note graph, Ctrl+Alt+G / Ctrl+Alt+Shift+G
+  group and ungroup ink (previously Ctrl+G grouped ink and there was no graph
+  shortcut), Ctrl+Alt+T opens trash, Ctrl+Shift+E exports Markdown, Alt+Arrow
+  nudges a selected object and Alt+Shift+Arrow resizes it alongside the existing
+  plain-arrow and Ctrl+Shift+Arrow bindings, and Ctrl+Delete deletes the
+  selection. The note menu lists the new gestures.
+- [Windows] Shortcuts are routed ahead of the focused control, so a chord
+  reaches its command while a note is being typed in, while a sidebar row has
+  keyboard focus, on the canvas, and in a dialog. Editing chords (undo/redo,
+  select all, caret arrows, delete) are left to the text editor, and arrow keys
+  still navigate a focused sidebar row instead of nudging the canvas.
+- [Windows] Added the remaining gestures for commands that already existed:
+  Ctrl+Shift+D duplicates the active note, Ctrl+Shift+G inserts a graph,
+  Ctrl+Shift+O imports several notes, and Ctrl+W closes a dialog or the
+  Settings window while it is the key window (matching macOS `⌘W`).
+- [Windows] Arrow-key navigation in the notes sidebar no longer throws when it
+  changes the active tab, and the row keeps focus so the next arrow continues
+  moving the selection.
+
+#### Changed
+
+- [Windows] The 32-bit build now begins tiering JIT compilation immediately
+  (`System.Runtime.TieredCompilation.CallCountingDelayMs=0` in its
+  runtimeconfig; x64 keeps the default policy). Measured with one fixture, the
+  first vault-wide search on x86 fell from ~85 ms to ~12 ms, first page layout
+  from ~38 ms to ~18 ms, and a viewport repaint from ~77 ms to ~63 ms, at the
+  cost of ~0.18 s of startup (1.40 s to 1.58 s).
+
+#### Added
+
+- [Windows] The installer build can Authenticode-sign every shipped binary.
+  `scripts/build-installer.ps1` signs `Inkdown.exe` and every `Inkdown*.dll` in
+  each payload before Inno Setup packs them, signs the setup, and verifies each
+  signature with `signtool verify /pa /v` so a bad signature fails the build.
+  Signing stays opt-in: a certificate thumbprint or an external cloud-signer
+  command can be supplied through parameters or `INKDOWN_SIGN_*` environment
+  variables, and with neither set the build produces the same unsigned output
+  as before.
+- [Windows] `.github/workflows/release-windows.yml` builds and tests the Windows
+  edition on tags and manual runs and uploads the installer. It signs whenever
+  the signing secrets exist and still produces an unsigned artifact when they
+  do not, so forks keep working.
+- [All] `docs/code-signing.md` documents how to obtain a certificate (SignPath
+  Foundation, Azure Artifact Signing, or a token-bound OV/EV certificate) and
+  how the build applies it; `docs/code-signing-policy.md` records the signing
+  roles, build process, and privacy statement required by SignPath.
 - [Windows] Native display-math layout for fractions, scripts, radicals,
   matrices, big operators, delimiters, accents, text, and display spacing,
   with a readable-Unicode fallback for unsupported commands.
@@ -216,6 +271,15 @@ behaviour so the Windows and Linux ports can implement the same feature.
 
 #### Fixed
 
+- [Windows] Function-graph axis labels and key-point labels are kept inside the
+  plot area, so the first and last tick no longer lose their outer digits to the
+  clipped edge of the graph view.
+- [Windows] Creating, renaming, or moving a folder no longer re-imports the
+  vault's history as notes. The library loader skipped hidden directories, but
+  Windows does not mark `.trash`, `.backups`, `.templates`, or `.versions`
+  hidden, so version snapshots, backups, templates, and trashed notes came back
+  as live notes (and the state folders appeared in the sidebar) after any
+  reload. Those folders are now skipped by name on every platform.
 - [Windows] Page layout no longer reshapes every word from scratch. Shaped
   `FormattedText` words are cached across layouts, which is the work a keystroke
   in a long note repeats; a full layout of an 80 KB, 13,361-token note fell from

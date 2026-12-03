@@ -4,16 +4,19 @@
 
 Inkdown is a native desktop app on macOS, Windows, and Linux, with a TypeScript browser edition as well. There is no account, cloud service, telemetry, or network requirement for writing.
 
+[![Download for macOS](https://img.shields.io/badge/Download%20for%20macOS-v0.1.2-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.2/Inkdown-0.1.2-macOS.dmg)
 [![Download for Windows](https://img.shields.io/badge/Download%20for%20Windows-v0.1.1-2F6B4F?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.1-windows/Inkdown-0.1.1-Setup.exe)
 
-**Windows 10/11, 64-bit or 32-bit:** [download the installer](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.1-windows/Inkdown-0.1.1-Setup.exe) · [release notes](https://github.com/OliverWellstead/Inkdown/releases/tag/v0.1.1-windows) · [install guide](#install-on-windows)
+**macOS 14+, Apple silicon:** [download the disk image](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.2/Inkdown-0.1.2-macOS.dmg) · [release notes](https://github.com/OliverWellstead/Inkdown/releases/tag/v0.1.2)
+
+**Windows 10/11, 64-bit or 32-bit:** [download the installer](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.1-windows/Inkdown-0.1.1-Setup.exe) · [release notes](https://github.com/OliverWellstead/Inkdown/releases/tag/v0.1.1-windows) · [install guide](#windows-edition)
 
 ## Editions
 
 | Edition | Stack | Status | Guide |
 | --- | --- | --- | --- |
 | macOS | Swift 6, SwiftUI, AppKit, Core Text, SwiftMath | Live Build, V0.1.1 | [macOS edition](#macos-edition) |
-| Windows | C# 12, .NET 8, Avalonia 11, SkiaSharp | Released, V0.1.1 (x64, x86) | [Download](#install-on-windows) |
+| Windows | C# 12, .NET 8, Avalonia 11, SkiaSharp | Released, V0.1.1 (x64, x86) | [Download](#windows-edition) |
 | Linux | Rust, egui/eframe, OpenGL | under development | [Linux edition](#linux-edition) |
 | Web | TypeScript, Vite, KaTeX, Mermaid | under development | [Web edition](#web-edition) |
 
@@ -69,49 +72,23 @@ Known limits: the canvas (ink, charts, and live function graphs) is macOS-only. 
 
 Requirements: Windows 10 1809 or newer, or Windows 11, on x64 or x86 (32-bit). For development, the .NET 8 SDK (Visual Studio 2022 or the SDK alone). Both published architectures are self-contained, so the application needs no installed runtime.
 
-### Install on Windows
+### One command
 
-Download `Inkdown-0.1.1-Setup.exe` from [Releases](https://github.com/OliverWellstead/Inkdown/releases). One setup serves both architectures: it installs the 64-bit or 32-bit build that matches the machine, per user, with no administrator prompt. Running it takes three clicks — Welcome, Install, Finish — and adds Start-menu and uninstall entries.
-
-Windows SmartScreen may say "Windows protected your PC" because the build is not code-signed; choose **More info → Run anyway**, then compare the download with the published `SHA256SUMS.txt` if you want to be sure.
-
-To skip the installer, download `Inkdown-0.1.1-win-x64.zip` (64-bit) or `Inkdown-0.1.1-win-x86.zip` (32-bit), extract it anywhere, and run `Inkdown.exe`. Nothing is written outside that folder except your vault and settings.
-
-Uninstall from Settings → Apps → Installed apps → Inkdown; your notes are kept. Notes live in `%USERPROFILE%\Documents\Inkdown`, and settings and session data in `%APPDATA%\Inkdown`.
+Double-click `inkdown-windows/scripts/verify-windows.cmd`, or run:
 
 ```powershell
-dotnet run --project src/Inkdown.Windows/Inkdown.Windows.csproj
-
-powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1
-dotnet test tests/Inkdown.Core.Tests/Inkdown.Core.Tests.csproj
-
-# From macOS or Linux:
-bash scripts/package-windows.sh
+powershell -NoProfile -ExecutionPolicy Bypass -File inkdown-windows/scripts/verify-windows.ps1
 ```
 
-Packaging publishes each architecture into `build/windows/` and writes the release zips to `release/`. Both folders sit at the repository root, beside the edition folders, and neither is committed:
+It runs without prompts: x64 Release build, x86 Release build, core tests, keyboard harness, x86 publish with a 32-bit PE check on `Inkdown.exe`, `libSkiaSharp.dll`, and `av_libglesv2.dll`, launches the x64 build and confirms the main window opens, builds the unsigned installer, installs it silently per user, launches the installed app, and prints the installer SHA-256.
 
-```text
-build/windows/Inkdown-win-x64/Inkdown.exe
-release/Inkdown-0.1.1-win-x64.zip
-build/windows/Inkdown-win-x86/Inkdown.exe
-release/Inkdown-0.1.1-win-x86.zip
-```
+`-NoInstall` stops after the installer build; `-Quick` stops after the launches. The silent install writes only `%LOCALAPPDATA%\Programs\Inkdown` and leaves notes and settings untouched. If Inkdown is already running, the command closes it first (it saves on exit), so repeat runs stay prompt-free.
 
-Both architectures are published by default; pass `-Runtime win-x64` to `package-windows.ps1`, or set `RIDS=win-x64` for `package-windows.sh`, to build only one. The executable can be copied anywhere and needs no installer.
+### What only you can do
 
-To build the installer, which needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
-# writes release/Inkdown-0.1.1-Setup.exe and release/Inkdown-0.1.1-Setup.exe.sha256
-```
-
-One `Inkdown-0.1.1-Setup.exe` installs the 64-bit or 32-bit build that matches the machine. It installs per user into `%LOCALAPPDATA%\Programs\Inkdown`, so it never asks for administrator rights, and it adds Start-menu and uninstall entries that the uninstaller removes again. The install, launch, close, and silent uninstall cycle was exercised on Windows 11 x64; the Windows 10 checks in [TODO.md](TODO.md) are still open.
-
-`scripts/build-icons.ps1` redraws the app icon and the installer's wizard artwork from the macOS icon geometry; rerun it only when the icon design changes.
-
-The installer and executables are not code-signed, so Windows SmartScreen ("Windows protected your PC") and some antivirus products may warn about them; choose **More info → Run anyway**, or check the download against the published `.sha256` file. Only an Authenticode certificate removes that warning: pass `-SignTool <path to signtool.exe> -Certificate <thumbprint>` to `build-installer.ps1` to sign the setup and the installed executables during a build. A `.inkdown` shell association is tracked in [TODO.md](TODO.md).
+- If you launch the unsigned installer from Explorer, SmartScreen shows "Windows protected your PC"; choose **More info → Run anyway**.
+- Free code signing: the release workflow is already wired for SignPath Foundation. The repository owner applies at [signpath.org/apply](https://signpath.org/apply) (identity + MFA), then adds the variables listed in [docs/code-signing.md](docs/code-signing.md); tagged builds sign automatically from then on. This account needs write access before it can push the workflow.
+- Pushing or publishing needs GitHub write access for your account.
 
 The default vault is `%USERPROFILE%\Documents\Inkdown`; `settings.json` and `session.json` live under `%APPDATA%\Inkdown`. Images are in `images/`, and trash, templates, backups, and version history live in hidden `.trash`, `.templates`, `.backups`, and `.versions` folders inside the vault.
 
@@ -171,9 +148,17 @@ The default vault is `~/Documents/Inkdown` on macOS and Linux and `%USERPROFILE%
 
 The macOS app is the reference implementation. Windows and Linux are native ports with parity gaps tracked in [TODO.md](TODO.md); neither has been validated on its target operating system in this workspace. The browser edition in `inkdown-web/` builds, typechecks, and passes its Vitest suite; its remaining parity gaps are tracked in [TODO.md](TODO.md).
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+Windows builds are produced by this repository's CI and signed there, never by hand from an unverified build. The roles (author, reviewer, approver), the build process, and the privacy statement are in [docs/code-signing-policy.md](docs/code-signing-policy.md); [docs/code-signing.md](docs/code-signing.md) explains how a certificate is obtained and how the build applies it.
+
 ## Documentation
 
 - [demo/](demo/) — a self-contained vault whose feature tour exercises every object type.
+- [docs/code-signing.md](docs/code-signing.md) — how to get a code-signing certificate and sign a release.
+- [docs/code-signing-policy.md](docs/code-signing-policy.md) — signing roles, build process, and privacy statement.
 - [CHANGELOG.md](CHANGELOG.md) — release history for every edition.
 - [TODO.md](TODO.md) — outstanding work and known gaps, grouped by edition.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — contributor and agent guidelines.
