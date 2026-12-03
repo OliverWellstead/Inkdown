@@ -34,6 +34,16 @@ internal static class Dialogs
         buttons.Children.Add(Ui.Button("OK", () => { result = field.Text; window.Close(); }, primary: true));
         root.Children.Add(buttons);
         window.Content = root;
+        // macOS sends Command-W to the key window; a dialog is the key window
+        // while it is open, so the chord closes it instead of the note behind.
+        window.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.W && e.KeyModifiers == KeyModifiers.Control)
+            {
+                window.Close();
+                e.Handled = true;
+            }
+        };
         field.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter) { result = field.Text; window.Close(); e.Handled = true; }
@@ -70,6 +80,16 @@ internal static class Dialogs
             Margin = new Thickness(22),
             Spacing = 18,
             Children = { text, buttons },
+        };
+        // macOS sends Command-W to the key window; a dialog is the key window
+        // while it is open, so the chord closes it instead of the note behind.
+        window.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.W && e.KeyModifiers == KeyModifiers.Control)
+            {
+                window.Close();
+                e.Handled = true;
+            }
         };
         await window.ShowDialog(owner);
         return result;

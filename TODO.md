@@ -2342,9 +2342,12 @@ on a physical 32-bit Windows installation.
   that matches the machine, per user under `%LOCALAPPDATA%\Programs\Inkdown`
   without an administrator prompt, with Start-menu and uninstall entries that
   the uninstaller removes again; install, launch, close, and silent uninstall
-  passed on Windows 11 x64. Still open: Authenticode signing (the setup and
-  executables are unsigned, so SmartScreen warns), an upgrade-in-place check,
-  the `.inkdown` Explorer association, and a run on Windows 10.
+  passed on Windows 11 x64. The build now signs and verifies every shipped
+  binary when a certificate or cloud signer is configured, and the release
+  workflow signs when its secrets are set; see `docs/code-signing.md`. Still
+  open: obtaining the certificate itself (SignPath Foundation application or
+  Azure identity validation), an upgrade-in-place check, the `.inkdown`
+  Explorer association, and a run on Windows 10.
 - **W-011 — Add a Windows UI automation test pass.** Verify keyboard focus,
   tab order, screen-reader names, high-contrast behavior, and text scaling at
   125%, 150%, and 200% DPI.

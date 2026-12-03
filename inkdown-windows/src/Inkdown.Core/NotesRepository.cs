@@ -31,6 +31,26 @@ public sealed class NotesRepository
     public const string TemplatesFolderName = ".templates";
     public const string VersionsFolderName = ".versions";
 
+    /// <summary>The vault's own state folders, which hold history rather than
+    /// notes. They must be skipped by name: on Windows a leading dot does not
+    /// make a directory hidden, so <see cref="FileAttributes.Hidden"/> cannot
+    /// keep them out of the library.</summary>
+    private static readonly string[] StateFolderNames =
+    {
+        TrashFolderName, BackupsFolderName, TemplatesFolderName, VersionsFolderName,
+    };
+
+    private static bool IsInsideStateFolder(string path, string root)
+    {
+        var relative = Path.GetRelativePath(root, path);
+        if (relative.StartsWith("..", StringComparison.Ordinal)) return true;
+        var segments = relative.Split(
+            new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
+            StringSplitOptions.RemoveEmptyEntries);
+        return segments.Length > 0
+            && StateFolderNames.Contains(segments[0], StringComparer.OrdinalIgnoreCase);
+    }
+
     public static readonly string[] ImageExtensions =
     {
         "png", "jpg", "jpeg", "gif", "heic", "tiff", "webp", "svg", "avif", "bmp",
@@ -158,6 +178,7 @@ public sealed class NotesRepository
             foreach (var file in Directory.EnumerateFiles(FolderURL, "*", options))
             {
                 if (!file.EndsWith("." + FileExtension, StringComparison.OrdinalIgnoreCase)) continue;
+                if (IsInsideStateFolder(file, FolderURL)) continue;
                 try
                 {
                     var json = File.ReadAllText(file, Encoding.UTF8);
@@ -361,6 +382,7 @@ public sealed class NotesRepository
             foreach (var directory in Directory.EnumerateDirectories(FolderURL, "*", options))
             {
                 if (string.Equals(directory, ImagesURL, StringComparison.OrdinalIgnoreCase)) continue;
+                if (IsInsideStateFolder(directory, FolderURL)) continue;
                 var relative = DirectoryFolderPath(directory);
                 if (relative.Length > 0) result.Add(relative);
             }
