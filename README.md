@@ -36,7 +36,12 @@ inkdown-windows/    Native .NET/Avalonia port
 inkdown-linux/      Native Rust/egui port
 inkdown-web/        TypeScript browser app and local-first store
 demo/               Self-contained feature-tour vault for testing
+build/              Build output, including the Windows installer payloads (generated)
+release/            Zips, installer, and checksums ready to upload (generated)
+archive/            Parked copies of old downloads
 ```
+
+`build/`, `release/`, and `archive/` are ignored by git; delete them at any time and rerun a packaging script to regenerate the first two.
 
 ## macOS edition
 
@@ -60,7 +65,17 @@ Known limits: the canvas (ink, charts, and live function graphs) is macOS-only. 
 
 ## Windows edition
 
-Requirements: Windows 10 1809 or newer, or Windows 11, x64. For development, the .NET 8 SDK (Visual Studio 2022 or the SDK alone). The published application needs no installed runtime.
+Requirements: Windows 10 1809 or newer, or Windows 11, on x64 or x86 (32-bit). For development, the .NET 8 SDK (Visual Studio 2022 or the SDK alone). Both published architectures are self-contained, so the application needs no installed runtime.
+
+### Install on Windows
+
+Download `Inkdown-0.1.1-Setup.exe` from [Releases](https://github.com/OliverWellstead/Inkdown/releases). One setup serves both architectures: it installs the 64-bit or 32-bit build that matches the machine, per user, with no administrator prompt. Running it takes three clicks — Welcome, Install, Finish — and adds Start-menu and uninstall entries.
+
+Windows SmartScreen may say "Windows protected your PC" because the build is not code-signed; choose **More info → Run anyway**, then compare the download with the published `SHA256SUMS.txt` if you want to be sure.
+
+To skip the installer, download `Inkdown-0.1.1-win-x64.zip` (64-bit) or `Inkdown-0.1.1-win-x86.zip` (32-bit), extract it anywhere, and run `Inkdown.exe`. Nothing is written outside that folder except your vault and settings.
+
+Uninstall from Settings → Apps → Installed apps → Inkdown; your notes are kept. Notes live in `%USERPROFILE%\Documents\Inkdown`, and settings and session data in `%APPDATA%\Inkdown`.
 
 ```powershell
 dotnet run --project src/Inkdown.Windows/Inkdown.Windows.csproj
@@ -72,18 +87,33 @@ dotnet test tests/Inkdown.Core.Tests/Inkdown.Core.Tests.csproj
 bash scripts/package-windows.sh
 ```
 
-Packaging writes a self-contained single-file executable and a zip:
+Packaging publishes each architecture into `build/windows/` and writes the release zips to `release/`. Both folders sit at the repository root, beside the edition folders, and neither is committed:
 
 ```text
-dist/Inkdown-win-x64/Inkdown.exe
-dist/Inkdown-2.0.0-win-x64.zip
+build/windows/Inkdown-win-x64/Inkdown.exe
+release/Inkdown-0.1.1-win-x64.zip
+build/windows/Inkdown-win-x86/Inkdown.exe
+release/Inkdown-0.1.1-win-x86.zip
 ```
 
-The executable can be copied anywhere; there is no installer and no registry write. Windows SmartScreen may warn about the unsigned executable. A signed MSIX/installer and `.inkdown` shell association are tracked in [TODO.md](TODO.md).
+Both architectures are published by default; pass `-Runtime win-x64` to `package-windows.ps1`, or set `RIDS=win-x64` for `package-windows.sh`, to build only one. The executable can be copied anywhere and needs no installer.
+
+To build the installer, which needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1
+# writes release/Inkdown-0.1.1-Setup.exe and release/Inkdown-0.1.1-Setup.exe.sha256
+```
+
+One `Inkdown-0.1.1-Setup.exe` installs the 64-bit or 32-bit build that matches the machine. It installs per user into `%LOCALAPPDATA%\Programs\Inkdown`, so it never asks for administrator rights, and it adds Start-menu and uninstall entries that the uninstaller removes again. The install, launch, close, and silent uninstall cycle was exercised on Windows 11 x64; the Windows 10 checks in [TODO.md](TODO.md) are still open.
+
+`scripts/build-icons.ps1` redraws the app icon and the installer's wizard artwork from the macOS icon geometry; rerun it only when the icon design changes.
+
+The installer and executables are not code-signed, so Windows SmartScreen ("Windows protected your PC") and some antivirus products may warn about them; choose **More info → Run anyway**, or check the download against the published `.sha256` file. Only an Authenticode certificate removes that warning: pass `-SignTool <path to signtool.exe> -Certificate <thumbprint>` to `build-installer.ps1` to sign the setup and the installed executables during a build. A `.inkdown` shell association is tracked in [TODO.md](TODO.md).
 
 The default vault is `%USERPROFILE%\Documents\Inkdown`; `settings.json` and `session.json` live under `%APPDATA%\Inkdown`. Images are in `images/`, and trash, templates, backups, and version history live in hidden `.trash`, `.templates`, `.backups`, and `.versions` folders inside the vault.
 
-Known limits: native Mermaid coverage is limited to flowcharts/graphs and sequence diagrams. Media cards open files in the OS default application rather than embedding a reader. Accessibility names and keyboard traversal cover the main shell and canvas, but the full screen-reader and high-contrast review is still open. The UI compiles with zero errors, but it has not been executed on a real Windows 10/11 machine yet.
+Known limits: native Mermaid coverage is limited to flowcharts/graphs and sequence diagrams. Media cards open files in the OS default application rather than embedding a reader. Accessibility names and keyboard traversal cover the main shell and canvas, but the full screen-reader and high-contrast review is still open. It has been run on Windows 11 x64: the window shell, every dialog, page rendering, note saving, vault switching, image storage, and Markdown/HTML/PDF export were exercised, and the 32-bit build runs as a 32-bit process on the same host. A physical 32-bit Windows installation has not been tested, and a 32-bit process has less address space for very large pages.
 
 ## Linux edition
 

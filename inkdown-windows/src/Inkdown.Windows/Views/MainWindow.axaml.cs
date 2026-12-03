@@ -6,7 +6,6 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
-using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -83,13 +82,13 @@ public partial class MainWindow : Window
             _workspace.SaveSession();
             SettingsStore.Save(App.Settings);
         };
+        Opened += (_, _) => FitToWorkArea();
+        PositionChanged += (_, _) => EnsureCaptionReachable();
         KeyDown += OnKeyDown;
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = DragDropEffects.Copy);
         AddHandler(DragDrop.DropEvent, OnDropFile);
     }
-
-    private void InitializeComponent() => AvaloniaXamlLoader.Load(this);
 
     // MARK: - Wiring
 
@@ -1213,6 +1212,76 @@ public partial class MainWindow : Window
         }
         _workspace.Filter = session.Filter is "" ? "All" : session.Filter;
         _workspace.FilterValue = session.FilterValue;
+    }
+
+    /// <summary>
+    /// Window frame allowance, in interface pixels, when clamping to the
+    /// monitor's working area. Avalonia reports sizes without the title bar and
+    /// borders, so a window restored at the working-area height would still
+    /// push its caption buttons above the top edge.
+    /// </summary>
+    private const double WindowFrameWidth = 16;
+    private const double WindowFrameHeight = 48;
+
+    /// <summary>
+    /// Keeps the restored window inside the monitor's working area. A session
+    /// saved on a larger display, or a default size taller than the screen,
+    /// otherwise leaves the title bar above the top edge, hiding the minimize,
+    /// maximize, and close buttons.
+    /// </summary>
+    private void FitToWorkArea()
+    {
+        var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        if (screen is null) return;
+        var scale = screen.Scaling <= 0 ? 1 : screen.Scaling;
+        var area = screen.WorkingArea;
+        var maxWidth = Math.Max(MinWidth, area.Width / scale - WindowFrameWidth);
+        var maxHeight = Math.Max(MinHeight, area.Height / scale - WindowFrameHeight);
+        if (WindowState == WindowState.Normal)
+        {
+            if (Width > maxWidth) Width = maxWidth;
+            if (Height > maxHeight) Height = maxHeight;
+            var position = Position;
+            var x = Math.Clamp(position.X, area.X, Math.Max(area.X, area.Right - 160));
+            var y = Math.Clamp(position.Y, area.Y, Math.Max(area.Y, area.Bottom - 160));
+            if (x != position.X || y != position.Y) Position = new PixelPoint(x, y);
+        }
+    }
+
+    private bool _fittingPosition;
+
+    /// <summary>
+    /// A window dragged completely off the screen loses its caption, and with it
+    /// the minimize, maximize, and close buttons. Pull it back as soon as the
+    /// title bar can no longer be reached. Windows already keeps a window that
+    /// is merely partly off-screen.
+    /// </summary>
+    private void EnsureCaptionReachable()
+    {
+        if (_fittingPosition || WindowState != WindowState.Normal) return;
+        var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        if (screen is null) return;
+        var scale = screen.Scaling <= 0 ? 1 : screen.Scaling;
+        var area = screen.WorkingArea;
+        var position = Position;
+        const int captionHeight = 40;
+        var pixelWidth = (int)Math.Round(Width * scale);
+        var unreachable = position.Y + captionHeight < area.Y
+            || position.Y > area.Bottom - captionHeight
+            || position.X + pixelWidth < area.X
+            || position.X > area.Right;
+        if (!unreachable) return;
+        _fittingPosition = true;
+        try
+        {
+            Position = new PixelPoint(
+                Math.Clamp(position.X, area.X, Math.Max(area.X, area.Right - pixelWidth)),
+                area.Y);
+        }
+        finally
+        {
+            _fittingPosition = false;
+        }
     }
 
     private void SaveWindowState()

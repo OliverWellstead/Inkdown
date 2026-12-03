@@ -35,6 +35,10 @@ history because version numbers differ. Entries follow
   simultaneously.
 - [macOS] Removed the dated `inkdown-mac/AGENTS.md`; the syncing guidance now
   lives in `CONTRIBUTING.md` and the Windows agent guide.
+- [All] Windows build output moved out of `inkdown-windows/dist/`. Portable
+  publishes and installer payloads now go to the repository's `build/` folder,
+  and the zips, setup executable, and `.sha256` files go to `release/`. Both
+  are ignored by git.
 
 ## macOS edition
 
@@ -185,22 +189,64 @@ behaviour so the Windows and Linux ports can implement the same feature.
   open in the OS default application.
 - [Windows] Automation names, a live status region, interface-text scaling,
   and Tab/Shift+Tab plus Enter/resize traversal for canvas objects.
+- [Windows] A 32-bit `win-x86` build alongside `win-x64`. The project declares
+  both runtime identifiers and the packaging scripts publish both
+  self-contained single-file executables and zips by default; pass
+  `-Runtime win-x64` (PowerShell) or `RIDS=win-x64` (bash) to build one.
+- [Windows] `scripts/build-installer.ps1` and `installer/Inkdown.iss` build
+  `release/Inkdown-0.1.1-Setup.exe` with Inno Setup 6. One setup installs the
+  64-bit or 32-bit build for the machine, per user under
+  `%LOCALAPPDATA%\Programs\Inkdown` without an administrator prompt, and adds
+  Start-menu and uninstall entries that come back out on uninstall. The script
+  can Authenticode-sign the setup when given `-SignTool` and `-Certificate`.
+
+#### Changed
+
+- [Windows] The app icon now matches the macOS artwork: a pale paper tile with
+  a faint ink-dot grid, a highlighter swipe, a hand-drawn underline, and a green
+  hash mark, instead of the unrelated flat "I" tile. The multi-size `.ico`
+  covers 16–256 px, and `scripts/build-icons.ps1` redraws it and the installer
+  artwork from the same geometry as `inkdown-mac/scripts/make-icon.swift`.
+- [Windows] The installer uses that artwork for the setup icon and the wizard,
+  and drops the directory, program-group, and ready pages, leaving welcome,
+  install, and finish.
 
 #### Fixed
 
 - [Windows] PDF export no longer produces a purely raster page.
 - [Windows] Switching vaults preserves the active window and session shell.
+- [Windows] The main window no longer fails to open with "Inkdown could not
+  open its vault". The hand-written `InitializeComponent` replaced the XAML
+  compiler's generated routine, so the named controls stayed null and the
+  window threw a `NullReferenceException` in its constructor. Removing it lets
+  the compiled populate routine run.
+- [Windows] Page prose no longer runs words together. Inline layout advanced
+  by `FormattedText.Width`, which excludes trailing whitespace, so every word
+  gap measured zero; it now advances by
+  `WidthIncludingTrailingWhitespace`.
+- [Windows] Bulleted, ordered, and task list items no longer draw on top of
+  each other. Each item now advances the page layout by its wrapped height.
+- [Windows] The main window is kept inside the monitor's working area. A
+  session saved at a size taller than the screen used to open with its title
+  bar above the top edge, which hid the minimize, maximize, and close buttons;
+  the restored size and position are now clamped to the usable screen area.
+- [Windows] The 32-bit build is published alongside x64 and verified to run as
+  a 32-bit process.
 
 #### Known limits
 
 - Mermaid support covers flowcharts/graphs and sequence diagrams; class,
   state, ER, gantt, pie, journey, and Git diagrams fall back to source.
+- The installer has no tested upgrade-in-place path yet.
 - Some advanced LaTeX commands fall back to readable Unicode instead of
   native layout.
 - The accessibility and exact interface-scaling passes are not complete, and
   there are no Avalonia UI-level tests yet.
-- Signed MSIX packaging, Explorer file association, and real Windows 10/11
-  execution remain open. See `TODO.md`.
+- Signed MSIX packaging and Explorer file association remain open. The app
+  runs on Windows 11 x64, and the 32-bit build runs as a 32-bit process under
+  WOW64; a physical 32-bit Windows installation has not been tested, and a
+  32-bit process has less address space for very large rasterised pages. See
+  `TODO.md`.
 
 ### [2.0.0] - 2026-12-01
 
