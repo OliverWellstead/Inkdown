@@ -48,7 +48,7 @@ history because version numbers differ. Entries follow
   and the zips, setup executable, and `.sha256` files go to `release/`. Both
   are ignored by git.
 - [All] The README now opens with a Windows download button that points straight
-  at `Inkdown-0.1.1-Setup.exe`, and the editions table reports Windows as
+  at `Inkdown-0.1.2-Setup.exe`, and the editions table reports Windows as
   released for x64 and x86 instead of "under development".
 
 ## macOS edition
