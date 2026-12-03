@@ -42,7 +42,7 @@ ledger with **B-37–B-48** (12 bugs), **U-15–U-17** (3 UX), **P-17** (perform
 **B-41**, **B-45**, and **U-17**; the remaining third-pass items are open.
 Closed performance items are P-01/P-02/P-04–P-16, and P-03's hot autosave path now writes off
 the main actor. Closed security items are S-01–S-06/S-08/S-09. Closed architecture items are
-A-02–A-07/A-09; A-01 now has the session store extracted. Closed UX items are U-01–U-14. Closed features are F-01–F-11 and F-14; **F-12** belongs to the separate web edition, whose sources are not in
+A-02–A-07/A-09; A-01 now has the session store extracted. Closed UX items are U-01–U-14. Closed features are F-01–F-11, F-14, and F-15; **F-12** belongs to the separate web edition, whose sources are not in
 this macOS tree. Closed testing items are T-01–T-04.
 Remaining open or partial from earlier passes: **P-03** (startup load, reconcile, imports, and
 PDF layout are still synchronous), **S-07** (Developer ID/notary credentials are not available
@@ -2012,6 +2012,41 @@ These entries were added after the repair pass and verified against the source a
 - **Tests:** `ImageMarkupTests` covers PNG export dimensions, rotation and crop
   undo, eraser hit testing, and replacing an image without losing alt text.
 
+#### F-15 — Image Markup stopped at a single annotation layer
+- **Status (3 Dec 2026):** Implemented. Markup now has a layer stack with
+  add/duplicate/delete/reorder, rename, visibility, locking, opacity, and eight
+  blend modes. Drawing, erasing, text, and shapes apply only to the selected
+  layer. A separate inspector adds non-destructive exposure, contrast,
+  saturation, vibrance, warmth, tint, sepia, sharpness, blur, and vignette
+  adjustments with six presets, Reset, Apply to Image, and undo. The tool bar
+  also gained horizontal and vertical flips, and the brush panel gained 1–40 px
+  sizes, opacity, custom colours, and a filled-shape toggle. The canvas now
+  zooms from Fit to 40× with pinch, ⌘-scroll, toolbar controls, and ⌘+/⌘−, pans
+  with two-finger scrolling or Space-drag, smooths freehand strokes, and shows
+  a live scale badge while zoomed. A Select tool moves, nudges, duplicates, and
+  deletes objects; eight transform handles (four on text) resize them with Shift
+  for proportional scaling; palette colours recolour the selected object;
+  double-click re-edits text in place; and crop offers Free, Original, 1:1, 4:3,
+  and 16:9 ratios.
+- **Category:** Feature
+- **Priority:** Medium
+- **Location:** `Sources/Inkdown/Support/ImageMarkup.swift`,
+  `Sources/Inkdown/UI/ImageMarkupView.swift`,
+  `Sources/Inkdown/UI/ImageMarkupInspector.swift`,
+  `Tests/InkdownCoreTests/ImageMarkupTests.swift`
+- **Known limit:** Layers and adjustment settings live for the editing session;
+  Done flattens them into the same portable PNG contract as F-14, so reopening
+  the saved image starts with one layer. There is object selection but no
+  marquee/region selection, rotation handles, layer masks, clone/healing
+  brushes, or per-layer raster pixels yet.
+- **Tests:** `ImageMarkupTests` now also covers layer add/duplicate/reorder/
+  delete, blend and opacity compositing, locked-layer rejection, per-layer
+  erasing, adjustment apply/undo, horizontal flipping, zoom clamping, object
+  selection/move/delete/duplicate, handle resizing with ratio locking, selected
+  text scaling and recolouring, locked-layer rejection, in-place text
+  replacement, crop-ratio geometry, smoothed multi-point strokes, and a
+  non-blank flattened PNG.
+
 ---
 
 ### Third-pass audit (1 December 2026, 21:50 AWST)
@@ -2382,12 +2417,27 @@ on a physical 32-bit Windows installation.
   that matches the machine, per user under `%LOCALAPPDATA%\Programs\Inkdown`
   without an administrator prompt, with Start-menu and uninstall entries that
   the uninstaller removes again; install, launch, close, and silent uninstall
-  passed on Windows 11 x64. Still open: Authenticode signing (the setup and
-  executables are unsigned, so SmartScreen warns), an upgrade-in-place check,
-  the `.inkdown` Explorer association, and a run on Windows 10.
+  passed on Windows 11 x64. The build now signs and verifies every shipped
+  binary when a certificate or cloud signer is configured, and the release
+  workflow signs when its secrets are set; see `docs/code-signing.md`. Still
+  open: obtaining the certificate itself (SignPath Foundation application or
+  Azure identity validation), an upgrade-in-place check, the `.inkdown`
+  Explorer association, and a run on Windows 10.
 - **W-011 — Add a Windows UI automation test pass.** Verify keyboard focus,
   tab order, screen-reader names, high-contrast behavior, and text scaling at
   125%, 150%, and 200% DPI.
+
+### Performance
+
+- **W-023 — 32-bit layout cost (issue #3).** Measured on Windows 11 x64 on
+  3 Dec 2026 with a benchmark that drives the real `MarkdownPresenter` over an
+  80 KB, 13,361-token note and forces a full relayout, as a keystroke does
+  (median of 15). Before: 110 ms on x64 and 124 ms on x86. Shaped words are now
+  reused across layouts, giving 44 ms on x64 and 29 ms on x86. Cold start to the
+  first window, folder build as the installer ships it: 1.03 s x64, 1.35 s x86
+  (single-file builds: 1.03 s and 1.53 s). Still open: scroll frame time and
+  software versus ANGLE rendering have not been measured, and the 32-bit build
+  still starts about a third of a second slower than 64-bit.
 
 ### Remaining feature parity
 
