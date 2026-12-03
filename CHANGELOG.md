@@ -58,10 +58,17 @@ behaviour so the Windows and Linux ports can implement the same feature.
   `CFBundleShortVersionString` from the app bundle, so a packaged build reports its
   real version instead of a hardcoded number.
 
-### [Unreleased]
+### [0.1.2] — 2026-12-03
 
 #### Added
 
+- [macOS] Image Markup: right-click an image and choose Markup… to open a
+  Markup-style sheet with pen, translucent highlighter, eraser, line, arrow,
+  rectangle, ellipse, and text tools, the macOS ink palette and stroke width,
+  undo/redo, quarter-turn rotation, and drag-to-crop. Saving writes a new PNG
+  into the note's `images/` folder and points the floating image object at it
+  without losing its alt text; the previous file remains until Clean Up Images,
+  and the replacement itself is undoable.
 - [macOS] The packaged app now includes the MIT `LICENSE` in
   `Contents/Resources/LICENSE.txt`.
 - [macOS] `SessionStore` now owns versioned, per-vault tab persistence, legacy path-key
@@ -88,6 +95,17 @@ behaviour so the Windows and Linux ports can implement the same feature.
 
 #### Fixed
 
+- [macOS] Image cleanup now follows reference-style images, unquoted `<img src=…>`
+  attributes, and HTML entities before deciding that an image is unused (`B-37`).
+- [macOS] Replace All checkpoints the active note before rewriting, reflows changed
+  paragraphs, and skips locked objects (`B-39`).
+- [macOS] A vault switch that fails now restarts the folder watcher and keeps the
+  previous vault as the launch default (`B-40`).
+- [macOS] Restoring a backup or version while the prose editor is open now commits
+  the edit first, so the restore is undoable and cannot be overwritten by the old
+  editor snapshot (`B-41`).
+- [macOS] Group is ⇧⌥⌘G instead of sharing ⌥⌘G with Insert Graph (`B-45`), and the
+  sidebar delete dialog points to File ▸ Show Trash… (`U-17`).
 - [All] Page zoom is now a true scale of the whole page. Previously it also re-fitted the prose
   column, so zooming re-wrapped the text while stored ink kept its old coordinates and appeared
   not to scale with the words. The measure now stays fixed in page points; only a window resize

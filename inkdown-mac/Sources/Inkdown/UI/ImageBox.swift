@@ -11,6 +11,7 @@ struct ImageBox: View {
     let isSelected: Bool
     let tool: CanvasTool
     let onSelect: () -> Void
+    let onEdit: () -> Void
 
     @State private var nsImage: NSImage?
     @State private var hovering = false
@@ -91,12 +92,14 @@ struct ImageBox: View {
         .zIndex(Double(item.y))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Image\(image.altText.isEmpty ? "" : ": \(image.altText)")")
-        .accessibilityHint("Drag to move or use the resize handles\(item.anchor == nil ? "" : "; anchored to a paragraph")")
+        .accessibilityHint("Drag to move, use the resize handles, or choose Markup to annotate\(item.anchor == nil ? "" : "; anchored to a paragraph")")
         .onAppear(perform: loadImage)
         .onChange(of: image.fileName) { _, _ in
             loadImage()
         }
         .contextMenu {
+            Button("Markup…") { onEdit() }
+            Divider()
             Button(item.anchor == nil ? "Anchor to Paragraph" : "Release from Paragraph") {
                 workspace.toggleAnchor(id: item.id)
             }

@@ -15,7 +15,7 @@ Inkdown is a native desktop app on macOS, Windows, and Linux, with a TypeScript 
 
 | Edition | Stack | Status | Guide |
 | --- | --- | --- | --- |
-| macOS | Swift 6, SwiftUI, AppKit, Core Text, SwiftMath | Live Build, V0.1.1 | [macOS edition](#macos-edition) |
+| macOS | Swift 6, SwiftUI, AppKit, Core Text, SwiftMath | Live Build, V0.1.2 | [macOS edition](#macos-edition) |
 | Windows | C# 12, .NET 8, Avalonia 11, SkiaSharp | Released, V0.1.1 (x64, x86) | [Download](#windows-edition) |
 | Linux | Rust, egui/eframe, OpenGL | under development | [Linux edition](#linux-edition) |
 | Web | TypeScript, Vite, KaTeX, Mermaid | under development | [Web edition](#web-edition) |
@@ -28,6 +28,7 @@ Each edition uses the same `.inkdown` document shape. Vaults can move between th
 - **Mathematics.** Inline and display LaTeX, with a native expression evaluator behind graphs and parameter sliders.
 - **Graphs and charts.** Live function plots (implicit, parametric, polar, derivatives, roots, intersections) and fourteen chart types with CSV or Markdown-table data.
 - **Vector ink.** Pen, highlighter, shapes, and eraser, stored with the note and scaled with the page. macOS has the complete toolset; the desktop ports document their gaps.
+- **Image markup.** Right-click an image to draw on it, highlight, add shapes, arrows, and text, crop, or rotate it in a Markup-style sheet. The result is saved into the vault and stays undoable.
 - **Notes you own.** Autosave, folders, tags, favourites, pins, templates, trash, backups, and version history with named milestones.
 - **Find and link.** Vault-wide search and replace, wiki links, backlinks, outline, and a note graph.
 - **Export.** Markdown, self-contained script-free HTML, and PDF. Exact export support varies by platform.

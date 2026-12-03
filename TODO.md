@@ -38,16 +38,16 @@ traceability.
 **Final repair status (1 Dec, verification pass):** all previously recorded bugs B-01–B-36 and
 B-019 were fixed as of the 21:48 ledger update. A third independent pass at 21:50 re-opened the
 ledger with **B-37–B-48** (12 bugs), **U-15–U-17** (3 UX), **P-17** (performance), and **T-05**
-(testing); see *Third-pass audit* at the end. Those 18 items are open.
+(testing); see *Third-pass audit* at the end. A 2 Dec pass fixed **B-37**, **B-39**, **B-40**,
+**B-41**, **B-45**, and **U-17**; the remaining third-pass items are open.
 Closed performance items are P-01/P-02/P-04–P-16, and P-03's hot autosave path now writes off
 the main actor. Closed security items are S-01–S-06/S-08/S-09. Closed architecture items are
-A-02–A-07/A-09; A-01 now has the session store extracted. Closed UX items are U-01–U-14. Closed
-features are F-01–F-11; **F-12** belongs to the separate web edition, whose sources are not in
+A-02–A-07/A-09; A-01 now has the session store extracted. Closed UX items are U-01–U-14. Closed features are F-01–F-11 and F-14; **F-12** belongs to the separate web edition, whose sources are not in
 this macOS tree. Closed testing items are T-01–T-04.
 Remaining open or partial from earlier passes: **P-03** (startup load, reconcile, imports, and
 PDF layout are still synchronous), **S-07** (Developer ID/notary credentials are not available
 on this host), and **A-01/A-08** (the remaining `Workspace` extraction and per-property
-observation). The summary table counts that set of four plus the 18 third-pass items.
+observation). The summary table counts that set of four plus the 11 open third-pass items.
 
 **Snapshot warning (30 Nov audit):** the files changed repeatedly between 21:57 and 15:10
 (Workspace, repository, parser, watcher, renderers, canvas/sidebar/settings views, export, and
@@ -68,18 +68,18 @@ Low (polish / edge case).
 
 | Category     | Critical | High | Medium | Low | Total |
 | ------------ | -------: | ---: | -----: | --: | ----: |
-| Bug          |        0 |    4 |      4 |   4 |    12 |
+| Bug          |        0 |    0 |      4 |   3 |     7 |
 | Performance  |        0 |    1 |      1 |   0 |     2 |
 | Security     |        0 |    0 |      1 |   0 |     1 |
 | Architecture |        0 |    0 |      2 |   0 |     2 |
-| UX           |        0 |    0 |      2 |   1 |     3 |
+| UX           |        0 |    0 |      2 |   0 |     2 |
 | Feature      |        0 |    0 |      0 |   0 |     0 |
 | Testing      |        0 |    0 |      0 |   1 |     1 |
-| **Total**    |    **0** | **5** | **10** | **6** | **21** |
+| **Total**    |    **0** | **1** | **10** | **4** | **15** |
 
-Recommended next pass: the four High third-pass bugs first — **B-37** (image deletion),
-**B-39** (Replace All), **B-40** (failed vault switch), and **B-41** (restore during editing) —
-then **P-03** (move the startup `loadAll`, disk reconcile, import reads, and PDF layout off the
+Recommended next pass: **B-38** (wrapped-table hit testing), **B-42/B-43** (chart deletion and
+CSV replacement), **B-44** (window rebuild on display changes), and **B-46–B-48** (save and
+selection edge cases), then **P-03** (move the startup `loadAll`, disk reconcile, import reads, and PDF layout off the
 main actor), the remaining `Workspace` decomposition in **A-01/A-08**, and finally **S-07** when
 Developer ID/notary credentials are available.
 Version history (F-08–F-11) is implemented and covered by `VersionHistoryTests`; **F-12** is
@@ -1988,6 +1988,32 @@ These entries were added after the repair pass and verified against the source a
 
 ---
 
+### Image markup pass (3 December 2026)
+
+#### F-14 — Images could be moved and resized but not annotated
+- **Status (3 Dec 2026):** Implemented. Right-click a floating image and choose
+  Markup… (the VoiceOver Edit action does the same) to open a Markup-style sheet.
+  It offers pen, translucent highlighter, eraser, line, arrow, rectangle,
+  ellipse, and text tools; the macOS ink palette; a 1–14 pt stroke slider;
+  undo/redo; quarter-turn rotation; and drag-to-crop. The sheet and the saved
+  PNG share `ImageMarkupRenderer`, so the file matches what the reader sees.
+  Saving stores a new PNG in `images/`, points the image object at it while
+  keeping its alt text and width, and checkpoints the note so the replacement is
+  undoable. Crop and rotation flatten existing markup first, which is why the
+  sheet keeps its own snapshot stack.
+- **Category:** Feature
+- **Priority:** Medium
+- **Location:** `Sources/Inkdown/Support/ImageMarkup.swift`,
+  `Sources/Inkdown/UI/ImageMarkupView.swift`, `ImageBox.swift`, `CanvasView.swift`,
+  `ContentView.swift`, `Workspace.swift` (`updateImage(id:fileName:)`)
+- **Known limit:** Markup works on floating image objects in a note, not on images
+  embedded in imported Markdown prose or on remote images. The saved file is
+  always a PNG; the original file stays in `images/` until Clean Up Images.
+- **Tests:** `ImageMarkupTests` covers PNG export dimensions, rotation and crop
+  undo, eraser hit testing, and replacing an image without losing alt text.
+
+---
+
 ### Third-pass audit (1 December 2026, 21:50 AWST)
 
 Independent pass over the macOS tree after the 21:27–21:48 edits (canvas zoom geometry,
@@ -2005,18 +2031,21 @@ drift; the cited functions are the stable references.
 
 | Category    | Critical | High | Medium | Low | Total |
 | ----------- | -------: | ---: | -----: | --: | ----: |
-| Bug         |        0 |    4 |      4 |   4 |    12 |
-| UX          |        0 |    0 |      2 |   1 |     3 |
+| Bug         |        0 |    0 |      4 |   3 |     7 |
+| UX          |        0 |    0 |      2 |   0 |     2 |
 | Performance |        0 |    0 |      1 |   0 |     1 |
 | Testing     |        0 |    0 |      0 |   1 |     1 |
-| **Total**   |    **0** | **4** |  **7** | **6** | **18** |
+| **Total**   |    **0** | **0** |  **7** | **4** | **11** |
 
-The summary near the top of the file now counts these 18 items in addition to the four open items
-from earlier passes (21 open in total).
+The summary near the top of the file now counts these 11 items in addition to the four open items
+from earlier passes (15 open in total).
 
 #### B-37 — Image cleanup still deletes visible images referenced through definitions or unquoted HTML
 - **Category:** Bug
 - **Priority:** High
+- **Status (2 Dec 2026):** Fixed. Cleanup expands reference definitions, accepts quoted and
+  unquoted `src` values, and decodes HTML entities before matching image files; covered by
+  `imageCleanupKeepsReferenceStyleUnquotedAndEntityImages`.
 - **Location:** `Sources/Inkdown/Workspace.swift` → `cleanupUnreferencedImages()` (`htmlRegex`,
   inline-image `linkRegex`); `Sources/InkdownCore/MarkdownCompatibility.swift` →
   `expandingReferenceLinks(in:definitions:)`; `Sources/InkdownCore/NotesRepository.swift` →
@@ -2059,6 +2088,10 @@ from earlier passes (21 open in total).
 #### B-39 — Replace All has no undo checkpoint, leaves stale paragraph heights, and edits locked objects
 - **Category:** Bug
 - **Priority:** High
+- **Status (2 Dec 2026):** Fixed for the active note. The operation checkpoints first,
+  reflows each changed paragraph, and skips locked objects; covered by
+  `replaceAllCheckpointsReflowsAndSkipsLockedObjects`. A combined cross-note undo entry
+  remains future work.
 - **Location:** `Sources/Inkdown/Workspace.swift` → `replaceAllNotes(query:with:)`,
   `GlobalSearchView` confirmation
 - **Description:** `replaceAllNotes` finishes text editing, rewrites matching paragraph Markdown
@@ -2078,6 +2111,9 @@ from earlier passes (21 open in total).
 #### B-40 — A failed vault switch leaves the bad folder preferred and the watcher stopped
 - **Category:** Bug
 - **Priority:** High
+- **Status (2 Dec 2026):** Fixed. The preferred folder is persisted only after the switch
+  succeeds, and a failed switch restarts the watcher for the previous vault; covered by
+  `failedVaultSwitchRestoresWatcherAndPreference`.
 - **Location:** `Sources/Inkdown/Workspace.swift` → `switchVault(to:)`;
   `Sources/InkdownCore/NotesRepository.swift` → `rememberPreferredFolder(_:)`, `prepare()`
 - **Description:** `switchVault` calls `NotesRepository.rememberPreferredFolder(target)` before
@@ -2098,6 +2134,8 @@ from earlier passes (21 open in total).
 #### B-41 — Restoring a backup or version while text editing bypasses checkpoint and can be overwritten
 - **Category:** Bug
 - **Priority:** High
+- **Status (2 Dec 2026):** Fixed. Both restore paths commit the live edit before taking a
+  checkpoint; covered by `restoringAVersionWhileEditingKeepsRestoredTextAndUndo`.
 - **Location:** `Sources/Inkdown/Workspace.swift` → `restoreLatestBackup()`, `restoreVersion(_:)`,
   `checkpoint()`; `Sources/Inkdown/UI/VersionHistoryView.swift` → restore confirmation
 - **Description:** Both restore paths replace `activeDocument` and call `saveNow()`, but neither
@@ -2167,6 +2205,7 @@ from earlier passes (21 open in total).
 #### B-45 — Insert Graph and Group share the same ⌥⌘G shortcut
 - **Category:** Bug
 - **Priority:** Low
+- **Status (2 Dec 2026):** Fixed. Group is now ⇧⌥⌘G; Insert Graph keeps ⌥⌘G.
 - **Location:** `Sources/Inkdown/InkdownApp.swift` → `CommandGroup(after: .newItem)` “Insert
   Graph”; Object menu “Group”
 - **Description:** Both commands declare `.keyboardShortcut("g", modifiers: [.command, .option])`.
@@ -2261,6 +2300,7 @@ from earlier passes (21 open in total).
 #### U-17 — Sidebar delete dialog points to a File command that no longer exists
 - **Category:** UX
 - **Priority:** Low
+- **Status (2 Dec 2026):** Fixed. The dialog now points to File ▸ Show Trash… and Restore.
 - **Location:** `Sources/Inkdown/UI/SidebarView.swift` → delete confirmation message;
   `Sources/Inkdown/InkdownApp.swift` → File menu “Show Trash…”
 - **Description:** The delete confirmation says “Use File ▸ Restore All Deleted Notes to bring it

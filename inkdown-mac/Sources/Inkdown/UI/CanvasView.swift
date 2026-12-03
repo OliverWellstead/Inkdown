@@ -10,6 +10,7 @@ struct CanvasView: View {
     @ObservedObject var workspace: Workspace
     let onEditChart: (UUID) -> Void
     let onEditGraph: (UUID) -> Void
+    let onEditImage: (UUID) -> Void
 
     @State private var editingItemID: UUID?
     @State private var editingTextBoxID: UUID?
@@ -299,7 +300,11 @@ struct CanvasView: View {
                 workspace: workspace,
                 isSelected: workspace.selectedItemID == item.id,
                 tool: workspace.tool,
-                onSelect: { selectItem(item.id) }
+                onSelect: { selectItem(item.id) },
+                onEdit: {
+                    selectItem(item.id)
+                    onEditImage(item.id)
+                }
             )
         } else if let textBox = item.textBox {
             TextBoxView(
@@ -344,7 +349,10 @@ struct CanvasView: View {
             return { beginEditingTextBox(item.id) }
         }
         if item.image != nil {
-            return { selectItem(item.id) }
+            return {
+                selectItem(item.id)
+                onEditImage(item.id)
+            }
         }
         return nil
     }
