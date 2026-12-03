@@ -231,7 +231,7 @@ struct SidebarView: View {
                 deleteTarget = nil
             }
         } message: {
-            Text("The note moves to the hidden trash folder. Use File ▸ Restore All Deleted Notes to bring it back.")
+            Text("The note moves to the hidden trash folder. Use File ▸ Show Trash… and choose Restore to bring it back.")
         }
     }
 
