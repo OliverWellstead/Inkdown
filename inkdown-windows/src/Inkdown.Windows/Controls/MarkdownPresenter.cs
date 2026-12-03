@@ -33,6 +33,14 @@ public sealed class MarkdownPresenter : Control
     private readonly List<MathElement> _math = new();
     private readonly List<DiagramElement> _diagrams = new();
     private static readonly ConditionalWeakTable<FormattedText, string> TextSources = new();
+
+    /// <summary>Shaped words, reused across layouts and across paragraph views.
+    /// Every edit rebuilds the page's presenters, so a per-instance cache starts
+    /// empty each time; sharing it is what keeps large notes responsive. Only
+    /// tokens that are never measured with a <see cref="FormattedText.MaxTextWidth"/>
+    /// go in here.</summary>
+    private static readonly Dictionary<(string Text, double Size, InlineStyle Style, bool Heading, string Family, string Brush), FormattedText> WordCache = new();
+    private const int WordCacheLimit = 30_000;
     private double _height;
     private double _layoutWidth = -1;
     private string _layoutKey = "";
@@ -113,6 +121,11 @@ public sealed class MarkdownPresenter : Control
 
     public double ContentHeight => _height;
 
+    /// <summary>True when the laid-out width no longer matches, either because
+    /// the presenter changed or because it has never been measured.</summary>
+    public bool NeedsLayout(double width) =>
+        _layoutWidth < 0 || Math.Abs(_layoutWidth - width) > 0.5;
+
     /// <summary>Text runs in presenter coordinates, used to build the
     /// selectable PDF text layer.</summary>
     public IReadOnlyList<MarkdownTextRun> TextRuns()
@@ -191,6 +204,17 @@ public sealed class MarkdownPresenter : Control
         var formatted = new FormattedText(value, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
             typeface, size, brush ?? TextBrush);
         TextSources.AddOrUpdate(formatted, value);
+        return formatted;
+    }
+
+    private FormattedText Word(string value, double size, IBrush brush, InlineStyle style,
+        bool heading, FontFamily? family, string brushHex)
+    {
+        var key = (value, size, style, heading, family?.Name ?? "", brushHex);
+        if (WordCache.TryGetValue(key, out var cached)) return cached;
+        var formatted = Text(value, size, brush, style, heading, family);
+        if (WordCache.Count >= WordCacheLimit) WordCache.Clear();
+        WordCache[key] = formatted;
         return formatted;
     }
 
@@ -561,10 +585,10 @@ public sealed class MarkdownPresenter : Control
                 InlineStyle.Math => MathFamily,
                 _ => null,
             };
-            var brush = span.Style switch
+            var (brush, brushHex) = span.Style switch
             {
-                InlineStyle.Math or InlineStyle.Link => AccentBrush,
-                _ => muted ? MutedBrush : TextBrush,
+                InlineStyle.Math or InlineStyle.Link => ((IBrush)AccentBrush, AccentHex),
+                _ => muted ? ((IBrush)MutedBrush, MutedHex) : ((IBrush)TextBrush, TextHex),
             };
             var pieces = span.Text.Replace("\n", " ").Split(' ');
             for (var piece = 0; piece < pieces.Length; piece++)
@@ -573,7 +597,7 @@ public sealed class MarkdownPresenter : Control
                 var suffix = piece < pieces.Length - 1 ? " " : "";
                 if (word.Length == 0 && suffix.Length == 0) continue;
                 var token = word + suffix;
-                var formatted = Text(token, spanSize, brush, spanStyle, heading, family);
+                var formatted = Word(token, spanSize, brush, spanStyle, heading, family, brushHex);
                 // FormattedText.Width drops the trailing space, so advancing by it
                 // would run every word into the next one. The token carries the
                 // word gap, so advance by the full measured width.

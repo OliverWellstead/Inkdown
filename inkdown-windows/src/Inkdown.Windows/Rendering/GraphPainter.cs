@@ -68,7 +68,11 @@ public static class GraphPainter
                 var point = Map(x, 0);
                 if (point.Y < bounds.Y || point.Y > bounds.Bottom) continue;
                 var label = Text(Format(x), labelSize, muted);
-                context.DrawText(label, new Point(point.X - label.Width / 2,
+                // A label centred on the first or last tick would hang outside the
+                // clipped plot area and lose its outer digits.
+                var labelX = Math.Clamp(point.X - label.Width / 2, bounds.X + 1,
+                    Math.Max(bounds.X + 1, bounds.Right - label.Width - 1));
+                context.DrawText(label, new Point(labelX,
                     Math.Min(bounds.Bottom - label.Height - 2, point.Y + 4)));
             }
             var firstY = Math.Ceiling(viewport.YMin / yStep) * yStep;
@@ -78,7 +82,9 @@ public static class GraphPainter
                 var point = Map(0, y);
                 if (point.X < bounds.X || point.X > bounds.Right) continue;
                 var label = Text(Format(y), labelSize, muted);
-                context.DrawText(label, new Point(Math.Max(bounds.X + 2, point.X + 5), point.Y - label.Height / 2));
+                var labelY = Math.Clamp(point.Y - label.Height / 2, bounds.Y + 1,
+                    Math.Max(bounds.Y + 1, bounds.Bottom - label.Height - 1));
+                context.DrawText(label, new Point(Math.Max(bounds.X + 2, point.X + 5), labelY));
             }
         }
 
@@ -119,7 +125,9 @@ public static class GraphPainter
                 {
                     var label = Text($"({Format(point.Point.X)}, {Format(point.Point.Y)})", labelSize,
                         new SolidColorBrush(Color.Parse(dark ? "#D8D2C4" : "#5C564B")));
-                    context.DrawText(label, new Point(mapped.X + 5, mapped.Y - label.Height - 2));
+                    context.DrawText(label, new Point(
+                        Math.Min(mapped.X + 5, Math.Max(bounds.X + 1, bounds.Right - label.Width - 1)),
+                        Math.Max(bounds.Y + 1, mapped.Y - label.Height - 2)));
                 }
             }
         }

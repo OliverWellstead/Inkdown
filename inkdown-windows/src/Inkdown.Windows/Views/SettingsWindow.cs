@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -33,6 +34,17 @@ public sealed class SettingsWindow : Window
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = new SolidColorBrush(Color.Parse("#F4F2EC"));
+
+        // macOS sends Command-W to the key window; this window is the key
+        // window while it is open, so the chord closes it, not a note tab.
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.W && e.KeyModifiers == KeyModifiers.Control)
+            {
+                Close();
+                e.Handled = true;
+            }
+        };
 
         _theme = Combo(new[] { "Light", "Dark", "System" }, settings.Theme);
         _scale = Combo(new[] { "Standard", "Large", "Extra Large", "Largest" }, settings.InterfaceScale);

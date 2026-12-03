@@ -24,9 +24,17 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _searchTimer;
     private string _query = "";
     private bool _syncing;
+    private string _sidebarSignature = "";
     private bool _inspectorVisible;
     private string _inspectorTab = "Outline";
     private Point _pointerPosition;
+
+    // Native pickers cannot be driven in a headless harness. These seams let
+    // the key checks substitute paths and still run the real export, import and
+    // open code, proving the chord reaches the command.
+    internal Func<string?>? ExportPathOverride { get; set; }
+    internal Func<IReadOnlyList<string>>? ImportPathOverride { get; set; }
+    internal Func<string?>? OpenPathOverride { get; set; }
 
     public MainWindow(Workspace workspace)
     {
@@ -84,7 +92,7 @@ public partial class MainWindow : Window
         };
         Opened += (_, _) => FitToWorkArea();
         PositionChanged += (_, _) => EnsureCaptionReachable();
-        KeyDown += OnKeyDown;
+        AddHandler(KeyDownEvent, OnShortcutKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = DragDropEffects.Copy);
         AddHandler(DragDrop.DropEvent, OnDropFile);
@@ -170,6 +178,8 @@ public partial class MainWindow : Window
         Add("New note", NewNote, new KeyGesture(Key.N, KeyModifiers.Control));
         Add("Open .inkdown or Markdown file…", async () => await PickAndOpenFile(),
             new KeyGesture(Key.O, KeyModifiers.Control));
+        Add("Import notes…", async () => await ImportNotes(),
+            new KeyGesture(Key.O, KeyModifiers.Control | KeyModifiers.Shift));
         Add("New daily note", () => _workspace.CreateDailyNote());
         Add("New folder…", CreateFolder);
         Add("Add paragraph", () => _page.AddParagraph());
@@ -182,15 +192,17 @@ public partial class MainWindow : Window
         Add("Select all ink", () => { _page.SelectAllInk(); StatusText.Text = "Ink selected."; },
             new KeyGesture(Key.A, KeyModifiers.Control));
         Add("Group ink selection", () => { _page.GroupSelectedInk(); StatusText.Text = "Ink grouped."; },
-            new KeyGesture(Key.G, KeyModifiers.Control));
+            new KeyGesture(Key.G, KeyModifiers.Control | KeyModifiers.Alt));
         Add("Ungroup ink selection", () => { _page.UngroupSelectedInk(); StatusText.Text = "Ink ungrouped."; },
-            new KeyGesture(Key.G, KeyModifiers.Control | KeyModifiers.Shift));
+            new KeyGesture(Key.G, KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Shift));
         Add("Delete selected ink", () => _page.DeleteSelectedInk());
         Separator();
+        Add("Export Markdown…", async () => await ExportMarkdown(),
+            new KeyGesture(Key.E, KeyModifiers.Control | KeyModifiers.Shift));
         Add("Version history…", OpenVersionHistory);
-        Add("Trash…", OpenTrash);
+        Add("Trash…", OpenTrash, new KeyGesture(Key.T, KeyModifiers.Control | KeyModifiers.Alt));
         Add("Templates…", OpenTemplates);
-        Add("Note graph…", OpenNoteGraph);
+        Add("Note graph…", OpenNoteGraph, new KeyGesture(Key.G, KeyModifiers.Control));
         Separator();
         Add("Settings…", OpenSettings);
         Add("About Inkdown", ShowAbout);
@@ -336,6 +348,22 @@ public partial class MainWindow : Window
         var ordered = source.OrderByDescending(note => note.Pinned)
             .ThenByDescending(note => note.UpdatedAt)
             .ToList();
+        // Switching tabs only changes which row is selected. Rebuilding the
+        // list for that (clear + refill) destroys the row that has keyboard
+        // focus, so arrow-key navigation would stop after one step; it also
+        // re-enters the list's own selection transaction. Rebuild only when
+        // the rows themselves changed.
+        var signature = string.Join("\u0001", ordered.Select(note =>
+            $"{note.Id}|{note.Title}|{note.Snippet}|{note.Folder}|{note.Favorite}|{note.Pinned}|{note.WordCount}"));
+        if (signature == _sidebarSignature)
+        {
+            _syncing = true;
+            var current = _workspace.ActiveTab?.Document.Id;
+            NotesList.SelectedItem = current is null ? null : _notes.FirstOrDefault(note => note.Id == current);
+            _syncing = false;
+            return;
+        }
+        _sidebarSignature = signature;
         _syncing = true;
         _notes.Clear();
         foreach (var note in ordered)
@@ -447,7 +475,12 @@ public partial class MainWindow : Window
     private void OnNoteSelected(object? sender, SelectionChangedEventArgs e)
     {
         if (_syncing) return;
-        if (NotesList.SelectedItem is SidebarNote row) _workspace.SelectNote(row.Summary);
+        if (NotesList.SelectedItem is not SidebarNote row) return;
+        // A tab change rebuilds this list. Doing that synchronously from inside
+        // the list's own selection transaction (which is where an arrow-key
+        // move raises SelectionChanged) invalidates the items the control is
+        // still iterating and throws. Let the control finish first.
+        Dispatcher.UIThread.Post(() => _workspace.SelectNote(row.Summary));
     }
 
     private void OnNotesPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -923,15 +956,25 @@ public partial class MainWindow : Window
     private async Task ExportMarkdown()
     {
         if (_workspace.ActiveTab is not { } tab) return;
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        string? path;
+        if (ExportPathOverride is not null)
         {
-            Title = "Export Markdown",
-            SuggestedFileName = NotesRepository.SanitizedFilename(tab.Document.Title) + ".md",
-            FileTypeChoices = new[] { new FilePickerFileType("Markdown") { Patterns = new[] { "*.md" } } },
-        });
-        if (file is null) return;
-        await File.WriteAllTextAsync(file.Path.LocalPath, DocumentExport.Markdown(tab.Document));
-        StatusText.Text = $"Exported {Path.GetFileName(file.Path.LocalPath)}.";
+            path = ExportPathOverride();
+            if (path is null) return;
+        }
+        else
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Export Markdown",
+                SuggestedFileName = NotesRepository.SanitizedFilename(tab.Document.Title) + ".md",
+                FileTypeChoices = new[] { new FilePickerFileType("Markdown") { Patterns = new[] { "*.md" } } },
+            });
+            if (file is null) return;
+            path = file.Path.LocalPath;
+        }
+        await File.WriteAllTextAsync(path, DocumentExport.Markdown(tab.Document));
+        StatusText.Text = $"Exported {Path.GetFileName(path)}.";
     }
 
     private async Task ExportHtml()
@@ -1074,22 +1117,65 @@ public partial class MainWindow : Window
         UpdateChrome();
     }
 
+    /// <summary>Imports one or more Markdown/Inkdown files into the vault, the
+    /// macOS ⇧⌘O command. Ctrl+O already imports a single file through the same
+    /// <see cref="Workspace.ImportFile"/> path, so this only adds the multi-file
+    /// picker the menu chord needs.</summary>
+    private async Task ImportNotes()
+    {
+        IReadOnlyList<string> paths;
+        if (ImportPathOverride is not null)
+        {
+            paths = ImportPathOverride();
+        }
+        else
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Import notes into the vault",
+                AllowMultiple = true,
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType("Inkdown and Markdown")
+                    {
+                        Patterns = new[] { "*.inkdown", "*.md", "*.markdown", "*.txt" },
+                    },
+                },
+            });
+            paths = files.Select(file => file.TryGetLocalPath()).OfType<string>().ToList();
+        }
+        if (paths.Count == 0) return;
+        foreach (var path in paths) _workspace.ImportFile(path);
+        _page.RefreshTheme(App.IsDark);
+        _page.RefreshDocument();
+        RefreshAll();
+        UpdateChrome();
+    }
+
     private async Task PickAndOpenFile()
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        string? path;
+        if (OpenPathOverride is not null)
         {
-            Title = "Open an Inkdown note or Markdown file",
-            AllowMultiple = false,
-            FileTypeFilter = new[]
+            path = OpenPathOverride();
+        }
+        else
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                new FilePickerFileType("Inkdown and Markdown")
+                Title = "Open an Inkdown note or Markdown file",
+                AllowMultiple = false,
+                FileTypeFilter = new[]
                 {
-                    Patterns = new[] { "*.inkdown", "*.md", "*.markdown", "*.txt" },
+                    new FilePickerFileType("Inkdown and Markdown")
+                    {
+                        Patterns = new[] { "*.inkdown", "*.md", "*.markdown", "*.txt" },
+                    },
                 },
-            },
-        });
-        if (files.Count == 0) return;
-        var path = files[0].TryGetLocalPath();
+            });
+            if (files.Count == 0) return;
+            path = files[0].TryGetLocalPath();
+        }
         if (path is not null) OpenExternalFile(path);
     }
 
@@ -1117,76 +1203,216 @@ public partial class MainWindow : Window
 
     // MARK: - Keyboard and session
 
-    private bool EditingText => FocusManager?.GetFocusedElement() is TextBox;
-
-    private void OnKeyDown(object? sender, KeyEventArgs e)
+    private enum FocusScope
     {
+        Text,
+        List,
+        Canvas,
+        Other,
+    }
+
+    /// <summary>
+    /// Which control owns the keyboard, in the terms the shortcut table cares
+    /// about. macOS sends menu chords ahead of the focused control but leaves
+    /// editing chords (undo, select all, caret arrows) to a text editor; that
+    /// split is reproduced here instead of testing "is a text box focused".
+    /// </summary>
+    private FocusScope FocusedScope()
+    {
+        var focused = FocusManager?.GetFocusedElement();
+        if (focused is TextBox) return FocusScope.Text;
+        if (focused is Visual visual)
+        {
+            for (Visual? current = visual; current is not null; current = current.GetVisualParent())
+            {
+                if (current is ListBox or TreeView) return FocusScope.List;
+                if (current is PageView) return FocusScope.Canvas;
+            }
+        }
+        return FocusScope.Other;
+    }
+
+    private bool EditingText => FocusedScope() == FocusScope.Text;
+
+    private void OnShortcutKeyDown(object? sender, KeyEventArgs e) => HandleShortcut(e);
+
+    /// <summary>
+    /// The single shortcut table for the window. It is installed as a tunnel
+    /// handler so a focused text box, list, or canvas cannot consume a menu
+    /// chord first. Chords that belong to text editing are deliberately handed
+    /// back to the editor (return false), so typing, caret movement, and
+    /// word-wise selection keep their native behaviour.
+    /// </summary>
+    internal bool HandleShortcut(KeyEventArgs e)
+    {
+        var scope = FocusedScope();
+        var editing = scope == FocusScope.Text;
+        var inList = scope == FocusScope.List;
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-        if (ctrl && e.Key == Key.N) { NewNote(); e.Handled = true; }
-        else if (ctrl && e.Key == Key.O) { _ = PickAndOpenFile(); e.Handled = true; }
-        else if (ctrl && e.Key == Key.S) { _workspace.SaveActive(); e.Handled = true; }
-        else if (ctrl && e.Key == Key.W) { if (_workspace.ActiveTab is { } tab) _workspace.CloseTab(tab); e.Handled = true; }
-        else if (ctrl && e.Key == Key.Z) { _workspace.Undo(); _page.RefreshDocument(); e.Handled = true; }
-        else if (ctrl && (e.Key == Key.Y || (shift && e.Key == Key.Z))) { _workspace.Redo(); _page.RefreshDocument(); e.Handled = true; }
-        else if (ctrl && e.Key == Key.F)
+        var alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+
+        // Option+Command chords: ink grouping and the trash.
+        if (ctrl && alt)
         {
-            if (shift) OpenVaultSearch();
-            else { SearchBox.Focus(); SearchBox.SelectAll(); }
+            if (e.Key == Key.G)
+            {
+                if (editing) return false;
+                if (shift) _page.UngroupSelectedInk();
+                else _page.GroupSelectedInk();
+            }
+            else if (e.Key == Key.T)
+            {
+                OpenTrash();
+            }
+            else
+            {
+                return false;
+            }
             e.Handled = true;
+            return true;
         }
-        else if (ctrl && e.Key == Key.Tab) { _workspace.NextTab(); e.Handled = true; }
-        else if (ctrl && shift && e.Key == Key.Tab) { _workspace.PreviousTab(); e.Handled = true; }
-        else if (ctrl && e.Key == Key.G && !EditingText)
+
+        if (ctrl && shift)
         {
-            if (shift) _page.UngroupSelectedInk();
-            else _page.GroupSelectedInk();
+            if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
+            {
+                if (editing || inList || _page.SelectedItem is null) return false;
+                _page.ResizeSelected(
+                    e.Key == Key.Left ? -8 : e.Key == Key.Right ? 8 : 0,
+                    e.Key == Key.Up ? -8 : e.Key == Key.Down ? 8 : 0);
+                e.Handled = true;
+                return true;
+            }
+            switch (e.Key)
+            {
+                case Key.E: _ = ExportMarkdown(); break;
+                case Key.D: DuplicateActiveNote(); break;
+                case Key.F: OpenVaultSearch(); break;
+                case Key.O: _ = ImportNotes(); break;
+                case Key.G: _page.AddGraph(); break;
+                case Key.Tab: _workspace.PreviousTab(); break;
+                case Key.Z:
+                    if (editing) return false;
+                    _workspace.Redo();
+                    _page.RefreshDocument();
+                    break;
+                default: return false;
+            }
             e.Handled = true;
+            return true;
         }
-        else if (ctrl && e.Key == Key.A && !EditingText)
+
+        if (ctrl)
         {
-            _page.SelectAllInk();
+            switch (e.Key)
+            {
+                case Key.N: NewNote(); break;
+                case Key.O: _ = PickAndOpenFile(); break;
+                case Key.S: _workspace.SaveActive(); break;
+                case Key.W:
+                    if (_workspace.ActiveTab is { } tab) _workspace.CloseTab(tab);
+                    break;
+                case Key.G: OpenNoteGraph(); break;
+                case Key.F:
+                    // No in-note find on Windows, so the caret keeps Ctrl+F
+                    // rather than having focus stolen by the sidebar filter.
+                    if (editing) return false;
+                    SearchBox.Focus();
+                    SearchBox.SelectAll();
+                    break;
+                case Key.Tab: _workspace.NextTab(); break;
+                case Key.Z:
+                    if (editing) return false;
+                    _workspace.Undo();
+                    _page.RefreshDocument();
+                    break;
+                case Key.Y:
+                    if (editing) return false;
+                    _workspace.Redo();
+                    _page.RefreshDocument();
+                    break;
+                case Key.A:
+                    if (editing) return false;
+                    _page.SelectAllInk();
+                    break;
+                case Key.Delete:
+                    if (editing || inList || !DeleteSelection()) return false;
+                    break;
+                case Key.OemPlus or Key.Add: ChangeZoom(0.1); break;
+                case Key.OemMinus or Key.Subtract: ChangeZoom(-0.1); break;
+                case Key.D0 or Key.NumPad0: ChangeZoom(0, reset: true); break;
+                default: return false;
+            }
             e.Handled = true;
+            return true;
         }
-        else if (ctrl && e.Key is Key.OemPlus or Key.Add) { ChangeZoom(0.1); e.Handled = true; }
-        else if (ctrl && e.Key is Key.OemMinus or Key.Subtract) { ChangeZoom(-0.1); e.Handled = true; }
-        else if (ctrl && e.Key is Key.D0 or Key.NumPad0) { ChangeZoom(0, reset: true); e.Handled = true; }
-        else if (ctrl && shift && (e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
-                 && !EditingText && _page.SelectedItem is not null)
+
+        if (alt && shift && (e.Key is Key.Left or Key.Right or Key.Up or Key.Down))
         {
-            _page.ResizeSelected(e.Key == Key.Left ? -8 : e.Key == Key.Right ? 8 : 0,
+            if (editing || inList || _page.SelectedItem is null) return false;
+            _page.ResizeSelected(
+                e.Key == Key.Left ? -8 : e.Key == Key.Right ? 8 : 0,
                 e.Key == Key.Up ? -8 : e.Key == Key.Down ? 8 : 0);
             e.Handled = true;
+            return true;
         }
-        else if (e.Key == Key.Escape)
+
+        if (e.Key == Key.Escape)
         {
             _page.InkTool = null;
             _page.ClearInkSelection();
             InkButton.Classes.Remove("active");
+            // Not handled: Escape still reaches a dialog or an editor that
+            // wants it.
+            return false;
         }
-        else if ((e.Key == Key.Delete || e.Key == Key.Back) && !EditingText)
+
+        if (e.Key is Key.Delete or Key.Back)
         {
-            if (_page.SelectedInkIds.Count > 0) _page.DeleteSelectedInk();
-            else if (_page.SelectedItem is not null) _page.DeleteSelected();
-            else return;
+            if (editing || inList || !DeleteSelection()) return false;
             e.Handled = true;
+            return true;
         }
-        else if ((e.Key is Key.Left or Key.Right or Key.Up or Key.Down) && !EditingText
-                 && (_page.SelectedInkIds.Count > 0 || _page.SelectedItem is not null))
+
+        if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
         {
-            var step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 2;
+            // Caret movement and list navigation keep the arrows; only a
+            // canvas selection turns them into a nudge.
+            if (editing || inList) return false;
+            if (_page.SelectedInkIds.Count == 0 && _page.SelectedItem is null) return false;
+            var step = shift ? 10 : 2;
             var dx = e.Key == Key.Left ? -step : e.Key == Key.Right ? step : 0;
             var dy = e.Key == Key.Up ? -step : e.Key == Key.Down ? step : 0;
             if (_page.SelectedInkIds.Count > 0) _page.NudgeSelectedInk(dx, dy);
             else _page.NudgeSelected(dx, dy);
             e.Handled = true;
-            e.Handled = true;
+            return true;
         }
-        else if (e.Key == Key.F2 && _workspace.ActiveTab is { } activeTab)
+
+        if (e.Key == Key.F2 && !editing && _workspace.ActiveTab is { } activeTab)
         {
             _ = PromptRename(activeTab);
             e.Handled = true;
+            return true;
         }
+
+        return false;
+    }
+
+    private bool DeleteSelection()
+    {
+        if (_page.SelectedInkIds.Count > 0) _page.DeleteSelectedInk();
+        else if (_page.SelectedItem is not null) _page.DeleteSelected();
+        else return false;
+        return true;
+    }
+
+    private void DuplicateActiveNote()
+    {
+        if (_workspace.ActiveTab is not { } tab) return;
+        var summary = _workspace.Summaries.FirstOrDefault(item => item.Id == tab.Document.Id);
+        if (summary is not null) _workspace.DuplicateNote(summary);
     }
 
     private async Task PromptRename(NoteTab tab)
@@ -1328,6 +1554,16 @@ public partial class MainWindow : Window
         buttons.Children.Add(save);
         root.Children.Add(buttons);
         window.Content = root;
+        // macOS sends Command-W to the key window; a dialog is the key window
+        // while it is open, so the chord closes it instead of the note behind.
+        window.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.W && e.KeyModifiers == KeyModifiers.Control)
+            {
+                window.Close();
+                e.Handled = true;
+            }
+        };
         field.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter) { result = field.Text; window.Close(); e.Handled = true; }

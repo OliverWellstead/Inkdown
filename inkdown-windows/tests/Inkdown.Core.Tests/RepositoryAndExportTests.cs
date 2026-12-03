@@ -251,4 +251,44 @@ public class ExportTests
         _ = ReadingAid.Spacious.LineHeightScale();
         Assert.Equal(before, InkdownJson.Serialize(document));
     }
+
+    [Fact]
+    public void LoadAllIgnoresStateFoldersOnCaseInsensitiveFileSystems()
+    {
+        // Windows does not mark dot-directories hidden, so the library loader must
+        // skip .trash/.backups/.templates/.versions by name or history files come
+        // back as notes after every reload (folder create, rename, vault switch).
+        var root = Path.Combine(Path.GetTempPath(), "inkdown-load-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        try
+        {
+            var repository = new NotesRepository(root);
+            repository.Prepare();
+            var live = CanvasDocument.Blank();
+            live.Title = "Live note";
+            live.Items[0].Paragraph!.Markdown = "Body of the live note";
+            var livePath = repository.Save(live, null);
+
+            foreach (var folder in new[]
+                     {
+                         NotesRepository.TrashFolderName, NotesRepository.BackupsFolderName,
+                         NotesRepository.TemplatesFolderName, NotesRepository.VersionsFolderName,
+                     })
+            {
+                var history = Path.Combine(root, folder, "snapshot");
+                Directory.CreateDirectory(history);
+                File.Copy(livePath, Path.Combine(history, "copy.inkdown"));
+            }
+
+            var report = repository.LoadAll();
+            Assert.Single(report.Documents);
+            Assert.Equal("Live note", report.Documents[0].Document.Title);
+            Assert.Equal(livePath, report.Documents[0].Url);
+            Assert.DoesNotContain(repository.ListFolders(), folder => folder.StartsWith('.'));
+        }
+        finally
+        {
+            try { Directory.Delete(root, true); } catch { }
+        }
+    }
 }
