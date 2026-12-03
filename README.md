@@ -5,11 +5,11 @@
 Inkdown is a native desktop app on macOS, Windows, and Linux, with a TypeScript browser edition as well. There is no account, cloud service, telemetry, or network requirement for writing.
 
 [![Download for macOS](https://img.shields.io/badge/Download%20for%20macOS-v0.1.3-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.3/Inkdown-0.1.3-macOS.dmg)
-[![Download for Windows](https://img.shields.io/badge/Download%20for%20Windows-v0.1.2-2F6B4F?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.2-windows/Inkdown-0.1.2-Setup.exe)
+[![Download for Windows](https://img.shields.io/badge/Download%20for%20Windows-v0.1.2-2F6B4F?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/OliverWellstead/Inkdown/releases)
 
 **macOS 14+, Apple silicon:** [download the disk image](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.3/Inkdown-0.1.3-macOS.dmg) · [release notes](https://github.com/OliverWellstead/Inkdown/releases/tag/v0.1.3)
 
-**Windows 10/11, 64-bit or 32-bit:** [download the installer](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.2-windows/Inkdown-0.1.2-Setup.exe) · [release notes](https://github.com/OliverWellstead/Inkdown/releases/tag/v0.1.2-windows) · [install guide](#windows-edition)
+**Windows 10/11, 64-bit or 32-bit:** [download the installer](https://github.com/OliverWellstead/Inkdown/releases) · [release notes](https://github.com/OliverWellstead/Inkdown/releases/tag/v0.1.2-windows) · [install guide](#windows-edition)
 
 ## Editions
 
