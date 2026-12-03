@@ -9,7 +9,7 @@ Inkdown is a native desktop app on macOS, Windows, and Linux, with a TypeScript 
 
 **macOS 14+, Apple silicon:** [download the disk image](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.3/Inkdown-0.1.3-macOS.dmg) · [release notes](https://github.com/OliverWellstead/Inkdown/releases/tag/v0.1.3)
 
-**Windows 10/11, 64-bit or 32-bit:** [download the installer](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.1-windows/Inkdown-0.1.1-Setup.exe) · [release notes](https://github.com/OliverWellstead/Inkdown/releases/tag/v0.1.1-windows) · [install guide](#windows-edition)
+**Windows 10/11, 64-bit or 32-bit:** [download the installer](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.2-windows/Inkdown-0.1.2-Setup.exe) · [release notes](https://github.com/OliverWellstead/Inkdown/releases/tag/v0.1.2-windows) · [install guide](#windows-edition)
 
 ## Editions
 

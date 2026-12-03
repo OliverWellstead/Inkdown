@@ -233,7 +233,7 @@ behaviour so the Windows and Linux ports can implement the same feature.
 
 ## Windows edition
 
-### [Unreleased]
+### [0.1.2] — 2026-12-03
 
 #### Added
 
@@ -271,6 +271,9 @@ behaviour so the Windows and Linux ports can implement the same feature.
 
 #### Changed
 
+- [Windows] The Windows edition is now 0.1.2, aligning its version with the
+  macOS 0.1.2 release. The installer is `Inkdown-0.1.2-Setup.exe`; see
+  `docs/windows-0.1.2-release.md` for its hash and release notes.
 - [Windows] The 32-bit build now begins tiering JIT compilation immediately
   (`System.Runtime.TieredCompilation.CallCountingDelayMs=0` in its
   runtimeconfig; x64 keeps the default policy). Measured with one fixture, the
@@ -324,7 +327,7 @@ behaviour so the Windows and Linux ports can implement the same feature.
   self-contained single-file executables and zips by default; pass
   `-Runtime win-x64` (PowerShell) or `RIDS=win-x64` (bash) to build one.
 - [Windows] `scripts/build-installer.ps1` and `installer/Inkdown.iss` build
-  `release/Inkdown-0.1.1-Setup.exe` with Inno Setup 6. One setup installs the
+  `release/Inkdown-0.1.2-Setup.exe` with Inno Setup 6. One setup installs the
   64-bit or 32-bit build for the machine, per user under
   `%LOCALAPPDATA%\Programs\Inkdown` without an administrator prompt, and adds
   Start-menu and uninstall entries that come back out on uninstall. The script

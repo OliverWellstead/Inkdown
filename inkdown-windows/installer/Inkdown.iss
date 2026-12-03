@@ -11,7 +11,7 @@
 #define AppName "Inkdown"
 ; build-installer.ps1 passes the version from Inkdown.Windows.csproj as /DAppVersion.
 #ifndef AppVersion
-#define AppVersion "0.1.1"
+#define AppVersion "0.1.2"
 #endif
 #define AppPublisher "Oliver Wellstead"
 #define AppUrl "https://github.com/OliverWellstead/Inkdown"
