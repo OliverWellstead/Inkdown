@@ -67,6 +67,16 @@ Known limits: the canvas (ink, charts, and live function graphs) is macOS-only. 
 
 Requirements: Windows 10 1809 or newer, or Windows 11, on x64 or x86 (32-bit). For development, the .NET 8 SDK (Visual Studio 2022 or the SDK alone). Both published architectures are self-contained, so the application needs no installed runtime.
 
+### Install on Windows
+
+Download `Inkdown-0.1.1-Setup.exe` from [Releases](https://github.com/OliverWellstead/Inkdown/releases). One setup serves both architectures: it installs the 64-bit or 32-bit build that matches the machine, per user, with no administrator prompt. Running it takes three clicks — Welcome, Install, Finish — and adds Start-menu and uninstall entries.
+
+Windows SmartScreen may say "Windows protected your PC" because the build is not code-signed; choose **More info → Run anyway**, then compare the download with the published `SHA256SUMS.txt` if you want to be sure.
+
+To skip the installer, download `Inkdown-0.1.1-win-x64.zip` (64-bit) or `Inkdown-0.1.1-win-x86.zip` (32-bit), extract it anywhere, and run `Inkdown.exe`. Nothing is written outside that folder except your vault and settings.
+
+Uninstall from Settings → Apps → Installed apps → Inkdown; your notes are kept. Notes live in `%USERPROFILE%\Documents\Inkdown`, and settings and session data in `%APPDATA%\Inkdown`.
+
 ```powershell
 dotnet run --project src/Inkdown.Windows/Inkdown.Windows.csproj
 
