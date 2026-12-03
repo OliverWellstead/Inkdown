@@ -4,14 +4,16 @@
 
 Inkdown is a native desktop app on macOS, Windows, and Linux, with a TypeScript browser edition as well. There is no account, cloud service, telemetry, or network requirement for writing.
 
-switch at any time using built-in file converters
+[![Download for Windows](https://img.shields.io/badge/Download%20for%20Windows-v0.1.1-2F6B4F?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.1-windows/Inkdown-0.1.1-Setup.exe)
+
+**Windows 10/11, 64-bit or 32-bit:** [download the installer](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.1-windows/Inkdown-0.1.1-Setup.exe) · [release notes](https://github.com/OliverWellstead/Inkdown/releases/tag/v0.1.1-windows) · [install guide](#install-on-windows)
 
 ## Editions
 
 | Edition | Stack | Status | Guide |
 | --- | --- | --- | --- |
 | macOS | Swift 6, SwiftUI, AppKit, Core Text, SwiftMath | Live Build, V0.1.1 | [macOS edition](#macos-edition) |
-| Windows | C# 12, .NET 8, Avalonia 11, SkiaSharp | under development | [Windows edition](#windows-edition) |
+| Windows | C# 12, .NET 8, Avalonia 11, SkiaSharp | Released, V0.1.1 (x64, x86) | [Download](#install-on-windows) |
 | Linux | Rust, egui/eframe, OpenGL | under development | [Linux edition](#linux-edition) |
 | Web | TypeScript, Vite, KaTeX, Mermaid | under development | [Web edition](#web-edition) |
 

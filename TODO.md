@@ -2349,6 +2349,18 @@ on a physical 32-bit Windows installation.
   tab order, screen-reader names, high-contrast behavior, and text scaling at
   125%, 150%, and 200% DPI.
 
+### Performance
+
+- **W-023 — 32-bit layout cost (issue #3).** Measured on Windows 11 x64 on
+  3 Dec 2026 with a benchmark that drives the real `MarkdownPresenter` over an
+  80 KB, 13,361-token note and forces a full relayout, as a keystroke does
+  (median of 15). Before: 110 ms on x64 and 124 ms on x86. Shaped words are now
+  reused across layouts, giving 44 ms on x64 and 29 ms on x86. Cold start to the
+  first window, folder build as the installer ships it: 1.03 s x64, 1.35 s x86
+  (single-file builds: 1.03 s and 1.53 s). Still open: scroll frame time and
+  software versus ANGLE rendering have not been measured, and the 32-bit build
+  still starts about a third of a second slower than 64-bit.
+
 ### Remaining feature parity
 
 - **W-002 — Finish Mermaid diagram coverage.** Flowcharts/graphs (top-down,

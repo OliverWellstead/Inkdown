@@ -33,6 +33,13 @@ public sealed class MarkdownPresenter : Control
     private readonly List<MathElement> _math = new();
     private readonly List<DiagramElement> _diagrams = new();
     private static readonly ConditionalWeakTable<FormattedText, string> TextSources = new();
+
+    /// <summary>Shaped words, reused across layouts. Typing re-parses the whole
+    /// note and rebuilds every word, but almost all of them are unchanged, so
+    /// shaping them again is wasted work. Only tokens that are never measured
+    /// with a <see cref="FormattedText.MaxTextWidth"/> go in here.</summary>
+    private readonly Dictionary<(string Text, double Size, InlineStyle Style, bool Heading, string Family, string Brush), FormattedText> _wordCache = new();
+    private const int WordCacheLimit = 30_000;
     private double _height;
     private double _layoutWidth = -1;
     private string _layoutKey = "";
@@ -194,6 +201,16 @@ public sealed class MarkdownPresenter : Control
         return formatted;
     }
 
+    private FormattedText Word(string value, double size, IBrush brush, InlineStyle style,
+        bool heading, FontFamily? family, string brushHex)
+    {
+        var key = (value, size, style, heading, family?.Name ?? "", brushHex);
+        if (_wordCache.TryGetValue(key, out var cached)) return cached;
+        var formatted = Text(value, size, brush, style, heading, family);
+        if (_wordCache.Count < WordCacheLimit) _wordCache[key] = formatted;
+        return formatted;
+    }
+
     private void BuildLayout(double width)
     {
         var key = string.Join("|", Markdown, width, BodySize, _readingAid, _dark, _colorVision);
@@ -208,6 +225,7 @@ public sealed class MarkdownPresenter : Control
         _embeds.Clear();
         _math.Clear();
         _diagrams.Clear();
+        if (_wordCache.Count > WordCacheLimit) _wordCache.Clear();
         _height = 0;
 
         var blocks = MarkdownParser.Parse(Markdown);
@@ -561,10 +579,10 @@ public sealed class MarkdownPresenter : Control
                 InlineStyle.Math => MathFamily,
                 _ => null,
             };
-            var brush = span.Style switch
+            var (brush, brushHex) = span.Style switch
             {
-                InlineStyle.Math or InlineStyle.Link => AccentBrush,
-                _ => muted ? MutedBrush : TextBrush,
+                InlineStyle.Math or InlineStyle.Link => ((IBrush)AccentBrush, AccentHex),
+                _ => muted ? ((IBrush)MutedBrush, MutedHex) : ((IBrush)TextBrush, TextHex),
             };
             var pieces = span.Text.Replace("\n", " ").Split(' ');
             for (var piece = 0; piece < pieces.Length; piece++)
@@ -573,7 +591,7 @@ public sealed class MarkdownPresenter : Control
                 var suffix = piece < pieces.Length - 1 ? " " : "";
                 if (word.Length == 0 && suffix.Length == 0) continue;
                 var token = word + suffix;
-                var formatted = Text(token, spanSize, brush, spanStyle, heading, family);
+                var formatted = Word(token, spanSize, brush, spanStyle, heading, family, brushHex);
                 // FormattedText.Width drops the trailing space, so advancing by it
                 // would run every word into the next one. The token carries the
                 // word gap, so advance by the full measured width.
