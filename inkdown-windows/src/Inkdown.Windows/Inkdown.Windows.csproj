@@ -12,7 +12,7 @@
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
     <RootNamespace>Inkdown.Windows</RootNamespace>
     <AssemblyName>Inkdown</AssemblyName>
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
     <Authors>Inkdown</Authors>
     <Product>Inkdown</Product>
     <Description>Inkdown for Windows — a mathematical writing workspace.</Description>
