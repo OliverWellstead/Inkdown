@@ -10,7 +10,7 @@ switch at any time using built-in file converters
 
 | Edition | Stack | Status | Guide |
 | --- | --- | --- | --- |
-| macOS | Swift 6, SwiftUI, AppKit, Core Text, SwiftMath | Live Build, V0.2.0 | [macOS edition](#macos-edition) |
+| macOS | Swift 6, SwiftUI, AppKit, Core Text, SwiftMath | Live Build, V0.1.2 | [macOS edition](#macos-edition) |
 | Windows | C# 12, .NET 8, Avalonia 11, SkiaSharp | under development | [Windows edition](#windows-edition) |
 | Linux | Rust, egui/eframe, OpenGL | under development | [Linux edition](#linux-edition) |
 | Web | TypeScript, Vite, KaTeX, Mermaid | under development | [Web edition](#web-edition) |

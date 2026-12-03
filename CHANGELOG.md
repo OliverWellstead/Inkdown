@@ -55,7 +55,7 @@ behaviour so the Windows and Linux ports can implement the same feature.
   `CFBundleShortVersionString` from the app bundle, so a packaged build reports its
   real version instead of a hardcoded number.
 
-### [0.2.0] — 2026-12-03
+### [0.1.2] — 2026-12-03
 
 #### Added
 
