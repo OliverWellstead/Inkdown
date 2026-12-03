@@ -5,18 +5,18 @@
 Inkdown is a native desktop app on macOS, Windows, and Linux, with a TypeScript browser edition as well. There is no account, cloud service, telemetry, or network requirement for writing.
 
 [![Download for macOS](https://img.shields.io/badge/Download%20for%20macOS-v0.1.2-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.2/Inkdown-0.1.2-macOS.dmg)
-[![Download for Windows](https://img.shields.io/badge/Download%20for%20Windows-v0.1.1-2F6B4F?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.1-windows/Inkdown-0.1.1-Setup.exe)
+[![Download for Windows](https://img.shields.io/badge/Download%20for%20Windows-v0.1.2-2F6B4F?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.2-windows/Inkdown-0.1.2-Setup.exe)
 
 **macOS 14+, Apple silicon:** [download the disk image](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.2/Inkdown-0.1.2-macOS.dmg) · [release notes](https://github.com/OliverWellstead/Inkdown/releases/tag/v0.1.2)
 
-**Windows 10/11, 64-bit or 32-bit:** [download the installer](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.1-windows/Inkdown-0.1.1-Setup.exe) · [release notes](https://github.com/OliverWellstead/Inkdown/releases/tag/v0.1.1-windows) · [install guide](#windows-edition)
+**Windows 10/11, 64-bit or 32-bit:** [download the installer](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.2-windows/Inkdown-0.1.2-Setup.exe) · [release notes](https://github.com/OliverWellstead/Inkdown/releases/tag/v0.1.2-windows) · [install guide](#windows-edition)
 
 ## Editions
 
 | Edition | Stack | Status | Guide |
 | --- | --- | --- | --- |
 | macOS | Swift 6, SwiftUI, AppKit, Core Text, SwiftMath | Live Build, V0.1.2 | [macOS edition](#macos-edition) |
-| Windows | C# 12, .NET 8, Avalonia 11, SkiaSharp | Released, V0.1.1 (x64, x86) | [Download](#windows-edition) |
+| Windows | C# 12, .NET 8, Avalonia 11, SkiaSharp | Released, V0.1.2 (x64, x86) | [Download](#windows-edition) |
 | Linux | Rust, egui/eframe, OpenGL | under development | [Linux edition](#linux-edition) |
 | Web | TypeScript, Vite, KaTeX, Mermaid | under development | [Web edition](#web-edition) |
 
