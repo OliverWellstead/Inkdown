@@ -17,6 +17,18 @@
     <Product>Inkdown</Product>
     <Description>Inkdown for Windows — a mathematical writing workspace.</Description>
   </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'win-x86'">
+    <!-- 32-bit tier-0 code runs markedly slower than tier-1, and the default
+         call-counting delay keeps the first vault searches and page layouts in
+         tier-0 for the first seconds of a session. Tier up as soon as the call
+         counter allows; x64 keeps the default runtime policy. -->
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountingDelayMs" Value="0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The headless key harness substitutes picker paths; the native dialogs
+         cannot be driven without a desktop session. -->
+    <InternalsVisibleTo Include="InkdownKeyCheck" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Inkdown.Core\Inkdown.Core.csproj" />
     <PackageReference Include="Avalonia" Version="11.2.3" />

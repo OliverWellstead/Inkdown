@@ -28,7 +28,7 @@ public sealed class PageView : UserControl
     private readonly Border _resizeHandle;
     private readonly Dictionary<Guid, Control> _itemViews = new();
     private readonly Dictionary<Guid, double> _paragraphTops = new();
-    private readonly Dictionary<Guid, Control> _hints = new();
+    private readonly Dictionary<Guid, TextBlock> _hints = new();
     private readonly Dictionary<string, Bitmap?> _imageCache = new(StringComparer.OrdinalIgnoreCase);
 
     private CanvasItem? _selected;
@@ -38,7 +38,6 @@ public sealed class PageView : UserControl
     private CanvasItem? _editingTextBox;
     private TextBox? _titleEditor;
     private bool _titleEditing;
-    private string _observedDocumentKey = "";
     private bool _dark;
     private double _zoom = 1.0;
     private double _pageWidth;
@@ -181,17 +180,26 @@ public sealed class PageView : UserControl
     public void Rebuild()
     {
         var document = Document;
-        _canvas.Children.Clear();
-        _itemViews.Clear();
-        _hints.Clear();
-        _paragraphTops.Clear();
-        _resizeHandle.IsVisible = false;
         if (document is null)
         {
+            _canvas.Children.Clear();
+            _itemViews.Clear();
+            _hints.Clear();
+            _paragraphTops.Clear();
+            _resizeHandle.IsVisible = false;
             _paper.Width = 0;
             _paper.Height = 0;
             return;
         }
+
+        // A page rebuild follows every edit. Keep the existing controls in the
+        // canvas and only re-measure paragraphs whose text, width or style
+        // changed, so editing near the top of a long note does not rebuild
+        // every visual on the page.
+        _resizeHandle.IsVisible = false;
+        _paragraphTops.Clear();
+        var live = new HashSet<Guid>();
+        var hintIds = new HashSet<Guid>();
 
         var dark = _dark || App.IsDark;
         var readingAid = ParseReadingAid(_workspace.Settings.ReadingAid);
@@ -229,13 +237,13 @@ public sealed class PageView : UserControl
         _title.Width = contentWidth;
         Canvas.SetLeft(_title, contentLeft);
         Canvas.SetTop(_title, 34 * _zoom);
-        _canvas.Children.Add(_title);
+        EnsureChild(_title);
         _meta.Text = $"{document.Items.Sum(item => item.Paragraph?.Markdown.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length ?? 0)} words · updated {document.UpdatedAt.ToLocalTime():d MMM yyyy, HH:mm}";
         _meta.FontSize = 11 * _zoom;
         _meta.Width = contentWidth;
         Canvas.SetLeft(_meta, contentLeft);
         Canvas.SetTop(_meta, 34 * _zoom + titleSize * 1.22);
-        _canvas.Children.Add(_meta);
+        EnsureChild(_meta);
 
         var y = Math.Max(PageMetrics.ContentTop * _zoom, 34 * _zoom + titleSize * 1.22 + 24 * _zoom + 16);
         var paragraphs = document.Paragraphs
@@ -246,49 +254,67 @@ public sealed class PageView : UserControl
         {
             if (item.Paragraph is null) continue;
             var width = Math.Min(Math.Max(120, item.Width * _zoom), contentWidth);
-            var presenter = new MarkdownPresenter
+            var markdown = item.Paragraph.Markdown;
+            MarkdownPresenter presenter;
+            var textChanged = true;
+            if (_itemViews.TryGetValue(item.Id, out var previous)
+                && previous is MarkdownPresenter reusable)
             {
-                Markdown = item.Paragraph.Markdown,
-                BaseFontSize = item.Paragraph.FontSize * _zoom,
-                ReadingAid = readingAid,
-                ColorVision = colorVision,
-                Dark = dark,
-                ImageResolver = ResolveImage,
-                Width = width,
-            };
-            presenter.EmbedActivated += (_, embed) => _workspace.OpenAttachment(embed);
-            presenter.Measure(new Size(width, double.PositiveInfinity));
-            var height = Math.Max(presenter.DesiredSize.Height, 24 * _zoom);
+                presenter = reusable;
+                textChanged = !string.Equals(presenter.Markdown, markdown, StringComparison.Ordinal);
+            }
+            else
+            {
+                if (_itemViews.TryGetValue(item.Id, out var stale)) _canvas.Children.Remove(stale);
+                presenter = new MarkdownPresenter { ImageResolver = ResolveImage };
+                presenter.EmbedActivated += (_, embed) => _workspace.OpenAttachment(embed);
+                presenter.PointerPressed += OnParagraphPressed;
+            }
+            presenter.Markdown = markdown;
+            presenter.BaseFontSize = item.Paragraph.FontSize * _zoom;
+            presenter.ReadingAid = readingAid;
+            presenter.ColorVision = colorVision;
+            presenter.Dark = dark;
+            presenter.Width = width;
+            if (presenter.NeedsLayout(width))
+                presenter.Measure(new Size(width, double.PositiveInfinity));
+            var height = Math.Max(presenter.ContentHeight, 24 * _zoom);
             presenter.Height = height;
             Canvas.SetLeft(presenter, contentLeft + (item.X - PageMetrics.Margin) * _zoom);
             Canvas.SetTop(presenter, y);
             SetZ(presenter, 2);
             presenter.Tag = item;
-            presenter.PointerPressed += OnParagraphPressed;
-            Ui.Name(presenter,
-                string.IsNullOrWhiteSpace(item.Paragraph.Markdown)
-                    ? "Empty paragraph"
-                    : "Paragraph: " + MarkdownSyntax.PlainText(item.Paragraph.Markdown)[..Math.Min(60,
-                        MarkdownSyntax.PlainText(item.Paragraph.Markdown).Length)],
-                "Press Enter or click to edit this paragraph.");
-            _canvas.Children.Add(presenter);
-            _itemViews[item.Id] = presenter;
-            _paragraphTops[item.Id] = y;
-            if (string.IsNullOrWhiteSpace(item.Paragraph.Markdown))
+            if (textChanged || presenter.Parent is null)
             {
-                var hint = new TextBlock
+                var plain = MarkdownSyntax.PlainText(markdown);
+                Ui.Name(presenter,
+                    plain.Length == 0 ? "Empty paragraph"
+                        : "Paragraph: " + plain[..Math.Min(60, plain.Length)],
+                    "Press Enter or click to edit this paragraph.");
+            }
+            EnsureChild(presenter);
+            _itemViews[item.Id] = presenter;
+            live.Add(item.Id);
+            _paragraphTops[item.Id] = y;
+            if (string.IsNullOrWhiteSpace(markdown))
+            {
+                if (!_hints.TryGetValue(item.Id, out var hint))
                 {
-                    Text = "Click to write…",
-                    FontSize = 14 * _zoom,
-                    FontStyle = FontStyle.Italic,
-                    Foreground = Brush(dark ? "#4A463E" : "#B8B2A6"),
-                    IsHitTestVisible = false,
-                };
+                    hint = new TextBlock
+                    {
+                        Text = "Click to write…",
+                        FontStyle = FontStyle.Italic,
+                        IsHitTestVisible = false,
+                    };
+                    _hints[item.Id] = hint;
+                }
+                hint.FontSize = 14 * _zoom;
+                hint.Foreground = Brush(dark ? "#4A463E" : "#B8B2A6");
                 Canvas.SetLeft(hint, contentLeft + (item.X - PageMetrics.Margin) * _zoom + 2);
                 Canvas.SetTop(hint, y + 2);
                 SetZ(hint, 3);
-                _canvas.Children.Add(hint);
-                _hints[item.Id] = hint;
+                EnsureChild(hint);
+                hintIds.Add(item.Id);
             }
             y += Math.Max(height, 30 * _zoom) + 13 * _zoom;
         }
@@ -303,6 +329,7 @@ public sealed class PageView : UserControl
             var left = Math.Clamp(item.X * _zoom, 0, Math.Max(0, _pageWidth - item.Width * _zoom));
             var width = Math.Max(60, item.Width * _zoom);
             var height = Math.Max(40, item.Height * _zoom);
+            if (_itemViews.TryGetValue(item.Id, out var oldView)) _canvas.Children.Remove(oldView);
             var view = CreateFloatingView(item, width, height, dark, colorVision, readingAid);
             if (view is null) continue;
             Canvas.SetLeft(view, left);
@@ -314,8 +341,9 @@ public sealed class PageView : UserControl
                 : item.Image is not null ? "Image: " + item.Image.AltText
                 : item.TextBox is not null ? "Text box" : "Canvas object",
                 "Press Enter to edit. Arrow keys move it; Delete removes it.");
-            _canvas.Children.Add(view);
+            EnsureChild(view);
             _itemViews[item.Id] = view;
+            live.Add(item.Id);
             contentBottom = Math.Max(contentBottom, top + height + 20);
         }
 
@@ -331,7 +359,18 @@ public sealed class PageView : UserControl
         _canvas.Height = _pageHeight;
         _ink.Height = _pageHeight;
         _ink.Updated();
-        _canvas.Children.Add(_resizeHandle);
+        EnsureChild(_resizeHandle);
+
+        foreach (var pair in _itemViews.Where(pair => !live.Contains(pair.Key)).ToList())
+        {
+            _canvas.Children.Remove(pair.Value);
+            _itemViews.Remove(pair.Key);
+        }
+        foreach (var pair in _hints.Where(pair => !hintIds.Contains(pair.Key)).ToList())
+        {
+            _canvas.Children.Remove(pair.Value);
+            _hints.Remove(pair.Key);
+        }
 
         if (_selected is not null)
         {
@@ -346,7 +385,6 @@ public sealed class PageView : UserControl
             _workspace.PendingScrollItemId = null;
             Dispatcher.UIThread.Post(() => target.BringIntoView(), DispatcherPriority.Background);
         }
-        _observedDocumentKey = InkdownJson.Serialize(document);
         Height = _pageHeight + 104;
         Width = _pageWidth + 72;
     }
@@ -658,6 +696,7 @@ public sealed class PageView : UserControl
         _workspace.PushUndo();
         item.Image.FileName = name;
         _imageCache.Clear();
+        InvalidateImageLayouts();
         _workspace.MarkDirty();
         Rebuild();
     }
@@ -939,6 +978,7 @@ public sealed class PageView : UserControl
         if (document is null) return;
         _workspace.PushUndo();
         _imageCache.Clear();
+        InvalidateImageLayouts();
         var item = new CanvasItem
         {
             X = PageMetrics.Margin,
@@ -997,6 +1037,16 @@ public sealed class PageView : UserControl
         Document.Items.RemoveAll(item => set.Contains(item.Id));
         _ink.Updated();
         _workspace.MarkDirty();
+    }
+
+    /// <summary>Embedded Markdown images keep their bitmap in the cached
+    /// paragraph layout, so a replaced or newly imported image must rebuild it.</summary>
+    private void InvalidateImageLayouts()
+    {
+        foreach (var view in _itemViews.Values)
+        {
+            if (view is MarkdownPresenter presenter) presenter.InvalidateLayout();
+        }
     }
 
     private Bitmap? ResolveImage(string name)
@@ -1243,6 +1293,11 @@ public sealed class PageView : UserControl
 
     private static void SetZ(Control control, int value) =>
         control.SetValue(Panel.ZIndexProperty, value);
+
+    private void EnsureChild(Control control)
+    {
+        if (control.Parent is null) _canvas.Children.Add(control);
+    }
 
     public void ScrollToItem(Guid itemId)
     {
