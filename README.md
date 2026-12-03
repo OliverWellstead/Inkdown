@@ -153,13 +153,14 @@ The macOS app is the reference implementation. Windows and Linux are native port
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
-Windows builds are produced by this repository's CI and signed there, never by hand from an unverified build. The roles (author, reviewer, approver), the build process, and the privacy statement are in [docs/code-signing-policy.md](docs/code-signing-policy.md); [docs/code-signing.md](docs/code-signing.md) explains how a certificate is obtained and how the build applies it.
+Windows builds are produced by this repository's CI and signed there, never by hand from an unverified build. The roles (author, reviewer, approver), the build process, and the privacy statement are in [docs/code-signing-policy.md](docs/code-signing-policy.md); [docs/code-signing.md](docs/code-signing.md) explains how a certificate is obtained and how the build applies it, and [docs/signpath-checklist.md](docs/signpath-checklist.md) is the ordered checklist for activating the free SignPath Foundation signing that is already wired into the release workflow.
 
 ## Documentation
 
 - [demo/](demo/) — a self-contained vault whose feature tour exercises every object type.
 - [docs/code-signing.md](docs/code-signing.md) — how to get a code-signing certificate and sign a release.
 - [docs/code-signing-policy.md](docs/code-signing-policy.md) — signing roles, build process, and privacy statement.
+- [docs/signpath-checklist.md](docs/signpath-checklist.md) — owner steps to apply, configure, release and verify free SignPath signing.
 - [CHANGELOG.md](CHANGELOG.md) — release history for every edition.
 - [TODO.md](TODO.md) — outstanding work and known gaps, grouped by edition.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — contributor and agent guidelines.
