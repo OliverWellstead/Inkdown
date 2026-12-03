@@ -267,7 +267,7 @@ public sealed class MarkdownPresenter : Control
                             },
                         });
                         AddWrapped(InlineParser.Parse(item.Text), itemWidth - 26 * Scale - indent,
-                            BodySize, xOffset: 26 * Scale + indent, advance: false);
+                            BodySize, xOffset: 26 * Scale + indent);
                         index++;
                         _height += 5 * Scale;
                     }
@@ -574,7 +574,11 @@ public sealed class MarkdownPresenter : Control
                 if (word.Length == 0 && suffix.Length == 0) continue;
                 var token = word + suffix;
                 var formatted = Text(token, spanSize, brush, spanStyle, heading, family);
-                if (cursor + formatted.Width > maxWidth && runs.Count > 0)
+                // FormattedText.Width drops the trailing space, so advancing by it
+                // would run every word into the next one. The token carries the
+                // word gap, so advance by the full measured width.
+                var tokenWidth = formatted.WidthIncludingTrailingWhitespace;
+                if (cursor + tokenWidth > maxWidth && runs.Count > 0)
                     Flush();
                 runs.Add(new LineRun
                 {
@@ -582,7 +586,7 @@ public sealed class MarkdownPresenter : Control
                     X = xOffset + cursor,
                     Style = spanStyle,
                 });
-                cursor += formatted.Width;
+                cursor += tokenWidth;
             }
         }
         Flush();

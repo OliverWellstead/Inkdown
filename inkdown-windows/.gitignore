@@ -1,6 +1,5 @@
 bin/
 obj/
-dist/
 .runtime-home/
 .runtime-tmp/
 .runtime*.log
