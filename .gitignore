@@ -33,3 +33,7 @@ xcuserdata/
 .env
 .env.*
 !.env.example
+
+# Built release artifacts and parked copies of old downloads
+/release/
+/archive/

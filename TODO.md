@@ -2314,8 +2314,10 @@ from earlier passes (21 open in total).
 
 
 Status: the core model, parsers, repository, search, versions, and exports are
-covered by **54 passing tests**. The Avalonia application builds with zero
-errors on the development host. No Windows 10/11 machine has run it yet.
+covered by **54 passing tests**, which now run on Windows. The Avalonia
+application builds and runs on Windows 11 x64, and the same project publishes a
+32-bit `win-x86` executable that runs as a 32-bit process. It has not been run
+on a physical 32-bit Windows installation.
 
 ### Blocking before a public Windows release
 
@@ -2324,13 +2326,25 @@ errors on the development host. No Windows 10/11 machine has run it yet.
   capture screenshots of the main window, editing, charts/graphs, settings,
   and export flows. Send the screenshot set to the project owner. This is the
   highest priority for the Windows port.
-- **W-009 — Run and validate on Windows 10 and Windows 11.** Launch the
-  published `win-x64` build on clean x64 machines, check first-run vault
-  creation, file dialogs, single-file extraction, DPI scaling, dark theme,
-  PDF export, and shutdown. Capture any crash logs.
-- **W-010 — Produce a signed installer.** Add an MSIX or WiX/Inno Setup
-  installer, Authenticode signing, upgrade/uninstall behavior, and Explorer
-  association for `.inkdown` files. The portable zip is not a substitute.
+- **W-009 — Run and validate on Windows 10 and Windows 11.** Partly done: the
+  `win-x64` and `win-x86` single-file builds were launched on Windows 11 x64
+  (x86 under WOW64), and first-run vault creation, page rendering, note saving,
+  vault switching, image storage, Markdown/HTML/PDF export, and shutdown were
+  exercised. Still open: clean Windows 10 machines, native file dialogs, and
+  DPI scaling on real hardware.
+- **W-022 — Validate on a physical 32-bit Windows installation.** The
+  `win-x86` build runs as a 32-bit process under WOW64 on x64 Windows. Confirm
+  it on a real 32-bit Windows 10 install, and check the smaller address space
+  with very large pages, many rasterised charts, and PDF export.
+- **W-010 — Produce a signed installer.** Partly done:
+  `scripts/build-installer.ps1` compiles `installer/Inkdown.iss` with Inno Setup
+  6 into `release/Inkdown-0.1.1-Setup.exe`. One setup installs the x64 or x86 build
+  that matches the machine, per user under `%LOCALAPPDATA%\Programs\Inkdown`
+  without an administrator prompt, with Start-menu and uninstall entries that
+  the uninstaller removes again; install, launch, close, and silent uninstall
+  passed on Windows 11 x64. Still open: Authenticode signing (the setup and
+  executables are unsigned, so SmartScreen warns), an upgrade-in-place check,
+  the `.inkdown` Explorer association, and a run on Windows 10.
 - **W-011 — Add a Windows UI automation test pass.** Verify keyboard focus,
   tab order, screen-reader names, high-contrast behavior, and text scaling at
   125%, 150%, and 200% DPI.
@@ -2362,7 +2376,12 @@ errors on the development host. No Windows 10/11 machine has run it yet.
 - [x] Avalonia shell, page renderer, chart/graph/ink canvases, editors,
   dialogs, version diff, note graph, settings, templates, trash, search, and
   exports.
-- [x] Self-contained `win-x64` packaging scripts and app icon.
+- [x] Self-contained `win-x64` and `win-x86` packaging scripts and app icon;
+  both architectures publish by default.
+- [x] Main window opens on Windows: the hand-written `InitializeComponent`
+  that shadowed the compiled XAML population routine was removed.
+- [x] Page prose keeps its word spacing, and list items advance the layout
+  instead of stacking on one line.
 - [x] **W-001:** Native display-math layout for fractions, superscripts and
   subscripts, radicals, matrices, big operators, scalable delimiters, accents,
   text, and spacing. Unsupported commands fall back to readable Unicode.
