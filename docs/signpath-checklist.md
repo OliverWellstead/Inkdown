@@ -104,8 +104,9 @@ incomplete setup still produces the unsigned installer rather than failing.
 ## 5. Produce the first signed release
 
 1. Run **Actions → Windows release → Run workflow** on `main` once as a test, or
-   push a tag such as `v0.1.2` (any `v*` tag). The tag must point at a commit on
-   an allowed branch.
+   push a new `v*` tag. For this release use **`v0.1.2-windows`**: macOS already
+   owns `v0.1.2`, and the README links expect the `-windows` tag. The tag must
+   point at a commit on an allowed branch.
 2. The job builds the unsigned installer, uploads it, submits the signing
    request, and waits up to one hour.
 3. Open the signing request in SignPath and approve it.
