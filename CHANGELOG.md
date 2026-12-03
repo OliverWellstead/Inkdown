@@ -191,6 +191,10 @@ behaviour so the Windows and Linux ports can implement the same feature.
 
 #### Added
 
+- [Windows] Added an owner checklist for activating the free SignPath
+  Foundation signing that is already wired into the release workflow, including
+  application answers, project/variable names, release approval, and signature
+  verification.
 - [Windows] The release workflow can submit the built installer to SignPath
   Foundation for free code signing and republish the signed bytes with a fresh
   SHA-256. It is inactive until the repository owner's SignPath application is

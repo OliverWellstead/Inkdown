@@ -53,7 +53,8 @@ the build integration is designed for exactly this shape of project.
 > Nothing has been submitted, because the application needs the repository
 > owner's GitHub and SignPath accounts, MFA, and the owner's approval on every
 > signing request. An account without write access to the repository cannot
-> complete this route.
+> complete this route. The ordered owner steps are in
+> [signpath-checklist.md](signpath-checklist.md).
 
 ### 3.1 Check eligibility first
 
@@ -156,7 +157,7 @@ In SignPath, with the OSS subscription attached to your organisation:
    The release workflow skips signing while `SIGNPATH_ORGANIZATION_ID` is unset,
    so tag builds keep producing the unsigned installer until everything exists.
 
-### 3.4 Wire the GitHub Action
+### 3.4 GitHub Action (already wired)
 
 SignPath signs **after** the build has finished, in SignPath's HSM-backed
 service, with a human approval per request. That means it does **not** sign the
@@ -184,47 +185,15 @@ workflow artifacts as ZIPs) and target the setup executable, e.g.
 `Inkdown-*-Setup.exe`. Inno compresses the payload inside the setup, so nested
 `Inkdown.exe`/DLLs are not individually signed on this route.
 
-The workflow has no SignPath step yet, because the project slug and policy only
-exist after approval. Once approved, replace the final upload step with:
+The workflow already contains these steps, so no YAML edit is needed after
+approval: merge the prepared branch, complete the owner checklist, and run the
+workflow or push a `v*` tag. It reads the project, policy and artifact names from
+the repository variables listed in step 3.3.
 
-```yaml
-- name: Upload unsigned installer
-  id: upload
-  uses: actions/upload-artifact@v4
-  with:
-    path: release/Inkdown-*-Setup.exe
-
-- name: Sign with SignPath
-  uses: signpath/github-action-submit-signing-request@v3
-  with:
-    api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-    organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-    project-slug: inkdown
-    signing-policy-slug: release-signing
-    github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
-    wait-for-completion: true
-    output-artifact-directory: release/signed
-
-- name: Recompute checksum of the signed setup
-  shell: pwsh
-  run: |
-    Get-ChildItem release/signed -Filter "Inkdown-*-Setup.exe" | ForEach-Object {
-      $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-      "$hash  $($_.Name)" | Set-Content "$($_.FullName).sha256" -Encoding ASCII
-    }
-
-- name: Upload signed installer
-  uses: actions/upload-artifact@v4
-  with:
-    name: inkdown-windows-installer-signed
-    path: |
-      release/signed/Inkdown-*-Setup.exe
-      release/signed/Inkdown-*-Setup.exe.sha256
-```
-
-The checksum has to be regenerated: the `.sha256` written by the unsigned build
-describes the unsigned bytes, and publishing it beside the signed setup would be
-wrong.
+The checksum is regenerated after signing: the `.sha256` written by the unsigned
+build describes the unsigned bytes, and publishing it beside the signed setup
+would be wrong. Follow [signpath-checklist.md](signpath-checklist.md) for the
+exact account, variable, release and verification steps.
 
 ### 3.5 What users will see
 
