@@ -38,7 +38,6 @@ public sealed class PageView : UserControl
     private CanvasItem? _editingTextBox;
     private TextBox? _titleEditor;
     private bool _titleEditing;
-    private string _observedDocumentKey = "";
     private bool _dark;
     private double _zoom = 1.0;
     private double _pageWidth;
@@ -181,6 +180,10 @@ public sealed class PageView : UserControl
     public void Rebuild()
     {
         var document = Document;
+        // A page rebuild follows every edit. Keep the paragraph presenters so
+        // unchanged paragraphs reuse their layout instead of re-wrapping the
+        // whole note; only the edited paragraph is measured again.
+        var previousViews = new Dictionary<Guid, Control>(_itemViews);
         _canvas.Children.Clear();
         _itemViews.Clear();
         _hints.Clear();
@@ -246,30 +249,35 @@ public sealed class PageView : UserControl
         {
             if (item.Paragraph is null) continue;
             var width = Math.Min(Math.Max(120, item.Width * _zoom), contentWidth);
-            var presenter = new MarkdownPresenter
+            MarkdownPresenter presenter;
+            if (previousViews.TryGetValue(item.Id, out var previous)
+                && previous is MarkdownPresenter reusable)
             {
-                Markdown = item.Paragraph.Markdown,
-                BaseFontSize = item.Paragraph.FontSize * _zoom,
-                ReadingAid = readingAid,
-                ColorVision = colorVision,
-                Dark = dark,
-                ImageResolver = ResolveImage,
-                Width = width,
-            };
-            presenter.EmbedActivated += (_, embed) => _workspace.OpenAttachment(embed);
+                presenter = reusable;
+            }
+            else
+            {
+                presenter = new MarkdownPresenter { ImageResolver = ResolveImage };
+                presenter.EmbedActivated += (_, embed) => _workspace.OpenAttachment(embed);
+                presenter.PointerPressed += OnParagraphPressed;
+            }
+            presenter.Markdown = item.Paragraph.Markdown;
+            presenter.BaseFontSize = item.Paragraph.FontSize * _zoom;
+            presenter.ReadingAid = readingAid;
+            presenter.ColorVision = colorVision;
+            presenter.Dark = dark;
+            presenter.Width = width;
             presenter.Measure(new Size(width, double.PositiveInfinity));
-            var height = Math.Max(presenter.DesiredSize.Height, 24 * _zoom);
+            var height = Math.Max(presenter.ContentHeight, 24 * _zoom);
             presenter.Height = height;
             Canvas.SetLeft(presenter, contentLeft + (item.X - PageMetrics.Margin) * _zoom);
             Canvas.SetTop(presenter, y);
             SetZ(presenter, 2);
             presenter.Tag = item;
-            presenter.PointerPressed += OnParagraphPressed;
+            var plain = MarkdownSyntax.PlainText(item.Paragraph.Markdown);
             Ui.Name(presenter,
-                string.IsNullOrWhiteSpace(item.Paragraph.Markdown)
-                    ? "Empty paragraph"
-                    : "Paragraph: " + MarkdownSyntax.PlainText(item.Paragraph.Markdown)[..Math.Min(60,
-                        MarkdownSyntax.PlainText(item.Paragraph.Markdown).Length)],
+                plain.Length == 0 ? "Empty paragraph"
+                    : "Paragraph: " + plain[..Math.Min(60, plain.Length)],
                 "Press Enter or click to edit this paragraph.");
             _canvas.Children.Add(presenter);
             _itemViews[item.Id] = presenter;
@@ -346,7 +354,6 @@ public sealed class PageView : UserControl
             _workspace.PendingScrollItemId = null;
             Dispatcher.UIThread.Post(() => target.BringIntoView(), DispatcherPriority.Background);
         }
-        _observedDocumentKey = InkdownJson.Serialize(document);
         Height = _pageHeight + 104;
         Width = _pageWidth + 72;
     }
@@ -658,6 +665,7 @@ public sealed class PageView : UserControl
         _workspace.PushUndo();
         item.Image.FileName = name;
         _imageCache.Clear();
+        InvalidateImageLayouts();
         _workspace.MarkDirty();
         Rebuild();
     }
@@ -939,6 +947,7 @@ public sealed class PageView : UserControl
         if (document is null) return;
         _workspace.PushUndo();
         _imageCache.Clear();
+        InvalidateImageLayouts();
         var item = new CanvasItem
         {
             X = PageMetrics.Margin,
@@ -997,6 +1006,16 @@ public sealed class PageView : UserControl
         Document.Items.RemoveAll(item => set.Contains(item.Id));
         _ink.Updated();
         _workspace.MarkDirty();
+    }
+
+    /// <summary>Embedded Markdown images keep their bitmap in the cached
+    /// paragraph layout, so a replaced or newly imported image must rebuild it.</summary>
+    private void InvalidateImageLayouts()
+    {
+        foreach (var view in _itemViews.Values)
+        {
+            if (view is MarkdownPresenter presenter) presenter.InvalidateLayout();
+        }
     }
 
     private Bitmap? ResolveImage(string name)

@@ -34,11 +34,12 @@ public sealed class MarkdownPresenter : Control
     private readonly List<DiagramElement> _diagrams = new();
     private static readonly ConditionalWeakTable<FormattedText, string> TextSources = new();
 
-    /// <summary>Shaped words, reused across layouts. Typing re-parses the whole
-    /// note and rebuilds every word, but almost all of them are unchanged, so
-    /// shaping them again is wasted work. Only tokens that are never measured
-    /// with a <see cref="FormattedText.MaxTextWidth"/> go in here.</summary>
-    private readonly Dictionary<(string Text, double Size, InlineStyle Style, bool Heading, string Family, string Brush), FormattedText> _wordCache = new();
+    /// <summary>Shaped words, reused across layouts and across paragraph views.
+    /// Every edit rebuilds the page's presenters, so a per-instance cache starts
+    /// empty each time; sharing it is what keeps large notes responsive. Only
+    /// tokens that are never measured with a <see cref="FormattedText.MaxTextWidth"/>
+    /// go in here.</summary>
+    private static readonly Dictionary<(string Text, double Size, InlineStyle Style, bool Heading, string Family, string Brush), FormattedText> WordCache = new();
     private const int WordCacheLimit = 30_000;
     private double _height;
     private double _layoutWidth = -1;
@@ -205,9 +206,10 @@ public sealed class MarkdownPresenter : Control
         bool heading, FontFamily? family, string brushHex)
     {
         var key = (value, size, style, heading, family?.Name ?? "", brushHex);
-        if (_wordCache.TryGetValue(key, out var cached)) return cached;
+        if (WordCache.TryGetValue(key, out var cached)) return cached;
         var formatted = Text(value, size, brush, style, heading, family);
-        if (_wordCache.Count < WordCacheLimit) _wordCache[key] = formatted;
+        if (WordCache.Count >= WordCacheLimit) WordCache.Clear();
+        WordCache[key] = formatted;
         return formatted;
     }
 
@@ -225,7 +227,6 @@ public sealed class MarkdownPresenter : Control
         _embeds.Clear();
         _math.Clear();
         _diagrams.Clear();
-        if (_wordCache.Count > WordCacheLimit) _wordCache.Clear();
         _height = 0;
 
         var blocks = MarkdownParser.Parse(Markdown);

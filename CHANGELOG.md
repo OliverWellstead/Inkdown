@@ -25,6 +25,10 @@ history because version numbers differ. Entries follow
 
 #### Changed
 
+- [Windows] Large notes stay responsive while editing: unchanged paragraph
+  layouts and shaped words are reused, and page rebuilds no longer serialize the
+  whole document. In the headless harness a 400-paragraph page went from ~207 ms
+  to ~15–24 ms per one-paragraph edit, and 1,000 paragraphs rebuild in ~41 ms.
 - [All] Inkdown is now released under the MIT License. The licence file, README,
   package metadata, Linux AppStream metadata, and contributor guidelines all reflect
   the new terms.
