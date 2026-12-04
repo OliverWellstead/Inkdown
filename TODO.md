@@ -2687,8 +2687,10 @@ Slint app covers the list below.
 - [ ] Math tools: symbolic calculus, equation references, snippets and units.
 - [x] Folder watcher for external changes (polling, paused while edits are
       unsaved).
-- [ ] Screen-reader/AT-SPI bridge. Slint's accessibility feature needs
-      `accesskit`, which the offline build cannot fetch.
+- [x] Screen-reader/AT-SPI bridge: Slint's `accessibility` feature builds
+      offline with `accesskit` and `atspi`.
+- [ ] Accessibility review: names, roles and keyboard traversal for the
+      custom rows, overlays and editor.
 - [ ] Native file dialogs. `rfd`'s XDG portal dependency is unavailable
       offline, so import and vault switching use a path prompt for now.
 - [ ] Replace the egui crate, rename the Slint binary to `inkdown`, and update

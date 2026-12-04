@@ -556,8 +556,12 @@ were withdrawn.
   and version history with labelled snapshots and restore.
 - Slint edition: vault-wide search and replace, outline and backlinks
   panels, and a polling folder watcher that reloads external changes only
-  when there are no unsaved edits. The egui edition remains the packaged
-  build while the Slint port reaches parity.
+  when there are no unsaved edits.
+- Slint edition: the accessibility bridge is enabled, so the Slint window,
+  standard widgets and text expose AccessKit roles over AT-SPI. Unit tests
+  cover the Markdown preview mapping, outline levels, session JSON shape,
+  vault fingerprinting and folder labels. The egui edition remains the
+  packaged build while the Slint port reaches parity.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard
