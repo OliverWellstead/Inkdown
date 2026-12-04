@@ -438,6 +438,12 @@ export component AppWindow inherits Window {
     in-out property <image> markup-image;
     in-out property <string> markup-title;
     in-out property <bool> show-markup: false;
+    in-out property <bool> show-math-tools: false;
+    in-out property <string> math-expression;
+    in-out property <string> math-x;
+    in-out property <string> math-a;
+    in-out property <string> math-b;
+    in-out property <string> math-result;
 
     callback open-note(string);
     callback close-tab(string);
@@ -546,6 +552,16 @@ export component AppWindow inherits Window {
     callback markup-reset();
     callback markup-save();
     callback markup-cancel();
+    callback open-math-tools();
+    callback close-math-tools();
+    callback math-expression-edited(string);
+    callback math-x-edited(string);
+    callback math-a-edited(string);
+    callback math-b-edited(string);
+    callback math-evaluate();
+    callback math-derivative();
+    callback math-integral();
+    callback math-roots();
 
     VerticalLayout {
         // Top bar
@@ -755,6 +771,7 @@ export component AppWindow inherits Window {
                         Button { text: "Duplicate"; clicked => { root.duplicate-note(); } }
                         Button { text: "Versions"; clicked => { root.open-versions(); } }
                         Button { text: "Canvas"; clicked => { root.open-canvas(); } }
+                        Button { text: "Math"; clicked => { root.open-math-tools(); } }
                         Button { text: "Properties"; clicked => { root.open-properties(); } }
                         Button { text: "Outline"; clicked => { root.open-outline(); } }
                         Button { text: "Links"; clicked => { root.open-backlinks(); } }
@@ -898,6 +915,77 @@ export component AppWindow inherits Window {
                     vertical-alignment: center;
                     horizontal-alignment: right;
                     overflow: elide;
+                }
+            }
+        }
+    }
+
+    // Math tools overlay
+    if root.show-math-tools : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000066;
+
+        Rectangle {
+            width: 520px;
+            height: 380px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Math tools";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                LineEdit {
+                    text: root.math-expression;
+                    placeholder-text: "Expression in x, for example x^2 + sin(x)";
+                    edited(text) => { root.math-expression-edited(text); }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "x"; font-size: 11px; color: root.dark ? #9b9688 : #6d685c; vertical-alignment: center; }
+                    LineEdit { text: root.math-x; edited(text) => { root.math-x-edited(text); } }
+                    Text { text: "a"; font-size: 11px; color: root.dark ? #9b9688 : #6d685c; vertical-alignment: center; }
+                    LineEdit { text: root.math-a; edited(text) => { root.math-a-edited(text); } }
+                    Text { text: "b"; font-size: 11px; color: root.dark ? #9b9688 : #6d685c; vertical-alignment: center; }
+                    LineEdit { text: root.math-b; edited(text) => { root.math-b-edited(text); } }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    Button { text: "Evaluate"; clicked => { root.math-evaluate(); } }
+                    Button { text: "Derivative"; clicked => { root.math-derivative(); } }
+                    Button { text: "Integral"; clicked => { root.math-integral(); } }
+                    Button { text: "Roots"; clicked => { root.math-roots(); } }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 6px;
+                    background: root.dark ? #211f1b : #f2eee4;
+                    VerticalLayout {
+                        padding: 8px;
+                        Text {
+                            text: root.math-result;
+                            font-size: 12px;
+                            font-family: "monospace";
+                            color: root.dark ? #d8d4c8 : #3c3a34;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Close"; clicked => { root.close-math-tools(); } }
                 }
             }
         }

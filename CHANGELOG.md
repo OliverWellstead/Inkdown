@@ -578,6 +578,8 @@ were withdrawn.
   toggling, and a canvas editor with selection, 8-point snapping, drag,
   resize, lock, layer order, duplicate, delete, undo/redo, and image
   add/replace for floating objects.
+- Slint edition: image markup for canvas and inline images with rotate,
+  flip, brightness, contrast, reset and save back into the vault.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard
