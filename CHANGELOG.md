@@ -544,6 +544,13 @@ were withdrawn.
 
 #### Added
 
+- Slint edition: a new `inkdown-slint` binary built on Slint 1.18 with the
+  software renderer, reusing `inkdown-core` unchanged. It has the library
+  sidebar with folder and tag filters, a searchable note list, per-paragraph
+  editing with debounced autosave, note create/duplicate/trash, favourite and
+  pin toggles, Markdown import, vault switching, Markdown/HTML/PDF export,
+  and persisted theme and sidebar preferences. The egui edition remains the
+  packaged build while the Slint port reaches parity.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard
