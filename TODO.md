@@ -2677,7 +2677,7 @@ Slint app covers the list below.
 - [x] Inline block editing from the read preview.
 - [x] Task checkbox toggling from the read preview.
 - [x] Table editor for headers, rows and columns.
-- [ ] Rich editor: inline styling and inline image replacement.
+- [x] Inline image replacement through the image markup editor.
 - [x] Tabs and per-vault session restoration, sharing the egui session shape.
 - [x] Trash browser with restore, permanent delete and empty.
 - [x] Version history with labelled snapshots and restore.
@@ -2694,7 +2694,14 @@ Slint app covers the list below.
       command-line opening of a note or vault.
 - [x] Canvas editor: selection, drag with 8-point snapping, resize, lock,
       layer order, duplicate, delete, undo/redo, and image add/replace.
-- [ ] Chart, graph, ink and text-box property editors.
+- [x] Selected-object property field in the canvas for chart and graph
+      titles, text-box text, ink colour and image alt text.
+- [ ] Full chart series, graph function and ink tool editors.
+- [ ] Colour-vision palettes and interface scaling. The Slint UI colours are
+      not yet palette-driven, and Slint's scale factor is not settable at
+      runtime.
+- [ ] Rich inline styling in the editor. Slint's `TextEdit` is plain text, so
+      bold, italic and inline code cannot be styled while editing.
 - [x] Image markup: rotate, flip, brightness, contrast, numeric crop, reset
       and save for canvas and inline images.
 - [ ] Image markup: layers, blend modes, brushes, text and transform handles.
