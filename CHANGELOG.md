@@ -588,6 +588,8 @@ were withdrawn.
 - Slint edition: a structured table editor for headers and rows, with
   add/remove row and column actions that write the rebuilt Markdown table
   back to the note.
+- Slint edition: selected canvas objects expose an editable property field
+  for chart and graph titles, text-box text, ink colour and image alt text.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard
