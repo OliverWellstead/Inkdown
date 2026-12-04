@@ -13,7 +13,7 @@
 
 ### macOS
 
-Download the disk image from [Releases](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.3/Inkdown-0.1.3-macOS.dmg), open it and drag **Inkdown** into Applications.
+Download the disk image from [Releases](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.0/Inkdown-0.1.0-macOS.dmg), open it and drag **Inkdown** into Applications.
 
 To build it yourself, see [Building and Testing](Building-and-Testing.md).
 

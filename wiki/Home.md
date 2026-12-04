@@ -26,7 +26,7 @@ _Generated from each edition’s manifest by `wiki/scripts/refresh-status.py`; d
 
 | Edition | Version | Manifest | Status |
 | --- | --- | --- | --- |
-| macOS | 0.1.3 | `inkdown-mac/Info.plist` | Released — reference implementation |
+| macOS | 0.1.0 | `inkdown-mac/Info.plist` | Released — reference implementation |
 | Windows | 0.1.2 | `inkdown-windows/src/Inkdown.Windows/Inkdown.Windows.csproj` | Released (x64, x86) |
 | Linux | 0.1.1 | `inkdown-linux/Cargo.toml` | Under development |
 | Web | 0.1.1 | `inkdown-web/package.json` | Under development |

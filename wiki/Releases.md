@@ -1,6 +1,6 @@
 # Releases
 
-Each edition is versioned independently: macOS 0.1.3, Windows 0.1.2, Linux 0.1.1 and Web 0.1.1 at the time of writing. [Home](Home.md) shows the current numbers, generated from each edition’s manifest.
+Each edition is versioned independently: macOS 0.1.0, Windows 0.1.2, Linux 0.1.1 and Web 0.1.1 at the time of writing. [Home](Home.md) shows the current numbers, generated from each edition’s manifest.
 
 ## Version locations
 
@@ -34,7 +34,7 @@ From [CONTRIBUTING.md](../CONTRIBUTING.md):
    - Linux: `packaging/build-appimage.sh`.
    - Web: `npm run build`.
 5. **Sign** where configured (see below).
-6. **Tag** the release (for example `v0.1.3` for macOS, `v0.1.2-windows` for Windows) and attach the artifacts.
+6. **Tag** the release (for example `v0.1.0` for macOS, `v0.1.2-windows` for Windows) and attach the artifacts.
 7. **Refresh the wiki**: `python3 wiki/scripts/refresh-status.py`, then commit.
 
 ## macOS signing and notarization

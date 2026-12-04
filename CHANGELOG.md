@@ -68,7 +68,10 @@ matched on every platform (macOS, Windows, Linux); a native tag marks an
 implementation detail that only exists there. Entries describe user-visible
 behaviour so the Windows and Linux ports can implement the same feature.
 
-### [Unreleased]
+### [0.1.0] — 2026-12-04
+
+This build restarts macOS versioning at 0.1.0; the earlier macOS 0.1.x releases
+were withdrawn.
 
 #### Added
 

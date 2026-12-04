@@ -415,6 +415,6 @@ enum AppInfo {
     /// drift from `Info.plist` again.
     static var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-            ?? "0.1.3"
+            ?? "0.1.0"
     }
 }
