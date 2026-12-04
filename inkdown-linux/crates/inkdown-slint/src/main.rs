@@ -108,6 +108,9 @@ struct AppState {
     math_a: String,
     math_b: String,
     math_result: String,
+    browser_mode: String,
+    browser_dir: PathBuf,
+    browser_entries: Vec<(String, PathBuf, bool)>,
 }
 
 const CANVAS_WIDTH: f64 = 788.0;
@@ -256,6 +259,9 @@ impl AppState {
             math_a: "0".into(),
             math_b: "1".into(),
             math_result: String::new(),
+            browser_mode: String::new(),
+            browser_dir: PathBuf::new(),
+            browser_entries: Vec::new(),
         }
     }
 
@@ -2510,6 +2516,114 @@ fn math_roots(ui: &AppWindow, state: &mut AppState) {
     ui.set_math_result(state.math_result.clone().into());
 }
 
+fn browser_accepts(path: &Path, mode: &str) -> bool {
+    let extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    match mode {
+        "import" => matches!(extension.as_str(), "md" | "markdown" | "txt"),
+        "image-add" | "image-replace" => matches!(
+            extension.as_str(),
+            "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tiff"
+        ),
+        _ => false,
+    }
+}
+
+fn refresh_browser(ui: &AppWindow, state: &mut AppState) {
+    let mut entries = Vec::new();
+    if let Ok(read) = std::fs::read_dir(&state.browser_dir) {
+        for entry in read.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') {
+                continue;
+            }
+            let is_dir = path.is_dir();
+            if !is_dir && !browser_accepts(&path, &state.browser_mode) {
+                continue;
+            }
+            entries.push((name, path, is_dir));
+        }
+    }
+    entries.sort_by(|left, right| {
+        right
+            .2
+            .cmp(&left.2)
+            .then_with(|| left.0.to_lowercase().cmp(&right.0.to_lowercase()))
+    });
+    let rows: Vec<BrowserEntryRow> = entries
+        .iter()
+        .map(|(name, path, is_dir)| BrowserEntryRow {
+            name: name.clone().into(),
+            path: path.display().to_string().into(),
+            is_dir: *is_dir,
+        })
+        .collect();
+    state.browser_entries = entries;
+    ui.set_browser_entries(ModelRc::new(VecModel::from(rows)));
+    ui.set_browser_dir(state.browser_dir.display().to_string().into());
+}
+
+fn open_browser(
+    ui: &AppWindow,
+    state: &mut AppState,
+    mode: &str,
+    start: PathBuf,
+    title: &str,
+    folder_mode: bool,
+) {
+    state.browser_mode = mode.into();
+    state.browser_dir = start;
+    ui.set_browser_folder_mode(folder_mode);
+    ui.set_browser_title(title.into());
+    refresh_browser(ui, state);
+    ui.set_show_browser(true);
+}
+
+fn browser_open(ui: &AppWindow, state: &mut AppState, path: &str) {
+    let path = PathBuf::from(path);
+    if path.is_dir() {
+        state.browser_dir = path;
+        refresh_browser(ui, state);
+        return;
+    }
+    ui.set_show_browser(false);
+    match state.browser_mode.as_str() {
+        "import" => import_markdown(ui, state, &path),
+        "image-add" => add_canvas_image(ui, state, &path),
+        "image-replace" => {
+            if let Some(id) = state.pending_image_target.take() {
+                replace_canvas_image(ui, state, id, &path);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn browser_up(ui: &AppWindow, state: &mut AppState) {
+    if let Some(parent) = state.browser_dir.parent() {
+        state.browser_dir = parent.to_path_buf();
+        refresh_browser(ui, state);
+    }
+}
+
+fn browser_use_folder(ui: &AppWindow, state: &mut AppState) {
+    let folder = state.browser_dir.clone();
+    ui.set_show_browser(false);
+    change_vault(ui, state, folder);
+}
+
+fn browser_type_path(ui: &AppWindow, state: &mut AppState) {
+    ui.set_show_browser(false);
+    ui.set_path_mode(state.browser_mode.clone().into());
+    ui.set_path_prompt_title("Type a path".into());
+    ui.set_path_value(state.browser_dir.display().to_string().into());
+    ui.set_show_path_prompt(true);
+}
+
 fn outline_rows(document: &CanvasDocument) -> Vec<OutlineRow> {
     let mut rows = Vec::new();
     for item in document.paragraphs_sorted() {
@@ -3049,13 +3163,20 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
         }
     });
     ui.on_add_canvas_image({
+        let state = state.clone();
         let weak = weak.clone();
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            ui.set_path_mode("image-add".into());
-            ui.set_path_prompt_title("Add an image to the canvas".into());
-            ui.set_path_value("".into());
-            ui.set_show_path_prompt(true);
+            let mut guard = state.borrow_mut();
+            let start = guard.repo.folder.clone();
+            open_browser(
+                &ui,
+                &mut guard,
+                "image-add",
+                start,
+                "Add an image to the canvas",
+                false,
+            );
         }
     });
     ui.on_replace_canvas_image({
@@ -3071,11 +3192,15 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
                 return;
             };
             guard.pending_image_target = Some(id);
-            drop(guard);
-            ui.set_path_mode("image-replace".into());
-            ui.set_path_prompt_title("Replace the selected image".into());
-            ui.set_path_value("".into());
-            ui.set_show_path_prompt(true);
+            let start = guard.repo.folder.clone();
+            open_browser(
+                &ui,
+                &mut guard,
+                "image-replace",
+                start,
+                "Replace the selected image",
+                false,
+            );
         }
     });
     ui.on_markup_paragraph({
@@ -3671,23 +3796,70 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
         }
     });
     ui.on_import_markdown({
+        let state = state.clone();
         let weak = weak.clone();
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            ui.set_path_mode("import".into());
-            ui.set_path_prompt_title("Import a Markdown file".into());
-            ui.set_path_value("".into());
-            ui.set_show_path_prompt(true);
+            let mut guard = state.borrow_mut();
+            let start = guard.repo.folder.clone();
+            open_browser(
+                &ui,
+                &mut guard,
+                "import",
+                start,
+                "Import a Markdown file",
+                false,
+            );
         }
     });
     ui.on_change_vault({
+        let state = state.clone();
         let weak = weak.clone();
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            ui.set_path_mode("vault".into());
-            ui.set_path_prompt_title("Open a vault folder".into());
-            ui.set_path_value("".into());
-            ui.set_show_path_prompt(true);
+            let mut guard = state.borrow_mut();
+            let start = guard.repo.folder.clone();
+            open_browser(&ui, &mut guard, "vault", start, "Open a vault folder", true);
+        }
+    });
+    ui.on_browser_open({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |path| {
+            let Some(ui) = weak.upgrade() else { return };
+            browser_open(&ui, &mut state.borrow_mut(), path.as_str());
+        }
+    });
+    ui.on_browser_up({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            browser_up(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_browser_use_folder({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            browser_use_folder(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_browser_cancel({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_browser(false);
+            }
+        }
+    });
+    ui.on_browser_type_path({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            browser_type_path(&ui, &mut state.borrow_mut());
         }
     });
     ui.on_path_cancelled({
@@ -3856,6 +4028,15 @@ mod tests {
         let edited = vault_signature(&folder);
         assert_ne!(created, edited);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn browser_filters_files_by_mode() {
+        assert!(browser_accepts(Path::new("note.md"), "import"));
+        assert!(browser_accepts(Path::new("note.MARKDOWN"), "import"));
+        assert!(!browser_accepts(Path::new("note.pdf"), "import"));
+        assert!(browser_accepts(Path::new("picture.PNG"), "image-add"));
+        assert!(!browser_accepts(Path::new("picture.svg"), "image-replace"));
     }
 
     #[test]
