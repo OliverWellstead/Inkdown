@@ -1,5 +1,11 @@
 // swift-tools-version: 6.0
+import Foundation
 import PackageDescription
+
+let packageDirectory = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
+    .path
+let backendLibraryDirectory = "\(packageDirectory)/Backend/target/release"
 
 let package = Package(
     name: "Inkdown",
@@ -12,9 +18,17 @@ let package = Package(
         .package(url: "https://github.com/nodes-app/swift-markdown-engine", exact: "0.16.0"),
     ],
     targets: [
+        .systemLibrary(
+            name: "CInkdownBackend",
+            path: "Sources/CInkdownBackend"
+        ),
         .target(
             name: "InkdownCore",
-            path: "Sources/InkdownCore"
+            dependencies: ["CInkdownBackend"],
+            path: "Sources/InkdownCore",
+            linkerSettings: [
+                .unsafeFlags(["-L", backendLibraryDirectory]),
+            ]
         ),
         .executableTarget(
             name: "Inkdown",
