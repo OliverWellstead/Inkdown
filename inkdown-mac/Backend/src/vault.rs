@@ -119,11 +119,21 @@ impl Vault {
     }
 
     /// Folder path relative to the vault root; empty at the top level.
+    /// `url` is the note file, so its parent directory is the folder.
     pub fn folder_path(&self, url: &Path) -> String {
-        let root = fs::canonicalize(&self.root).unwrap_or_else(|_| self.root.clone());
         let parent = url.parent().unwrap_or(url);
-        let parent = fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf());
-        match parent.strip_prefix(&root) {
+        self.relative_directory_path(parent)
+    }
+
+    /// Relative path of a directory below the vault root; empty at the top.
+    fn folder_path_for_directory(&self, url: &Path) -> String {
+        self.relative_directory_path(url)
+    }
+
+    fn relative_directory_path(&self, url: &Path) -> String {
+        let root = fs::canonicalize(&self.root).unwrap_or_else(|_| self.root.clone());
+        let directory = fs::canonicalize(url).unwrap_or_else(|_| url.to_path_buf());
+        match directory.strip_prefix(&root) {
             Ok(relative) => relative.to_string_lossy().replace('\\', "/"),
             Err(_) => String::new(),
         }
@@ -267,12 +277,20 @@ impl Vault {
 
     pub fn delete(&self, url: &Path) -> Result<Value> {
         let trash = self.trash_dir();
-        fs::create_dir_all(&trash)?;
+        // Keep the note's folder relative to the vault root so restoring it
+        // recreates the library structure instead of dumping it at the top.
+        let relative_parent = url
+            .parent()
+            .and_then(|parent| parent.strip_prefix(&self.root).ok())
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        let directory = trash.join(relative_parent);
+        fs::create_dir_all(&directory)?;
         let base = file_stem(url);
-        let mut destination = trash.join(format!("{base}.{FILE_EXTENSION}"));
+        let mut destination = directory.join(format!("{base}.{FILE_EXTENSION}"));
         let mut counter = 2;
         while destination.exists() {
-            destination = trash.join(format!("{base}-{counter}.{FILE_EXTENSION}"));
+            destination = directory.join(format!("{base}-{counter}.{FILE_EXTENSION}"));
             counter += 1;
         }
         fs::rename(url, &destination)?;
@@ -314,14 +332,21 @@ impl Vault {
     }
 
     pub fn trashed_documents(&self) -> Value {
+        let trash = self.trash_dir();
         let documents = self
-            .read_text_documents(&self.trash_dir())
+            .read_text_documents(&trash)
             .into_iter()
             .map(|document| {
+                let folder = document
+                    .url
+                    .parent()
+                    .and_then(|parent| parent.strip_prefix(&trash).ok())
+                    .map(|path| path.to_string_lossy().to_string())
+                    .unwrap_or_default();
                 json!({
                     "text": document.text,
                     "url": document.url.to_string_lossy(),
-                    "folder": "",
+                    "folder": folder,
                 })
             })
             .collect::<Vec<_>>();
@@ -344,44 +369,57 @@ impl Vault {
     }
 
     fn read_text_documents(&self, directory: &Path) -> Vec<TextDocument> {
-        let Ok(entries) = fs::read_dir(directory) else {
-            return Vec::new();
-        };
         let mut documents = Vec::new();
+        self.collect_text_documents(directory, &mut documents);
+        documents.sort_by(|a, b| a.url.cmp(&b.url));
+        documents
+    }
+
+    fn collect_text_documents(&self, directory: &Path, documents: &mut Vec<TextDocument>) {
+        let Ok(entries) = fs::read_dir(directory) else {
+            return;
+        };
         for entry in entries.flatten() {
             let path = entry.path();
-            if !has_note_extension(&path) {
+            if entry.file_name().to_string_lossy().starts_with('.') {
                 continue;
             }
-            if entry.file_name().to_string_lossy().starts_with('.') {
+            if entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+                self.collect_text_documents(&path, documents);
+                continue;
+            }
+            if !has_note_extension(&path) {
                 continue;
             }
             if let Ok(text) = fs::read_to_string(&path) {
                 documents.push(TextDocument { text, url: path });
             }
         }
-        documents.sort_by(|a, b| a.url.cmp(&b.url));
-        documents
     }
 
     pub fn restore_trash(&self, url: &Path) -> Result<Value> {
-        let trash = fs::canonicalize(self.trash_dir())
-            .unwrap_or_else(|_| self.trash_dir());
-        let parent = url
+        let trash = fs::canonicalize(self.trash_dir()).unwrap_or_else(|_| self.trash_dir());
+        let source = fs::canonicalize(url).unwrap_or_else(|_| url.to_path_buf());
+        let relative = match source.strip_prefix(&trash) {
+            Ok(relative) if has_note_extension(relative) => relative.to_path_buf(),
+            _ => return fail("That note is not in the trash."),
+        };
+        // The relative path under .trash mirrors the note's original folder.
+        let destination = self.root.join(&relative);
+        let directory = destination
             .parent()
-            .map(|parent| fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf()));
-        if parent.as_deref() != Some(trash.as_path()) {
-            return fail("That note is not in the trash.");
-        }
-        let base = file_stem(url);
-        let mut destination = self.root.join(format!("{base}.{FILE_EXTENSION}"));
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| self.root.clone());
+        fs::create_dir_all(&directory)?;
+        let base = file_stem(&destination);
+        let mut target = destination;
         let mut counter = 2;
-        while destination.exists() {
-            destination = self.root.join(format!("{base}-{counter}.{FILE_EXTENSION}"));
+        while target.exists() {
+            target = directory.join(format!("{base}-{counter}.{FILE_EXTENSION}"));
             counter += 1;
         }
-        fs::rename(url, &destination)?;
-        Ok(json!({ "url": destination.to_string_lossy() }))
+        fs::rename(&source, &target)?;
+        Ok(json!({ "url": target.to_string_lossy() }))
     }
 
     pub fn restore_all_trash(&self) -> Result<Value> {
@@ -572,7 +610,7 @@ impl Vault {
             counter += 1;
         }
         fs::create_dir_all(&url)?;
-        Ok(json!({ "path": self.folder_path(&url) }))
+        Ok(json!({ "path": self.folder_path_for_directory(&url) }))
     }
 
     pub fn move_folder(&self, path: &str, parent: &str) -> Result<Value> {
@@ -613,7 +651,7 @@ impl Vault {
             counter += 1;
         }
         fs::rename(&source, &destination)?;
-        Ok(json!({ "path": self.folder_path(&destination) }))
+        Ok(json!({ "path": self.folder_path_for_directory(&destination) }))
     }
 
     pub fn rename_folder(&self, path: &str, name: &str) -> Result<Value> {
@@ -653,7 +691,9 @@ impl Vault {
             match fs::rename(&temporary, destination_parent.join(&component)) {
                 Ok(()) => {
                     return Ok(json!({
-                        "path": self.folder_path(&destination_parent.join(&component)),
+                        "path": self.folder_path_for_directory(
+                            &destination_parent.join(&component),
+                        ),
                     }))
                 }
                 Err(_) => {
@@ -669,7 +709,7 @@ impl Vault {
             counter += 1;
         }
         fs::rename(&source, &destination)?;
-        Ok(json!({ "path": self.folder_path(&destination) }))
+        Ok(json!({ "path": self.folder_path_for_directory(&destination) }))
     }
 
     pub fn remove_empty_folder(&self, path: &str) -> Result<Value> {
@@ -977,4 +1017,48 @@ fn is_timestamp_suffix(suffix: &str) -> bool {
                     character.is_ascii_digit()
                 }
             })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_root(label: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("inkdown-vault-{label}-{}", Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    #[test]
+    fn creates_a_folder_and_reports_its_relative_path() {
+        let root = temp_root("folder");
+        let vault = Vault::new(&root);
+        let created = vault.create_folder("Archive", "").unwrap();
+        assert_eq!(created["path"], "Archive");
+        assert_eq!(vault.list_folders().unwrap()["folders"][0], "Archive");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn trash_round_trip_keeps_the_nested_folder() {
+        let root = temp_root("trash");
+        let vault = Vault::new(&root);
+        vault.prepare().unwrap();
+        let created = vault.create_folder("Client X", "Projects").unwrap();
+        assert_eq!(created["path"], "Projects/Client X");
+        let note = root.join("Projects/Client X/Nested.inkdown");
+        fs::write(&note, "{}").unwrap();
+
+        vault.delete(&note).unwrap();
+        let trashed = root.join(".trash/Projects/Client X/Nested.inkdown");
+        assert!(trashed.exists());
+
+        let restored = vault.restore_trash(&trashed).unwrap()["url"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert_eq!(Path::new(&restored), note.as_path());
+        assert!(note.exists());
+        let _ = fs::remove_dir_all(root);
+    }
 }

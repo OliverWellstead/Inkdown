@@ -585,6 +585,93 @@ public struct ChartData: Codable, Equatable, Sendable {
         }
     }
 
+    /// Removes one data row together with the expression, error-bar, and
+    /// annotation entries that are indexed by the same row.
+    public mutating func removeRow(at index: Int) {
+        guard labels.count > 1, labels.indices.contains(index) else { return }
+        labels.remove(at: index)
+        for seriesIndex in series.indices {
+            if series[seriesIndex].values.indices.contains(index) {
+                series[seriesIndex].values.remove(at: index)
+            }
+            if var expressions = series[seriesIndex].expressions,
+               expressions.indices.contains(index) {
+                expressions.remove(at: index)
+                series[seriesIndex].expressions = expressions
+            }
+        }
+        if var bars = errorBars {
+            for barIndex in bars.indices {
+                if bars[barIndex].lower.indices.contains(index) {
+                    bars[barIndex].lower.remove(at: index)
+                }
+                if bars[barIndex].upper.indices.contains(index) {
+                    bars[barIndex].upper.remove(at: index)
+                }
+            }
+            errorBars = bars
+        }
+        annotations = annotations?.compactMap { annotation in
+            if annotation.pointIndex == index { return nil }
+            var copy = annotation
+            if copy.pointIndex > index { copy.pointIndex -= 1 }
+            return copy
+        }
+        normalize()
+    }
+
+    /// Removes one series and every annotation, trend line, or error-bar entry
+    /// that refers to it or to a later series index.
+    public mutating func removeSeries(at index: Int) {
+        guard series.count > 1, series.indices.contains(index) else { return }
+        let removedID = series[index].id
+        series.remove(at: index)
+        errorBars = errorBars?.filter { $0.seriesID != removedID }
+        annotations = annotations?.compactMap { annotation in
+            if annotation.seriesIndex == index { return nil }
+            var copy = annotation
+            if copy.seriesIndex > index { copy.seriesIndex -= 1 }
+            return copy
+        }
+        if var trend = trendLine {
+            if trend.seriesIndex == index {
+                trendLine = nil
+            } else {
+                if trend.seriesIndex > index { trend.seriesIndex -= 1 }
+                trendLine = trend
+            }
+        }
+        normalize()
+    }
+
+    /// Replaces labels and numeric values from an imported CSV while keeping
+    /// the chart's styling and options. Expressions survive only when the row
+    /// labels are unchanged; error bars and annotations are dropped when the
+    /// row shape changes so they cannot point at the wrong category.
+    public mutating func replaceData(with imported: ChartData) {
+        let previousLabels = labels
+        let previousSeries = series
+        let labelsMatch = previousLabels == imported.labels
+
+        labels = imported.labels
+        series = imported.series.enumerated().map { index, importedSeries in
+            guard previousSeries.indices.contains(index) else { return importedSeries }
+            var replacement = importedSeries
+            replacement.id = previousSeries[index].id
+            replacement.name = previousSeries[index].name
+            replacement.colorHex = previousSeries[index].colorHex
+            if labelsMatch {
+                replacement.expressions = previousSeries[index].expressions
+            }
+            return replacement
+        }
+        if !labelsMatch {
+            errorBars = nil
+            annotations = nil
+        }
+        normalize()
+    }
+
     /// Keeps every series aligned with the label column and removes infinities.
     public mutating func normalize() {
         let count = labels.count
@@ -610,6 +697,8 @@ public struct ChartData: Codable, Equatable, Sendable {
 
         if let ranges = xAxisRange { xAxisRange = ranges.normalized }
         if let ranges = yAxisRange { yAxisRange = ranges.normalized }
+        let seriesIDs = Set(series.map(\.id))
+        errorBars = errorBars?.filter { seriesIDs.contains($0.seriesID) }
         if var bars = errorBars {
             for index in bars.indices {
                 let seriesID = bars[index].seriesID

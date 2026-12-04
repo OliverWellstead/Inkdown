@@ -47,13 +47,21 @@ struct TrashView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(entry.title)
                                 .lineLimit(1)
-                            Text(entry.deletedAt.formatted(date: .abbreviated, time: .shortened))
-                                .inkFont(11)
-                                .foregroundStyle(Theme.secondaryInk)
+                            HStack(spacing: 4) {
+                                Text(entry.deletedAt.formatted(date: .abbreviated, time: .shortened))
+                                if !entry.folder.isEmpty {
+                                    Text("· Restores to \(entry.folder)")
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                }
+                            }
+                            .inkFont(11)
+                            .foregroundStyle(Theme.secondaryInk)
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel(
                             "\(entry.title), deleted \(entry.deletedAt.formatted(date: .abbreviated, time: .shortened))"
+                                + (entry.folder.isEmpty ? "" : ", restores to \(entry.folder)")
                         )
                         Spacer()
                         Button("Restore") {

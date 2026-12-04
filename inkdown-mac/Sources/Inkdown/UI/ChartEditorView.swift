@@ -364,18 +364,12 @@ struct ChartEditorView: View {
             set: { if !$0 { pendingCSV = nil } }
         ), presenting: pendingCSV) { imported in
             Button("Replace", role: .destructive) {
-                let expressions = draft.series.compactMap(\.expressions)
-                draft = imported
-                if !expressions.isEmpty {
-                    for index in draft.series.indices where expressions.indices.contains(index) {
-                        draft.series[index].expressions = expressions[index]
-                    }
-                }
+                draft.replaceData(with: imported)
                 pendingCSV = nil
             }
             Button("Cancel", role: .cancel) { pendingCSV = nil }
         } message: { imported in
-            Text("\(imported.labels.count) rows × \(imported.series.count) series will replace the current data. Apply still commits the change.")
+            Text("\(imported.labels.count) rows × \(imported.series.count) series will replace the labels and values. The chart type, colours, axes, and other settings stay as they are. Apply still commits the change.")
         }
     }
 
@@ -753,13 +747,7 @@ struct ChartEditorView: View {
     }
 
     private func removeRow(_ index: Int) {
-        guard draft.labels.count > 1, draft.labels.indices.contains(index) else { return }
-        draft.labels.remove(at: index)
-        for seriesIndex in draft.series.indices {
-            if draft.series[seriesIndex].values.indices.contains(index) {
-                draft.series[seriesIndex].values.remove(at: index)
-            }
-        }
+        draft.removeRow(at: index)
     }
 
     private func addSeries() {
@@ -777,8 +765,7 @@ struct ChartEditorView: View {
     }
 
     private func removeSeries(_ index: Int) {
-        guard draft.series.count > 1, draft.series.indices.contains(index) else { return }
-        draft.series.remove(at: index)
+        draft.removeSeries(at: index)
     }
 
     private func apply() {

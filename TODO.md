@@ -2,8 +2,8 @@
 
 Central record of outstanding work for every edition. Each edition keeps its own
 identifier scheme, so identifiers are unique within a section but can repeat
-across sections (for example, Windows and Web both use `W-001`). The macOS app
-remains the reference implementation; the ports track their parity gaps below.
+across sections. The macOS app remains the reference implementation; the ports
+track their parity gaps below.
 
 ## All editions
 
@@ -11,72 +11,13 @@ add built in file converters to as many document types as possible, with the abi
 
 add a pull request and issue template, and a code of conduct to github repository
 
-## macOS Rust/Slint edition
+## Removed editions
 
-`inkdown-mac-rs/` is an experimental Rust + Slint rewrite of the Swift macOS
-app. It builds and launches, and its window, page renderer, note storage,
-sidebar, search, outline, backlinks, trash, version history, chart/graph
-editors, ink tools, image import, and Markdown/HTML/PDF export are wired. The
-gaps below are relative to the reference Swift edition.
-
-### RS-01 — Image Markup is not ported
-- **Category:** Feature
-- **Priority:** High
-- **Description:** The Slint edition cannot open the layer-based Image Markup
-  editor. Images can be inserted, replaced, and rendered, but not annotated.
-- **Expected outcome:** Right-clicking an image offers Markup with the same
-  layer, adjustment, brush, shape, text, transform, crop, and undo behaviour as
-  the Swift app, and saves the result into the vault.
-
-### RS-02 — Code workspace is not ported
-- **Category:** Feature
-- **Priority:** High
-- **Description:** `inkdown-mac-rs` has no project browser, syntax-coloured
-  editor, file runner, project commands, or Source Control sheet.
-- **Expected outcome:** The code workspace and its keyboard shortcuts match the
-  Swift edition, or the gap is explicitly accepted for the experimental port.
-
-### RS-03 — Library management is incomplete
-- **Category:** Feature
-- **Priority:** Medium
-- **Description:** Folders and tags are listed and filter the notes, but folders
-  cannot be created, renamed, moved, or deleted; notes cannot be moved between
-  folders; pins cannot be toggled. Templates, daily notes, the note graph, and
-  replace-all are absent.
-- **Expected outcome:** The library actions available in the Swift sidebar are
-  available here, with the same `.inkdown` and folder layout.
-
-### RS-04 — Display settings are stored but not applied
-- **Category:** Feature
-- **Priority:** Medium
-- **Description:** The Settings sheet stores the reading aid and dark mode. Dark
-  mode recolours the app and page, but the dyslexia reading aids are not used by
-  the page renderer, and colour-vision palettes are not implemented.
-- **Expected outcome:** Reading aids reflow and restyle typeset prose without
-  rewriting notes, and colour-vision palettes recolour interface, links, charts,
-  graphs, and ink swatches as in the Swift app.
-
-### RS-05 — Chart and graph editors cover a subset
-- **Category:** Feature
-- **Priority:** Medium
-- **Description:** The chart editor supports kind, title, labels, series names
-  and values, legend, add/remove, and live preview, but not CSV import, log
-  axes, secondary axes, error bars, annotations, trend lines, or axis ranges.
-  The graph editor supports functions, parameters, visibility, derivatives,
-  viewport entry, and reset, but not implicit, parametric, or polar editors,
-  grid/key-point toggles, or pan/zoom.
-- **Expected outcome:** Both editors reach parity with the macOS canvases while
-  preserving the current live preview and Apply/Cancel flow.
-
-### RS-06 — No packaging, signing, CI, or automated tests
-- **Category:** Testing
-- **Priority:** Low
-- **Description:** The crate builds with `cargo build` and was smoke-tested by
-  launching the window against a temporary vault, but there are no automated
-  tests, app bundle, DMG, signing, notarisation, or CI job.
-- **Expected outcome:** A macOS `.app`/DMG build, a CI build check, and tests for
-  the renderer and backend (note load/save, search, versions, chart/graph
-  mutation, export) before the edition is presented as a release.
+The browser edition (`inkdown-web/`) and the experimental Rust/Slint macOS
+rewrite (`inkdown-mac-rs/`) were removed from the repository on 4 December 2026.
+Their open items are closed with the removal: **RS-01–RS-06** (Rust/Slint) and
+**W-001–W-012** (browser). `CHANGELOG.md` records what each edition shipped
+before removal; their sources remain in Git history.
 
 ## macOS edition
 
@@ -106,15 +47,33 @@ traceability.
 B-019 were fixed as of the 21:48 ledger update. A third independent pass at 21:50 re-opened the
 ledger with **B-37–B-48** (12 bugs), **U-15–U-17** (3 UX), **P-17** (performance), and **T-05**
 (testing); see *Third-pass audit* at the end. A 2 Dec pass fixed **B-37**, **B-39**, **B-40**,
-**B-41**, **B-45**, and **U-17**; the remaining third-pass items are open.
-Closed performance items are P-01/P-02/P-04–P-16, and P-03's hot autosave path now writes off
+**B-41**, **B-45**, and **U-17**.
+
+**Fourth repair pass (4 Dec 2026):** fixed **B-38**, **B-42**, **B-43**, **B-44**, **B-46–B-48**,
+**U-15**, and **U-16**. `AuditRegressionTests` covers wrapped-table hit testing, chart row and
+series deletion, CSV configuration preservation, nested-folder trash restore, and focused-item
+accessibility actions. The Swift app builds and the focused regression tests pass. The pass also
+fixed **B-49**, a Rust-backend folder-path regression caught by the existing folder tests.
+Verification: `swift build` succeeds; `AuditRegressionTests` (6 tests), the 59-test Workspace
+interaction suite, and all 16 full-suite batches pass; `cargo test` passes its 2 backend tests.
+
+**Fifth pass (4 Dec 2026):** fixed **P-17**. The image-reference grammar moved to the tested,
+pure `InkdownCore.ImageReferences` scanner, and `cleanupUnreferencedImages` now runs the whole
+scan (live notes, templates, trash, backups, and version snapshots) and the deletion on a
+background task gated against the save pipeline, applying only the result on the main actor.
+`waitForPendingImageCleanup()` gives tests a known disk state. `ImageReferencesTests` covers
+the Markdown, HTML, and item spellings, and the five workspace cleanup tests now await the
+background pass.
+Closed performance items are P-01/P-02/P-04–P-17, and P-03's hot autosave path now writes off
 the main actor. Closed security items are S-01–S-06/S-08/S-09. Closed architecture items are
-A-02–A-07/A-09; A-01 now has the session store extracted. Closed UX items are U-01–U-14. Closed features are F-01–F-11, F-14, and F-15; **F-12** belongs to the separate web edition, whose sources are not in
-this macOS tree. Closed testing items are T-01–T-04.
+A-02–A-07/A-09; A-01 now has the session store extracted. Closed UX items are U-01–U-14. Closed
+features are F-01–F-11, F-14, and F-15; **F-12** applied to the removed browser edition. Closed
+testing items are T-01–T-04.
 Remaining open or partial from earlier passes: **P-03** (startup load, reconcile, imports, and
 PDF layout are still synchronous), **S-07** (Developer ID/notary credentials are not available
 on this host), and **A-01/A-08** (the remaining `Workspace` extraction and per-property
-observation). The summary table counts that set of four plus the 11 open third-pass items.
+observation). The summary table counts that set of four plus the remaining third-pass item
+(**T-05**, now partially covered).
 
 **Snapshot warning (30 Nov audit):** the files changed repeatedly between 21:57 and 15:10
 (Workspace, repository, parser, watcher, renderers, canvas/sidebar/settings views, export, and
@@ -135,22 +94,20 @@ Low (polish / edge case).
 
 | Category     | Critical | High | Medium | Low | Total |
 | ------------ | -------: | ---: | -----: | --: | ----: |
-| Bug          |        0 |    0 |      4 |   3 |     7 |
-| Performance  |        0 |    1 |      1 |   0 |     2 |
+| Bug          |        0 |    0 |      0 |   0 |     0 |
+| Performance  |        0 |    1 |      0 |   0 |     1 |
 | Security     |        0 |    0 |      1 |   0 |     1 |
 | Architecture |        0 |    0 |      2 |   0 |     2 |
-| UX           |        0 |    0 |      2 |   0 |     2 |
+| UX           |        0 |    0 |      0 |   0 |     0 |
 | Feature      |        0 |    0 |      0 |   0 |     0 |
 | Testing      |        0 |    0 |      0 |   1 |     1 |
-| **Total**    |    **0** | **1** | **10** | **4** | **15** |
+| **Total**    |    **0** | **1** |       **3** | **1** | **5** |
 
-Recommended next pass: **B-38** (wrapped-table hit testing), **B-42/B-43** (chart deletion and
-CSV replacement), **B-44** (window rebuild on display changes), and **B-46–B-48** (save and
-selection edge cases), then **P-03** (move the startup `loadAll`, disk reconcile, import reads, and PDF layout off the
-main actor), the remaining `Workspace` decomposition in **A-01/A-08**, and finally **S-07** when
-Developer ID/notary credentials are available.
-Version history (F-08–F-11) is implemented and covered by `VersionHistoryTests`; **F-12** is
-only relevant to the separate web edition.
+Recommended next pass: **P-03** (startup `loadAll`, disk reconcile, import reads, and PDF
+layout), then the remaining `Workspace` decomposition in **A-01/A-08**, **S-07** when Developer
+ID/notary credentials are available, and **T-05**'s remaining coverage.
+Version history (F-08–F-11) is implemented and covered by `VersionHistoryTests`; **F-12** was
+closed with the removal of the browser edition.
 
 ---
 
@@ -1157,9 +1114,8 @@ only relevant to the separate web edition.
 
 #### F-12 — The web converter omits embedded media and cannot read .doc/.pages
 
-- **Status (1 Dec):** Not applicable to this tree. `README.md` states that the Windows/Linux
-  Tauri editions and the static web app are not part of this macOS repository; there is no
-  `web/` directory here. The item stays open for the web edition's own repository.
+- **Status (4 Dec 2026):** Closed. The browser edition and its converter were removed from the
+  repository; see *Removed editions*.
 - **Category:** Feature
 - **Priority:** Low
 - **Location:** `web/converters.js`, `web/app.js`, `web/index.html`
@@ -2133,14 +2089,14 @@ drift; the cited functions are the stable references.
 
 | Category    | Critical | High | Medium | Low | Total |
 | ----------- | -------: | ---: | -----: | --: | ----: |
-| Bug         |        0 |    0 |      4 |   3 |     7 |
-| UX          |        0 |    0 |      2 |   0 |     2 |
-| Performance |        0 |    0 |      1 |   0 |     1 |
+| Bug         |        0 |    0 |      0 |   0 |     0 |
+| UX          |        0 |    0 |      0 |   0 |     0 |
+| Performance |        0 |    0 |      0 |   0 |     0 |
 | Testing     |        0 |    0 |      0 |   1 |     1 |
-| **Total**   |    **0** | **0** |  **7** | **4** | **11** |
+| **Total**   |    **0** | **0** |  **0** | **1** | **1** |
 
-The summary near the top of the file now counts these 11 items in addition to the four open items
-from earlier passes (15 open in total).
+The fourth repair pass closed the nine bug/UX items above; this table now counts only **T-05**,
+the remaining third-pass item that the top-level summary also includes.
 
 #### B-37 — Image cleanup still deletes visible images referenced through definitions or unquoted HTML
 - **Category:** Bug
@@ -2171,6 +2127,9 @@ from earlier passes (15 open in total).
 #### B-38 — Table click mapping still assumes 30 pt rows after cells were allowed to wrap
 - **Category:** Bug
 - **Priority:** Medium
+- **Status (4 Dec 2026):** Fixed. `tableEditTarget` now walks the same measured header and
+data-row heights as `MarkdownTableMetrics`; `mapsClicksOnWrappedTableRows` covers a wrapped
+first row.
 - **Location:** `Sources/Inkdown/Workspace.swift` → `tableEditTarget(for:at:)`;
   `Sources/Inkdown/Rendering/MarkdownViews.swift` → `MarkdownTableMetrics.rowHeight`,
   `MarkdownTableView`
@@ -2254,6 +2213,9 @@ from earlier passes (15 open in total).
 #### B-42 — Deleting chart rows or series leaves expressions, error bars, and annotations misaligned
 - **Category:** Bug
 - **Priority:** Medium
+- **Status (4 Dec 2026):** Fixed. Model-level `ChartData.removeRow(at:)` and
+`removeSeries(at:)` remove the matching expression, error-bar, annotation, and trend-line
+entries; `AuditRegressionTests` covers both deletions.
 - **Location:** `Sources/Inkdown/UI/ChartEditorView.swift` → `removeRow(_:)`,
   `removeSeries(_:)`; `Sources/InkdownCore/CanvasModels.swift` → `ChartData.normalize()`
 - **Description:** `removeRow` removes only the label and each series' numeric value. The
@@ -2272,6 +2234,10 @@ from earlier passes (15 open in total).
 #### B-43 — CSV import replaces the whole chart configuration and reattaches stale expressions
 - **Category:** Bug
 - **Priority:** Medium
+- **Status (4 Dec 2026):** Fixed. `ChartData.replaceData(with:)` swaps labels and values while
+keeping the title, kind, colours, axes, legend, and other options; expressions survive only
+when the row labels match. `csvReplacementKeepsChartStylingAndOnlyMatchingExpressions` covers
+both matching and reshaped imports.
 - **Location:** `Sources/Inkdown/UI/ChartEditorView.swift` → pending-CSV alert handler
 - **Description:** The Replace action does `let expressions = draft.series.compactMap(\.expressions);
   draft = imported`, then copies the old expressions back by series index. `imported` is a fresh
@@ -2290,6 +2256,9 @@ from earlier passes (15 open in total).
 #### B-44 — Changing reading aid or colour vision recreates the window content and discards open UI state
 - **Category:** Bug
 - **Priority:** Medium
+- **Status (4 Dec 2026):** Fixed. Removed the `.id(displayRevision)` identity from
+`ContentView`; display changes republish the workspace and repaint observing views in place
+without tearing down sheets, search, or tab state.
 - **Location:** `Sources/Inkdown/InkdownApp.swift` → `ContentView(...).id(workspace.displayRevision)`;
   `Sources/Inkdown/Workspace.swift` → `setReadingAid(_:)`, `setColorVision(_:)`
 - **Description:** Both setters increment `displayRevision`, and `.id` gives `ContentView` a new
@@ -2321,6 +2290,8 @@ from earlier passes (15 open in total).
 #### B-46 — Manual save skips dirty background notes that have no file URL yet
 - **Category:** Bug
 - **Priority:** Low
+- **Status (4 Dec 2026):** Fixed. `saveNow` now builds requests for every dirty note, including
+notes whose first create-save left no URL, and lets the repository choose the destination.
 - **Location:** `Sources/Inkdown/Workspace.swift` → `saveNow()` background loop;
   compare `saveInBackground()` / `SaveRequest`
 - **Description:** `saveNow` iterates dirty non-active notes with
@@ -2337,6 +2308,9 @@ from earlier passes (15 open in total).
 #### B-47 — Initial note selection can open the wrong document after duplicate-ID repair
 - **Category:** Bug
 - **Priority:** Low
+- **Status (4 Dec 2026):** Fixed. The loader captures the prepared document for the first
+(newest) report entry before duplicate-ID repair, so the fallback selection cannot resolve to
+its twin.
 - **Location:** `Sources/Inkdown/Workspace.swift` → `init(repository:)`, `switchVault(to:)`
 - **Description:** When two files carry the same embedded document ID, the loader gives the
   duplicate a fresh UUID. The fallback selection then uses the stored report entry:
@@ -2352,6 +2326,8 @@ from earlier passes (15 open in total).
 #### B-48 — Cancelled autosave can still write an older snapshot after a manual save
 - **Category:** Bug
 - **Priority:** Low
+- **Status (4 Dec 2026):** Fixed. The background writer re-checks `Task.isCancelled` inside
+`SaveGate` and exits without reporting a failure, closing the window before the write.
 - **Location:** `Sources/Inkdown/Workspace.swift` → `saveInBackground()`, `saveNow()`,
   `SaveGate.withLock`
 - **Description:** The background write checks `Task.isCancelled` only before calling
@@ -2366,9 +2342,30 @@ from earlier passes (15 open in total).
   write older than the last applied revision. Add a test with a gate that blocks the background
   task while a manual save runs.
 
+#### B-49 — The Rust backend reports new or moved folders as the vault root
+- **Category:** Bug
+- **Priority:** High
+- **Status (4 Dec 2026):** Fixed. `folder_path` treats its argument as a note file and looks at
+  the parent directory, but `create_folder`, `move_folder`, and `rename_folder` passed the folder
+  itself, so every new path decoded as `""`. A directory-specific helper now reports the folder
+  itself; `creates_a_folder_and_reports_its_relative_path` and the folder interaction tests cover
+  the round trip.
+- **Location:** `Backend/src/vault.rs` → `folder_path`, `folder_path_for_directory`,
+  `create_folder`, `move_folder`, `rename_folder`
+- **Description:** After the vault backend moved into Rust, creating, moving, or renaming a
+  folder returned an empty path. Nested folders were therefore created at the vault root, moves
+  and renames targeted the root, and the sidebar lost the selected folder. The backend reported
+  the parent of the directory it was asked about, so the relative path was always empty.
+- **Suggested solution:** Use a helper that strips the vault root from the directory URL itself
+  for folder operations, and keep the parent-based helper for note files. Test create, move,
+  rename, and nested creation through the repository API.
+
 #### U-15 — Restoring from Trash loses the note's original folder and can rename it
 - **Category:** UX
 - **Priority:** Medium
+- **Status (4 Dec 2026):** Fixed. Trash now mirrors each note's relative folder, the Rust backend
+restores into it and reads nested trash recursively, and the Trash window shows the destination.
+`trashRestorePreservesTheNestedFolder` covers the round trip.
 - **Location:** `Sources/InkdownCore/NotesRepository.swift` → `restoreTrash(at:)`,
   `trashedDocumentsThrowing()`; `Sources/Inkdown/UI/TrashView.swift`
 - **Description:** Deletion moves the note into a flat `.trash` directory and the stored document's
@@ -2385,6 +2382,9 @@ from earlier passes (15 open in total).
 #### U-16 — VoiceOver object actions operate on the selection, not the focused object
 - **Category:** UX
 - **Priority:** Medium
+- **Status (4 Dec 2026):** Fixed. Accessibility actions pass the focused item's ID to
+item-keyed workspace methods, which select and then act on that object.
+`accessibilityActionsMoveAndLockTheFocusedItem` covers move and lock.
 - **Location:** `Sources/Inkdown/UI/CanvasView.swift` → `CanvasItemAccessibility` modifier;
   `Workspace.nudgeSelection`, `resizeSelection`, `toggleLockSelection`
 - **Description:** Every canvas item gets accessibility actions named “Move left/right/up/down”,
@@ -2415,6 +2415,11 @@ from earlier passes (15 open in total).
   the confirmation.
 
 #### P-17 — Image cleanup decodes the entire recovery store on the main actor after every permanent delete
+- **Status (4 Dec 2026):** Fixed. The reference scanner is the pure
+  `InkdownCore.ImageReferences` type, and `cleanupUnreferencedImages` runs the recovery-store
+  scan and the deletion on a detached utility task that holds the save gate for the whole
+  operation. Only the notice and save state are applied on the main actor. Covered by
+  `ImageReferencesTests` and the five await-based workspace cleanup tests.
 - **Category:** Performance
 - **Priority:** Medium
 - **Location:** `Sources/Inkdown/Workspace.swift` → `cleanupUnreferencedImages(announce:)`,
@@ -2438,6 +2443,8 @@ from earlier passes (15 open in total).
 #### T-05 — No coverage for the third-pass defects
 - **Category:** Testing
 - **Priority:** Low
+- **Status (4 Dec 2026):** Partially fixed. `AuditRegressionTests` covers B-38, B-42, B-43,
+U-15, and U-16; B-44 and B-46–B-48 still need UI or concurrency-specific coverage.
 - **Location:** `Tests/InkdownCoreTests/` (all suites)
 - **Description:** None of the defects above is exercised. The suite has tests for wrapped table
   rendering (U-10) but not for `tableEditTarget` on a wrapped table; version restore is covered
@@ -2536,8 +2543,7 @@ on a physical 32-bit Windows installation.
   without an administrator prompt, with Start-menu and uninstall entries that
   the uninstaller removes again; install, launch, close, and silent uninstall
   passed on Windows 11 x64. The build now signs and verifies every shipped
-  binary when a certificate or cloud signer is configured, and the release
-  workflow signs when its secrets are set; see `docs/code-signing.md`. Still
+  binary when a certificate or cloud signer is configured. Still
   open: obtaining the certificate itself (SignPath Foundation application or
   Azure identity validation), an upgrade-in-place check, the `.inkdown`
   Explorer association, and a run on Windows 10.
@@ -2670,49 +2676,4 @@ user impact; none of them blocks the current native build.
 - [ ] Open an exported PDF in a Linux viewer (Evince, Okular, Firefox) and check
       pagination, embedded images, vector charts and Mermaid flowcharts.
 - [ ] Verify font discovery on Fedora, Debian/Ubuntu and Arch.
-
-## Web edition
-
-
-Parity gaps and follow-up work for `inkdown-web`. The browser edition renders
-the same document model but does not reproduce native filesystem and canvas
-interactions.
-
-### Ink and freeform canvas
-
-- [ ] W-001 Add pen, highlighter, eraser, shape, lasso, and text-box authoring.
-      Existing drawings and text boxes render as SVG cards, but cannot be edited
-      in the browser.
-- [ ] W-002 Lay figures out at their stored page coordinates instead of flowing
-      them after the prose. This keeps reading order but changes the Mac page
-      composition.
-- [ ] W-003 Add page zoom and the Mac's page-size/preview modes to the web
-      workspace.
-
-### Files and export
-
-- [ ] W-004 Add PDF export (the Mac app uses native typesetting; the web app
-      currently exports Markdown, HTML, `.inkdown`, and text).
-- [ ] W-005 Add a directory-backed vault using the File System Access API where
-      available, keeping `localStorage` as the fallback.
-- [ ] W-006 Import and export companion folders (backups, templates, version
-      history) rather than a single `.inkdown` file with embedded assets.
-
-### Editing
-
-- [ ] W-007 Add the Mac's native LaTeX typesetting preview; KaTeX currently
-      approximates it and exports preserve TeX source.
-- [ ] W-008 Add drag handles for figure cards (move, resize, reorder) instead of
-      insertion order only.
-- [ ] W-009 Add table cell editing and image replacement from the preview.
-
-### Platform polish
-
-- [ ] W-010 Add a service worker/offline install path and verify the exported
-      HTML in Safari and Firefox.
-- [ ] W-011 Add automated browser tests (Playwright) for paste, file download,
-      drag interaction, and responsive layouts; jsdom currently covers startup
-      and dialog wiring only.
-- [ ] W-012 Add a storage-usage warning and guided migration when `localStorage`
-      approaches its quota.
 

@@ -2,7 +2,7 @@
 
 **A local-first mathematical notebook.** Markdown, LaTeX math, live function graphs, 14 chart types, images, and vector ink share one continuous, zoomable page. Notes autosave as portable `.inkdown` JSON, with version history, vault-wide search, and export.
 
-Inkdown is a native desktop app on macOS, Windows, and Linux, with a TypeScript browser edition as well. There is no account, cloud service, telemetry, or network requirement for writing. An experimental Rust + Slint rewrite of the macOS app lives in `inkdown-mac-rs/`.
+Inkdown is a native desktop app on macOS, Windows, and Linux. There is no account, cloud service, telemetry, or network requirement for writing.
 
 [![Download for macOS](https://img.shields.io/badge/Download%20for%20macOS-v0.1.0-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.0/Inkdown-0.1.0-macOS.dmg)
 [![Download for Windows](https://img.shields.io/badge/Download%20for%20Windows-v0.1.2-2F6B4F?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/OliverWellstead/Inkdown/releases)
@@ -16,12 +16,10 @@ Inkdown is a native desktop app on macOS, Windows, and Linux, with a TypeScript 
 | Edition | Stack | Status | Guide |
 | --- | --- | --- | --- |
 | macOS | Swift 6, SwiftUI, AppKit, Core Text, SwiftMath | Live Build, V0.1.0 | [macOS edition](#macos-edition) |
-| macOS (Rust/Slint) | Rust, Slint, tiny-skia, shared Rust core | Experimental | [Rust/Slint edition](#macos-rustslint-edition-experimental) |
 | Windows | C# 12, .NET 8, Avalonia 11, SkiaSharp | Released, V0.1.2 (x64, x86) | [Download](#windows-edition) |
 | Linux | Rust, egui/eframe, OpenGL | under development | [Linux edition](#linux-edition) |
-| Web | TypeScript, Vite, KaTeX, Mermaid | under development | [Web edition](#web-edition) |
 
-Each edition uses the same `.inkdown` document shape. Vaults can move between the macOS, Windows, and Linux apps without conversion.
+Each edition uses the same `.inkdown` document shape. Vaults can move between the macOS, Windows, and Linux apps without conversion. The browser edition and the experimental Rust/Slint macOS rewrite were removed from this repository; see [CHANGELOG.md](CHANGELOG.md).
 
 ## What it does
 
@@ -40,11 +38,9 @@ Each edition uses the same `.inkdown` document shape. Vaults can move between th
 
 ```text
 inkdown-mac/        Full Swift app and reference implementation
-inkdown-mac-rs/     Experimental Rust/Slint rewrite of the macOS app
+inkdown-mac/Backend/ Rust vault backend used by the macOS app
 inkdown-windows/    Native .NET/Avalonia port
 inkdown-linux/      Native Rust/egui port
-inkdown-web/        TypeScript browser app and local-first store
-demo/               Self-contained feature-tour vault for testing
 build/              Build output, including the Windows installer payloads (generated)
 release/            Zips, installer, and checksums ready to upload (generated)
 archive/            Parked copies of old downloads
@@ -98,22 +94,6 @@ Control cannot stage, commit, or switch branches. The project tree stops after
 Markdown files open as plain text in this editor (the note canvas remains the
 Markdown editor for `.inkdown` notes).
 
-## macOS Rust/Slint edition (experimental)
-
-`inkdown-mac-rs/` is an experimental Rust rewrite of the macOS app built with [Slint](https://slint.dev). It reuses the shared `inkdown-linux/crates/inkdown-core` model and storage layer, so it reads and writes the same `.inkdown` vaults, but replaces the Swift interface with one Slint window and a custom `tiny-skia` page renderer.
-
-Requirements: macOS 14 or newer and Rust 1.80 or newer. Slint uses the native window and AppKit text input; there is no web view or JavaScript runtime.
-
-```bash
-cd inkdown-mac-rs
-cargo build --release
-./target/release/inkdown-slint
-```
-
-The default vault is `~/Documents/Inkdown`; `INKDOWN_VAULT` and `INKDOWN_SETTINGS` override the vault and settings path for testing. Notes, folders, tags, favourites, search, outline, backlinks, trash, version history, charts, graphs, ink, text boxes, images, and Markdown/HTML/PDF export are wired. Page rendering is bitmap-based: Markdown, tables, callouts, code, charts, graphs, and ink are painted at 2× and scaled with page zoom.
-
-This port is deliberately partial and does not replace the Swift app yet. Image Markup, the code workspace, templates, daily notes, the note graph, replace across notes, colour-vision palettes, and full reading-aid typography are not implemented. The chart and graph editors expose a core subset of their macOS counterparts, and there is no app bundle, code signing, or notarised release. The remaining gaps are tracked in [TODO.md](TODO.md).
-
 ## Windows edition
 
 Requirements: Windows 10 1809 or newer, or Windows 11, on x64 or x86 (32-bit). For development, the .NET 8 SDK (Visual Studio 2022 or the SDK alone). Both published architectures are self-contained, so the application needs no installed runtime.
@@ -133,7 +113,7 @@ It runs without prompts: x64 Release build, x86 Release build, core tests, keybo
 ### What only you can do
 
 - If you launch the unsigned installer from Explorer, SmartScreen shows "Windows protected your PC"; choose **More info → Run anyway**.
-- Free code signing: the release workflow is already wired for SignPath Foundation. The repository owner applies at [signpath.org/apply](https://signpath.org/apply) (identity + MFA), then adds the variables listed in [docs/code-signing.md](docs/code-signing.md); tagged builds sign automatically from then on. This account needs write access before it can push the workflow.
+- To produce a signed build, pass a certificate thumbprint or cloud-signer command to `scripts/build-installer.ps1`, or set the `INKDOWN_SIGN_*` variables; the script signs and verifies every shipped binary.
 - Pushing or publishing needs GitHub write access for your account.
 
 The default vault is `%USERPROFILE%\Documents\Inkdown`; `settings.json` and `session.json` live under `%APPDATA%\Inkdown`. Images are in `images/`, and trash, templates, backups, and version history live in hidden `.trash`, `.templates`, `.backups`, and `.versions` folders inside the vault.
@@ -162,52 +142,28 @@ The default vault is `$INKDOWN_VAULT` if set, otherwise `~/Documents/Inkdown`. A
 
 Known limits: PDFs use the base-14 fonts, so text outside WinAnsi appears as `?`, and mathematics is written as readable linear text. Mermaid source is shown with a clear notice. Raw HTML is sanitised and shown as text, and PDF/audio/video attachments are not embedded. Ink lasso, grouping, snapping, and eraser splitting are absent. There is no screen-reader bridge in egui. The AppImage has not been built or launched on Linux.
 
-## Web edition
-
-```bash
-cd inkdown-web
-npm install
-npm run dev       # development server
-npm run build     # typecheck and build dist/
-npm run preview   # serve the production build
-npm test          # vitest: core parser/renderer/math/library and UI smoke tests
-```
-
-The web edition ports the macOS core model and rendering rules, not a screenshot of the app. It reads and writes the same `.inkdown` JSON document shape used by `inkdown-mac`. Notes and pasted images live in browser `localStorage`, with export/import for files.
-
-Deliberate differences from the macOS app: the freeform canvas becomes a responsive column. Ink drawings and text boxes are displayed, not authored; the pen/highlighter/lasso tools remain macOS-only. Filesystem folders, PDF export, and native LaTeX typesetting are not reproduced. Math is rendered with KaTeX in the app and preserved as TeX source in exported HTML.
-
 ## Notes format
 
-The default vault is `~/Documents/Inkdown` on macOS and Linux and `%USERPROFILE%\Documents\Inkdown` on Windows. Each note is a readable JSON `.inkdown` file; images, backups, templates, trash, and version history live in hidden folders alongside it. The web edition stores the same document shape in browser `localStorage`.
+The default vault is `~/Documents/Inkdown` on macOS and Linux and `%USERPROFILE%\Documents\Inkdown` on Windows. Each note is a readable JSON `.inkdown` file; images, backups, templates, trash, and version history live in hidden folders alongside it.
 
 ## Testing
 
 | Edition | Command |
 | --- | --- |
 | macOS | `bash scripts/test.sh` from `inkdown-mac/` |
-| macOS (Rust/Slint) | `cargo build` from `inkdown-mac-rs/` (no automated tests yet) |
 | Windows | `dotnet test tests/Inkdown.Core.Tests/Inkdown.Core.Tests.csproj` from `inkdown-windows/` |
 | Linux | `cargo test -p inkdown-core` from `inkdown-linux/` |
-| Web | `npm test` from `inkdown-web/` (Vitest) |
 
 ## Status
 
-The macOS app is the reference implementation. Windows and Linux are native ports with parity gaps tracked in [TODO.md](TODO.md); neither has been validated on its target operating system in this workspace. The browser edition in `inkdown-web/` builds, typechecks, and passes its Vitest suite; its remaining parity gaps are tracked in [TODO.md](TODO.md). The experimental Rust/Slint macOS rewrite in `inkdown-mac-rs/` builds and launches, but remains feature-incomplete and has no automated tests yet.
+The macOS app is the reference implementation. Windows and Linux are native ports with parity gaps tracked in [TODO.md](TODO.md). Windows has been exercised on Windows 11 x64 and x86 under WOW64; Linux has not been built or launched on Linux in this workspace. The browser edition and the experimental Rust/Slint macOS rewrite were removed from the repository; their history is retained in [CHANGELOG.md](CHANGELOG.md).
 
-## Code signing policy
+## Code signing
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-Windows builds are produced by this repository's CI and signed there, never by hand from an unverified build. The roles (author, reviewer, approver), the build process, and the privacy statement are in [docs/code-signing-policy.md](docs/code-signing-policy.md); [docs/code-signing.md](docs/code-signing.md) explains how a certificate is obtained and how the build applies it, and [docs/signpath-checklist.md](docs/signpath-checklist.md) is the ordered checklist for activating the free SignPath Foundation signing that is already wired into the release workflow.
+Release builds are unsigned by default. macOS packaging accepts `DEVELOPER_ID_APPLICATION` and `NOTARY_PROFILE` to sign, harden, notarise, and staple the app and disk image. The Windows installer script accepts `-SignTool`/`-Certificate` or the `INKDOWN_SIGN_*` variables to Authenticode-sign every shipped binary and verify the result. No signing credentials are stored in this repository.
 
 ## Documentation
 
-- [demo/](demo/) — a self-contained vault whose feature tour exercises every object type.
-- [wiki/](wiki/) — a guided wiki covering setup, features, architecture, builds, releases and measured performance.
-- [docs/code-signing.md](docs/code-signing.md) — how to get a code-signing certificate and sign a release.
-- [docs/code-signing-policy.md](docs/code-signing-policy.md) — signing roles, build process, and privacy statement.
-- [docs/signpath-checklist.md](docs/signpath-checklist.md) — owner steps to apply, configure, release and verify free SignPath signing.
 - [CHANGELOG.md](CHANGELOG.md) — release history for every edition.
 - [TODO.md](TODO.md) — outstanding work and known gaps, grouped by edition.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — contributor and agent guidelines.
