@@ -39,6 +39,8 @@ export struct RenderRow {
     level: int,
     has-image: bool,
     image: image,
+    paragraph-id: string,
+    first: bool,
 }
 
 export struct TabRow {
@@ -85,6 +87,112 @@ export struct PropertyRow {
 
 export struct TemplateRow {
     name: string,
+}
+
+export struct CanvasItemRow {
+    id: string,
+    kind: string,
+    label: string,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    selected: bool,
+    locked: bool,
+    has-image: bool,
+    image: image,
+}
+
+component CanvasItemView inherits Rectangle {
+    in property <CanvasItemRow> item;
+    in property <bool> dark: false;
+    callback selected(string);
+    callback drag-started(string);
+    callback dragged(string, float, float);
+    callback resized(string, float, float);
+
+    property <length> last-x;
+    property <length> last-y;
+    property <bool> dragging;
+    property <length> last-width;
+    property <length> last-height;
+    property <bool> resizing;
+
+    x: item.x;
+    y: item.y;
+    width: max(24px, item.width);
+    height: max(18px, item.height);
+    border-width: item.selected ? 2px : 1px;
+    border-color: item.selected ? #2f6b4f : (root.dark ? #3a3830 : #d8d2c4);
+    background: root.dark ? #26241f : #f0ebdf;
+    border-radius: 4px;
+
+    if item.has-image : Image {
+        source: item.image;
+        image-fit: contain;
+    }
+    if !item.has-image : Text {
+        text: item.label;
+        font-size: 10px;
+        color: root.dark ? #d8d4c8 : #4a463d;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    if item.locked : Text {
+        text: "lock";
+        font-size: 8px;
+        color: #b07d2b;
+        x: 3px;
+        y: 2px;
+    }
+
+    move-touch := TouchArea {
+        moved => {
+            if (move-touch.pressed) {
+                if (!root.dragging) {
+                    root.dragging = true;
+                    root.last-x = move-touch.mouse-x;
+                    root.last-y = move-touch.mouse-y;
+                    root.drag-started(root.item.id);
+                } else {
+                    root.dragged(root.item.id, (move-touch.mouse-x - root.last-x) / 1px, (move-touch.mouse-y - root.last-y) / 1px);
+                    root.last-x = move-touch.mouse-x;
+                    root.last-y = move-touch.mouse-y;
+                }
+            } else {
+                root.dragging = false;
+            }
+        }
+        clicked => { root.selected(root.item.id); }
+    }
+
+    if item.selected && !item.locked : Rectangle {
+        x: parent.width - 10px;
+        y: parent.height - 10px;
+        width: 10px;
+        height: 10px;
+        background: #2f6b4f;
+        border-radius: 2px;
+        resize-touch := TouchArea {
+            moved => {
+                if (resize-touch.pressed) {
+                    if (!root.resizing) {
+                        root.resizing = true;
+                        root.last-width = resize-touch.mouse-x;
+                        root.last-height = resize-touch.mouse-y;
+                    } else {
+                        root.resized(root.item.id, (resize-touch.mouse-x - root.last-width) / 1px, (resize-touch.mouse-y - root.last-height) / 1px);
+                        root.last-width = resize-touch.mouse-x;
+                        root.last-height = resize-touch.mouse-y;
+                    }
+                } else {
+                    root.resizing = false;
+                }
+            }
+        }
+    }
 }
 
 export struct GraphNodeRow {
@@ -236,6 +344,8 @@ export component AppWindow inherits Window {
     in-out property <[RenderRow]> render-rows;
     in-out property <[TabRow]> tabs;
     in-out property <bool> preview-mode: false;
+    in-out property <string> editing-paragraph;
+    in-out property <string> editing-text;
     in-out property <string> active-id;
     in-out property <string> active-title;
     in-out property <string> active-folder;
@@ -281,6 +391,10 @@ export component AppWindow inherits Window {
     in-out property <bool> show-templates: false;
     in-out property <string> template-name;
     in-out property <float> zoom: 1.0;
+    in-out property <[CanvasItemRow]> canvas-items;
+    in-out property <bool> show-canvas: false;
+    in-out property <string> canvas-selected;
+    in-out property <string> canvas-info;
 
     callback open-note(string);
     callback close-tab(string);
@@ -357,6 +471,22 @@ export component AppWindow inherits Window {
     callback zoom-in();
     callback zoom-out();
     callback zoom-reset();
+    callback edit-paragraph(string);
+    callback editing-text-edited(string);
+    callback finish-editing();
+    callback open-canvas();
+    callback close-canvas();
+    callback select-canvas-item(string);
+    callback begin-canvas-drag(string);
+    callback drag-canvas-item(string, float, float);
+    callback resize-canvas-item(string, float, float);
+    callback delete-canvas-item();
+    callback duplicate-canvas-item();
+    callback toggle-canvas-lock();
+    callback canvas-layer-up();
+    callback canvas-layer-down();
+    callback canvas-undo();
+    callback canvas-redo();
 
     VerticalLayout {
         // Top bar
@@ -565,6 +695,7 @@ export component AppWindow inherits Window {
                         Button { text: root.active-pinned ? "Unpin" : "Pin"; clicked => { root.toggle-pin(); } }
                         Button { text: "Duplicate"; clicked => { root.duplicate-note(); } }
                         Button { text: "Versions"; clicked => { root.open-versions(); } }
+                        Button { text: "Canvas"; clicked => { root.open-canvas(); } }
                         Button { text: "Properties"; clicked => { root.open-properties(); } }
                         Button { text: "Outline"; clicked => { root.open-outline(); } }
                         Button { text: "Links"; clicked => { root.open-backlinks(); } }
@@ -580,12 +711,46 @@ export component AppWindow inherits Window {
                             spacing: 4px;
                             if root.preview-mode : VerticalLayout {
                                 spacing: 2px;
-                                for line in root.render-rows : RenderLine {
-                                    entry: line;
-                                    dark: root.dark;
-                                    reading-aid: root.setting-reading-aid;
-                                    high-contrast: root.setting-high-contrast;
-                                    zoom: root.zoom;
+                                for line in root.render-rows : VerticalLayout {
+                                    if line.first && line.paragraph-id == root.editing-paragraph : VerticalLayout {
+                                        spacing: 4px;
+                                        TextEdit {
+                                            text: root.editing-text;
+                                            wrap: word-wrap;
+                                            font-size: 15px * root.zoom;
+                                            min-height: 90px;
+                                            edited(text) => { root.editing-text-edited(text); }
+                                        }
+                                        HorizontalLayout {
+                                            Rectangle { horizontal-stretch: 1; }
+                                            Button { text: "Done"; clicked => { root.finish-editing(); } }
+                                        }
+                                    }
+                                    if line.paragraph-id != root.editing-paragraph : HorizontalLayout {
+                                        RenderLine {
+                                            entry: line;
+                                            dark: root.dark;
+                                            reading-aid: root.setting-reading-aid;
+                                            high-contrast: root.setting-high-contrast;
+                                            zoom: root.zoom;
+                                        }
+                                        if line.first : Rectangle {
+                                            width: 36px;
+                                            height: 18px;
+                                            border-radius: 4px;
+                                            background: edit-touch.has-hover ? (root.dark ? #3a3830 : #e8e2d4) : transparent;
+                                            Text {
+                                                text: "edit";
+                                                font-size: 9px;
+                                                color: root.dark ? #8f8a7c : #8a8578;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            edit-touch := TouchArea {
+                                                clicked => { root.edit-paragraph(line.paragraph-id); }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             if !root.preview-mode : VerticalLayout {
@@ -672,6 +837,75 @@ export component AppWindow inherits Window {
                     vertical-alignment: center;
                     horizontal-alignment: right;
                     overflow: elide;
+                }
+            }
+        }
+    }
+
+    // Canvas editor overlay
+    if root.show-canvas : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000066;
+
+        Rectangle {
+            width: 820px;
+            height: 640px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                HorizontalLayout {
+                    Text {
+                        text: "Canvas";
+                        font-size: 16px;
+                        font-weight: 700;
+                        color: root.dark ? #ece8dc : #2f2d28;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Text {
+                        text: root.canvas-info;
+                        font-size: 10px;
+                        color: root.dark ? #8f8a7c : #8a8578;
+                        vertical-alignment: center;
+                    }
+                }
+                Rectangle {
+                    height: 470px;
+                    background: root.dark ? #1d1c19 : #fffdf8;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: root.dark ? #3a3830 : #e2dccd;
+                    clip: true;
+
+                    for item in root.canvas-items : CanvasItemView {
+                        item: item;
+                        dark: root.dark;
+                        selected(id) => { root.select-canvas-item(id); }
+                        drag-started(id) => { root.begin-canvas-drag(id); }
+                        dragged(id, dx, dy) => { root.drag-canvas-item(id, dx, dy); }
+                        resized(id, dx, dy) => { root.resize-canvas-item(id, dx, dy); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    Button { text: "Undo"; clicked => { root.canvas-undo(); } }
+                    Button { text: "Redo"; clicked => { root.canvas-redo(); } }
+                    Button { text: "Duplicate"; clicked => { root.duplicate-canvas-item(); } }
+                    Button { text: "Delete"; clicked => { root.delete-canvas-item(); } }
+                    Button { text: "Lock"; clicked => { root.toggle-canvas-lock(); } }
+                    Button { text: "Back"; clicked => { root.canvas-layer-down(); } }
+                    Button { text: "Front"; clicked => { root.canvas-layer-up(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Close"; clicked => { root.close-canvas(); } }
                 }
             }
         }

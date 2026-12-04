@@ -2674,6 +2674,7 @@ Slint app covers the list below.
 - [ ] Rendered page view: headings, lists, callouts, code, images, maths and
       floating canvas objects render; tables still show their Markdown source
       and complex TeX falls back to Unicode approximations.
+- [x] Inline block editing from the read preview.
 - [ ] Rich editor: inline styling, task toggles, table cell editing, and
       image replacement.
 - [x] Tabs and per-vault session restoration, sharing the egui session shape.

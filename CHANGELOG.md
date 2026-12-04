@@ -574,6 +574,9 @@ were withdrawn.
   page zoom, and command-line opening of a note or vault. Markdown tables
   are aligned into readable columns in the read view. The egui edition
   remains the packaged build while the Slint port reaches parity.
+- Slint edition: inline block editing from the read preview, and a canvas
+  editor with selection, 8-point snapping, drag, resize, lock, layer order,
+  duplicate, delete and undo/redo for floating objects.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard
