@@ -590,13 +590,76 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     has_image: false,
                     image: slint::Image::default(),
                 }),
-                Block::Table { raw, .. } => rows.push(RenderRow {
-                    kind: "table".into(),
-                    text: raw.into(),
-                    level: 0,
-                    has_image: false,
-                    image: slint::Image::default(),
-                }),
+                Block::Table {
+                    headers,
+                    rows: table_rows,
+                    ..
+                } => {
+                    let columns = headers
+                        .len()
+                        .max(table_rows.iter().map(Vec::len).max().unwrap_or(0));
+                    let mut widths = vec![0usize; columns];
+                    for (index, header) in headers.iter().enumerate() {
+                        widths[index] = widths[index].max(inline_source(header).chars().count());
+                    }
+                    for row in &table_rows {
+                        for (index, cell) in row.iter().enumerate() {
+                            widths[index] = widths[index].max(inline_source(cell).chars().count());
+                        }
+                    }
+                    for width in &mut widths {
+                        *width = (*width).clamp(3, 40);
+                    }
+                    let format_row = |cells: &[String]| -> String {
+                        (0..columns)
+                            .map(|index| {
+                                let width = widths[index];
+                                let text = cells.get(index).cloned().unwrap_or_default();
+                                if text.chars().count() > width {
+                                    let mut clipped: String =
+                                        text.chars().take(width.saturating_sub(3)).collect();
+                                    clipped.push_str("...");
+                                    clipped
+                                } else {
+                                    format!("{text:<width$}")
+                                }
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" | ")
+                    };
+                    let header_cells: Vec<String> =
+                        headers.iter().map(|header| inline_source(header)).collect();
+                    rows.push(RenderRow {
+                        kind: "table".into(),
+                        text: format_row(&header_cells).into(),
+                        level: 0,
+                        has_image: false,
+                        image: slint::Image::default(),
+                    });
+                    rows.push(RenderRow {
+                        kind: "table".into(),
+                        text: widths
+                            .iter()
+                            .map(|width| "-".repeat(*width))
+                            .collect::<Vec<_>>()
+                            .join("-+-")
+                            .into(),
+                        level: 0,
+                        has_image: false,
+                        image: slint::Image::default(),
+                    });
+                    for row in table_rows {
+                        let cells: Vec<String> =
+                            row.iter().map(|cell| inline_source(cell)).collect();
+                        rows.push(RenderRow {
+                            kind: "table".into(),
+                            text: format_row(&cells).into(),
+                            level: 0,
+                            has_image: false,
+                            image: slint::Image::default(),
+                        });
+                    }
+                }
                 Block::Image { alt, source } => {
                     let image = load_image(repo, &source);
                     rows.push(RenderRow {
