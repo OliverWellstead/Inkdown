@@ -9,7 +9,7 @@ slint::include_modules!();
 mod render;
 
 use inkdown_core::markdown::{self, Block};
-use inkdown_core::models::{CanvasDocument, CanvasItem, CanvasPageSize, ItemKind};
+use inkdown_core::models::{CanvasDocument, CanvasItem, CanvasPageSize, ImageData, ItemKind};
 use inkdown_core::note_graph;
 use inkdown_core::repository::{NotesRepository, StoredDocument};
 use inkdown_core::search::{self, SearchHit};
@@ -37,6 +37,29 @@ struct LoadedNote {
 struct SessionState {
     tabs: Vec<Uuid>,
     active: Option<Uuid>,
+}
+
+enum MarkupTarget {
+    CanvasImage(Uuid),
+    ParagraphImage { paragraph: Uuid, source: String },
+}
+
+struct MarkupState {
+    target: MarkupTarget,
+    original: image::DynamicImage,
+    current: image::DynamicImage,
+}
+
+#[derive(Clone, Copy)]
+enum MarkupOp {
+    RotateLeft,
+    RotateRight,
+    FlipHorizontal,
+    FlipVertical,
+    Brighter,
+    Darker,
+    MoreContrast,
+    LessContrast,
 }
 
 struct AppState {
@@ -78,6 +101,7 @@ struct AppState {
     pending_image_target: Option<Uuid>,
     undo_stack: Vec<CanvasDocument>,
     redo_stack: Vec<CanvasDocument>,
+    markup: Option<MarkupState>,
 }
 
 const CANVAS_WIDTH: f64 = 788.0;
@@ -220,6 +244,7 @@ impl AppState {
             pending_image_target: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            markup: None,
         }
     }
 
@@ -519,6 +544,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     first: false,
                     task_index: -1,
                     checked: false,
+                    image_source: "".into(),
                 }),
                 Block::Paragraph(text) => rows.push(RenderRow {
                     kind: "text".into(),
@@ -530,6 +556,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     first: false,
                     task_index: -1,
                     checked: false,
+                    image_source: "".into(),
                 }),
                 Block::BulletList(items) => {
                     for item in items {
@@ -550,6 +577,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                             first: false,
                             task_index: -1,
                             checked: false,
+                            image_source: "".into(),
                         });
                         if let Some(is_checked) = checked {
                             if let Some(row) = rows.last_mut() {
@@ -583,6 +611,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                             first: false,
                             task_index: -1,
                             checked: false,
+                            image_source: "".into(),
                         });
                         if let Some(is_checked) = checked {
                             if let Some(row) = rows.last_mut() {
@@ -603,6 +632,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     first: false,
                     task_index: -1,
                     checked: false,
+                    image_source: "".into(),
                 }),
                 Block::Callout {
                     kind, title, text, ..
@@ -626,6 +656,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     first: false,
                     task_index: -1,
                     checked: false,
+                    image_source: "".into(),
                 }),
                 Block::Code { language, content } => rows.push(RenderRow {
                     kind: "code".into(),
@@ -643,6 +674,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     first: false,
                     task_index: -1,
                     checked: false,
+                    image_source: "".into(),
                 }),
                 Block::Rule => rows.push(RenderRow {
                     kind: "text".into(),
@@ -654,6 +686,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     first: false,
                     task_index: -1,
                     checked: false,
+                    image_source: "".into(),
                 }),
                 Block::Math(text) => rows.push(RenderRow {
                     kind: "math".into(),
@@ -665,6 +698,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     first: false,
                     task_index: -1,
                     checked: false,
+                    image_source: "".into(),
                 }),
                 Block::Table {
                     headers,
@@ -715,6 +749,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                         first: false,
                         task_index: -1,
                         checked: false,
+                        image_source: "".into(),
                     });
                     rows.push(RenderRow {
                         kind: "table".into(),
@@ -731,6 +766,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                         first: false,
                         task_index: -1,
                         checked: false,
+                        image_source: "".into(),
                     });
                     for row in table_rows {
                         let cells: Vec<String> =
@@ -745,6 +781,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                             first: false,
                             task_index: -1,
                             checked: false,
+                            image_source: "".into(),
                         });
                     }
                 }
@@ -760,6 +797,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                         first: false,
                         task_index: -1,
                         checked: false,
+                        image_source: source.into(),
                     });
                 }
                 Block::Embed(source) => rows.push(RenderRow {
@@ -772,6 +810,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     first: false,
                     task_index: -1,
                     checked: false,
+                    image_source: "".into(),
                 }),
                 Block::Mermaid(source) => rows.push(RenderRow {
                     kind: "code".into(),
@@ -783,6 +822,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     first: false,
                     task_index: -1,
                     checked: false,
+                    image_source: "".into(),
                 }),
                 Block::Html(source) => rows.push(RenderRow {
                     kind: "code".into(),
@@ -794,6 +834,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     first: false,
                     task_index: -1,
                     checked: false,
+                    image_source: "".into(),
                 }),
                 Block::Footnote { id, text } => rows.push(RenderRow {
                     kind: "text".into(),
@@ -805,6 +846,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     first: false,
                     task_index: -1,
                     checked: false,
+                    image_source: "".into(),
                 }),
             }
         }
@@ -819,6 +861,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                 first: false,
                 task_index: -1,
                 checked: false,
+                image_source: "".into(),
             });
         }
         for (offset, row) in rows[start..].iter_mut().enumerate() {
@@ -2125,6 +2168,194 @@ fn replace_canvas_image(ui: &AppWindow, state: &mut AppState, id: Uuid, path: &P
     }
 }
 
+fn to_slint_image(image: &image::DynamicImage) -> slint::Image {
+    let rgba = image.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    let buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+        rgba.as_raw(),
+        width,
+        height,
+    );
+    slint::Image::from_rgba8(buffer)
+}
+
+fn open_markup(
+    ui: &AppWindow,
+    state: &mut AppState,
+    target: MarkupTarget,
+    path: &Path,
+    title: &str,
+) {
+    let Ok(image) = image::open(path) else {
+        state.set_status("Could not open that image");
+        refresh_chrome(ui, state);
+        return;
+    };
+    ui.set_markup_image(to_slint_image(&image));
+    ui.set_markup_title(title.into());
+    state.markup = Some(MarkupState {
+        target,
+        original: image.clone(),
+        current: image,
+    });
+    ui.set_show_markup(true);
+}
+
+fn open_markup_paragraph(ui: &AppWindow, state: &mut AppState, paragraph: Uuid, source: &str) {
+    let Some(path) = state.repo.resolve_image(source) else {
+        state.set_status("Image not found in the vault");
+        refresh_chrome(ui, state);
+        return;
+    };
+    open_markup(
+        ui,
+        state,
+        MarkupTarget::ParagraphImage {
+            paragraph,
+            source: source.to_string(),
+        },
+        &path,
+        "Image markup",
+    );
+}
+
+fn open_markup_canvas(ui: &AppWindow, state: &mut AppState) {
+    let Some(id) = state.canvas_selected else {
+        state.set_status("Select an image first");
+        refresh_chrome(ui, state);
+        return;
+    };
+    let file_name = {
+        let Some(note) = state.active_note() else {
+            return;
+        };
+        let Some(item) = note.document.item(id) else {
+            return;
+        };
+        let Some(data) = item.image_data() else {
+            state.set_status("Select an image first");
+            refresh_chrome(ui, state);
+            return;
+        };
+        data.file_name.clone()
+    };
+    let Some(path) = state.repo.resolve_image(&file_name) else {
+        state.set_status("Image not found in the vault");
+        refresh_chrome(ui, state);
+        return;
+    };
+    open_markup(
+        ui,
+        state,
+        MarkupTarget::CanvasImage(id),
+        &path,
+        "Image markup",
+    );
+}
+
+fn adjust_pixels(
+    image: &image::DynamicImage,
+    brightness: i32,
+    contrast: f32,
+) -> image::DynamicImage {
+    let mut rgba = image.to_rgba8();
+    for pixel in rgba.pixels_mut() {
+        for channel in 0..3 {
+            let value = pixel[channel] as f32;
+            let adjusted = (value - 128.0) * contrast + 128.0 + brightness as f32;
+            pixel[channel] = adjusted.clamp(0.0, 255.0) as u8;
+        }
+    }
+    image::DynamicImage::ImageRgba8(rgba)
+}
+
+fn apply_markup(ui: &AppWindow, state: &mut AppState, op: MarkupOp) {
+    let Some(markup) = state.markup.as_mut() else {
+        return;
+    };
+    markup.current = match op {
+        MarkupOp::RotateLeft => markup.current.rotate270(),
+        MarkupOp::RotateRight => markup.current.rotate90(),
+        MarkupOp::FlipHorizontal => markup.current.fliph(),
+        MarkupOp::FlipVertical => markup.current.flipv(),
+        MarkupOp::Brighter => adjust_pixels(&markup.current, 18, 1.0),
+        MarkupOp::Darker => adjust_pixels(&markup.current, -18, 1.0),
+        MarkupOp::MoreContrast => adjust_pixels(&markup.current, 0, 1.12),
+        MarkupOp::LessContrast => adjust_pixels(&markup.current, 0, 0.88),
+    };
+    ui.set_markup_image(to_slint_image(&markup.current));
+}
+
+fn markup_reset(ui: &AppWindow, state: &mut AppState) {
+    let Some(markup) = state.markup.as_mut() else {
+        return;
+    };
+    markup.current = markup.original.clone();
+    ui.set_markup_image(to_slint_image(&markup.current));
+}
+
+fn markup_cancel(ui: &AppWindow, state: &mut AppState) {
+    state.markup = None;
+    ui.set_show_markup(false);
+}
+
+fn markup_save(ui: &AppWindow, state: &mut AppState) {
+    let Some(markup) = state.markup.take() else {
+        return;
+    };
+    let Some(active) = state.active else { return };
+    let mut bytes = Vec::new();
+    let mut cursor = std::io::Cursor::new(&mut bytes);
+    if markup
+        .current
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .is_err()
+    {
+        state.set_status("Could not encode the image");
+        refresh_chrome(ui, state);
+        return;
+    }
+    let file_name = format!("markup-{}.png", Uuid::new_v4());
+    match state.repo.save_image(&file_name, &bytes) {
+        Ok(stored) => {
+            match markup.target {
+                MarkupTarget::CanvasImage(id) => {
+                    if let Some(note) = state.note_by_id_mut(active) {
+                        if let Some(item) = note.document.item_mut(id) {
+                            let alt = item
+                                .image_data()
+                                .map(|data| data.alt_text.clone())
+                                .unwrap_or_default();
+                            item.kind = ItemKind::image(ImageData {
+                                file_name: stored,
+                                alt_text: alt,
+                            });
+                        }
+                    }
+                }
+                MarkupTarget::ParagraphImage { paragraph, source } => {
+                    if let Some(note) = state.note_by_id_mut(active) {
+                        if let Some(item) = note.document.item_mut(paragraph) {
+                            if let Some(data) = item.paragraph_data_mut() {
+                                data.markdown = data.markdown.replace(&source, &stored);
+                            }
+                        }
+                    }
+                }
+            }
+            state.mark_dirty(active);
+            state.set_status("Image saved");
+            ui.set_show_markup(false);
+            refresh_all(ui, state);
+            refresh_canvas(ui, state);
+        }
+        Err(error) => {
+            state.set_status(format!("Image save failed: {error}"));
+            refresh_chrome(ui, state);
+        }
+    }
+}
+
 fn outline_rows(document: &CanvasDocument) -> Vec<OutlineRow> {
     let mut rows = Vec::new();
     for item in document.paragraphs_sorted() {
@@ -2691,6 +2922,65 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
             ui.set_path_prompt_title("Replace the selected image".into());
             ui.set_path_value("".into());
             ui.set_show_path_prompt(true);
+        }
+    });
+    ui.on_markup_paragraph({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |id, source| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Ok(id) = Uuid::parse_str(&id) else { return };
+            open_markup_paragraph(&ui, &mut state.borrow_mut(), id, source.as_str());
+        }
+    });
+    ui.on_open_canvas_markup({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            open_markup_canvas(&ui, &mut state.borrow_mut());
+        }
+    });
+    macro_rules! markup_handler {
+        ($callback:ident, $op:expr) => {{
+            let state = state.clone();
+            let weak = weak.clone();
+            ui.$callback(move || {
+                let Some(ui) = weak.upgrade() else { return };
+                apply_markup(&ui, &mut state.borrow_mut(), $op);
+            });
+        }};
+    }
+    markup_handler!(on_markup_rotate_left, MarkupOp::RotateLeft);
+    markup_handler!(on_markup_rotate_right, MarkupOp::RotateRight);
+    markup_handler!(on_markup_flip_horizontal, MarkupOp::FlipHorizontal);
+    markup_handler!(on_markup_flip_vertical, MarkupOp::FlipVertical);
+    markup_handler!(on_markup_brighter, MarkupOp::Brighter);
+    markup_handler!(on_markup_darker, MarkupOp::Darker);
+    markup_handler!(on_markup_more_contrast, MarkupOp::MoreContrast);
+    markup_handler!(on_markup_less_contrast, MarkupOp::LessContrast);
+    ui.on_markup_reset({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            markup_reset(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_markup_save({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            markup_save(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_markup_cancel({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            markup_cancel(&ui, &mut state.borrow_mut());
         }
     });
     ui.on_zoom_in({
@@ -3334,6 +3624,21 @@ mod tests {
         let edited = vault_signature(&folder);
         assert_ne!(created, edited);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn markup_adjustments_keep_dimensions_and_clamp_channels() {
+        let image = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            4,
+            3,
+            image::Rgba([200, 100, 50, 255]),
+        ));
+        let brighter = adjust_pixels(&image, 100, 1.0);
+        assert_eq!(brighter.width(), 4);
+        assert_eq!(brighter.height(), 3);
+        let pixel = brighter.to_rgba8().get_pixel(0, 0).0;
+        assert_eq!(pixel[0], 255);
+        assert_eq!(pixel[1], 200);
     }
 
     #[test]

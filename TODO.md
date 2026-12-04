@@ -2693,7 +2693,7 @@ Slint app covers the list below.
 - [x] Templates (save, open, delete), daily notes, page zoom and
       command-line opening of a note or vault.
 - [x] Canvas editor: selection, drag with 8-point snapping, resize, lock,
-      layer order, duplicate, delete and undo/redo.
+      layer order, duplicate, delete, undo/redo, and image add/replace.
 - [ ] Chart, graph, ink and text-box property editors.
 - [ ] Image markup editor (layers, blend modes, adjustments, brushes, text,
       crop, rotate, flip).
