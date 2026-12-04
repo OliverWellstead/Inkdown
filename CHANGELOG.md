@@ -600,6 +600,13 @@ were withdrawn.
   (`INKDOWN_HEADLESS`, `INKDOWN_SCREENSHOT_VIEW`, `INKDOWN_SCREENSHOT_OUT`)
   renders any view with the software renderer and writes a PNG without a
   display.
+- Slint edition: a design-review pass over the interface. Read prose is
+  serif, tables render as header-and-cell grids, maths converts nested
+  fractions, subscripts and superscripts, modals are centred with shadows and
+  tighter heights, selected states and danger actions are explicit, the note
+  toolbar is grouped, the canvas has a grid and captions, the file browser has
+  selection and a primary Open action, and the table editor edits individual
+  cells.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard
