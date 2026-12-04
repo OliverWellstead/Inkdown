@@ -10,6 +10,8 @@ set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
 
+bash scripts/build-backend.sh || exit 1
+
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/inkdown-tests.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 
