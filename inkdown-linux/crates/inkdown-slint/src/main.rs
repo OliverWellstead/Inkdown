@@ -8,6 +8,7 @@ slint::include_modules!();
 
 mod render;
 
+use inkdown_core::diff::{self, DiffKind};
 use inkdown_core::markdown::{self, Alignment, Block};
 use inkdown_core::math::CompiledExpr;
 use inkdown_core::models::{
@@ -3506,6 +3507,33 @@ fn capture_version(ui: &AppWindow, state: &mut AppState, label: &str) {
     refresh_chrome(ui, state);
 }
 
+fn select_version(ui: &AppWindow, state: &AppState, url: &str) {
+    let Some(active) = state.active else { return };
+    let Some(note) = state.note_by_id(active) else {
+        return;
+    };
+    let Ok(snapshot) = state.repo.document_at(Path::new(url)) else {
+        return;
+    };
+    let lines = diff::lines(&document_text(&snapshot), &document_text(&note.document));
+    let (added, removed) = diff::summary(&lines);
+    let rows: Vec<VersionDiffRow> = lines
+        .iter()
+        .take(500)
+        .map(|line| VersionDiffRow {
+            kind: match line.kind {
+                DiffKind::Equal => "equal",
+                DiffKind::Added => "added",
+                DiffKind::Removed => "removed",
+            }
+            .into(),
+            text: line.text.clone().into(),
+        })
+        .collect();
+    ui.set_version_diff(ModelRc::new(VecModel::from(rows)));
+    ui.set_version_diff_summary(format!("{added} added · {removed} removed").into());
+}
+
 fn restore_version(ui: &AppWindow, state: &mut AppState, url: &str) {
     let Some(active) = state.active else { return };
     match state.repo.document_at(Path::new(url)) {
@@ -4801,6 +4829,14 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
             capture_version(&ui, &mut state.borrow_mut(), label.as_str());
         }
     });
+    ui.on_select_version({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |url| {
+            let Some(ui) = weak.upgrade() else { return };
+            select_version(&ui, &state.borrow(), url.as_str());
+        }
+    });
     ui.on_restore_version({
         let state = state.clone();
         let weak = weak.clone();
@@ -5056,11 +5092,23 @@ fn apply_screenshot_view(ui: &AppWindow, state: &Rc<RefCell<AppState>>) {
         "versions" => {
             if let Some(active) = state.active {
                 if let Some(note) = state.note_by_id(active) {
+                    let mut snapshot = note.document.clone();
+                    if let Some(item) = snapshot.items.iter_mut().find(|item| item.is_paragraph()) {
+                        if let Some(paragraph) = item.paragraph_data_mut() {
+                            paragraph
+                                .markdown
+                                .push_str("\n\nThis paragraph only exists in the saved version.");
+                        }
+                    }
                     let store = VersionStore::new(state.repo.versions_dir());
-                    let _ = store.capture(&note.document, Some("Before rewrite"));
+                    let _ = store.capture(&snapshot, Some("Before rewrite"));
                 }
             }
             open_versions(ui, &mut state);
+            if let Some(snapshot) = state.versions.first() {
+                let url = snapshot.url.display().to_string();
+                select_version(ui, &state, &url);
+            }
         }
         "chart-editor" => {
             let mut target = None;
