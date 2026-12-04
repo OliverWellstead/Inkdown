@@ -17,7 +17,9 @@ The browser edition (`inkdown-web/`) and the experimental Rust/Slint macOS
 rewrite (`inkdown-mac-rs/`) were removed from the repository on 4 December 2026.
 Their open items are closed with the removal: **RS-01–RS-06** (Rust/Slint) and
 **W-001–W-012** (browser). `CHANGELOG.md` records what each edition shipped
-before removal; their sources remain in Git history.
+before removal; their sources remain in Git history. The Linux edition's Slint
+front end (`inkdown-linux/crates/inkdown-slint`) is a separate, active port and
+is tracked under *Slint port* below.
 
 ## macOS edition
 
@@ -2664,6 +2666,74 @@ user impact; none of them blocks the current native build.
       sets.
 - [ ] Background saves so a slow or network-mounted vault never stutters the UI.
 - [ ] Full TeX/SwiftMath coverage.
+
+### Slint port
+
+The new `inkdown-slint` crate reuses `inkdown-core` and is being brought up
+alongside the egui edition. The egui app stays the packaged build until the
+Slint app covers the list below.
+
+- [x] Slint shell: library sidebar, folder/tag filters, searchable note list,
+      status bar and delete confirmation.
+- [x] Per-paragraph editing with debounced autosave, note create, duplicate,
+      trash, favourite and pin.
+- [x] Markdown import, vault switching, Markdown/HTML/PDF export, and
+      persisted theme and sidebar preferences.
+- [ ] Rendered page view: headings, lists, callouts, code, images, maths and
+      floating canvas objects render; tables still show their Markdown source
+      and complex TeX falls back to Unicode approximations.
+- [x] Inline block editing from the read preview.
+- [x] Task checkbox toggling from the read preview.
+- [x] Table editor for headers, rows and columns.
+- [x] Inline image replacement through the image markup editor.
+- [x] Tabs and per-vault session restoration, sharing the egui session shape.
+- [x] Trash browser with restore, permanent delete and empty.
+- [x] Version history with labelled snapshots, line diff and restore.
+- [x] Search and replace, outline and backlinks panels.
+- [x] Note graph with wiki-link edges and clickable nodes.
+- [x] Settings for autosave, reading aid, high contrast and reduced
+      transparency, plus a frontmatter and page-size properties inspector.
+- [x] Image blocks and image cards rendered from the vault.
+- [x] Graph, chart and ink previews drawn by a software rasteriser into the
+      canvas cards.
+- [x] Inline and display mathematics typeset through the core TeX-to-Unicode
+      conversion.
+- [x] Templates (save, open, delete), daily notes, page zoom and
+      command-line opening of a note or vault.
+- [x] Canvas editor: selection, drag with 8-point snapping, resize, lock,
+      layer order, duplicate, delete, undo/redo, and image add/replace.
+- [x] Selected-object property field in the canvas for chart and graph
+      titles, text-box text, ink colour and image alt text.
+- [x] Chart editor: title, type, labels, axis labels, legend and log axes,
+      series name/values/colour, add and remove series.
+- [x] Graph editor: title, viewport, functions (expression, colour,
+      derivative, visibility), parameters, add and remove entries.
+- [ ] Ink tool editor.
+- [ ] Colour-vision palettes and interface scaling. The Slint UI colours are
+      not yet palette-driven, and Slint's scale factor is not settable at
+      runtime.
+- [ ] Rich inline styling in the editor. Slint's `TextEdit` is plain text, so
+      bold, italic and inline code cannot be styled while editing.
+- [x] Image markup: rotate, flip, brightness, contrast, numeric crop, reset
+      and save for canvas and inline images.
+- [ ] Image markup: layers, blend modes, brushes, text and transform handles.
+- [x] Math tools: numeric evaluation, derivative, definite integral and root
+      finding.
+- [ ] Math tools: symbolic calculus, equation references, snippets and units.
+- [x] Folder watcher for external changes (polling, paused while edits are
+      unsaved).
+- [x] Screen-reader/AT-SPI bridge: Slint's `accessibility` feature builds
+      offline with `accesskit` and `atspi`.
+- [x] Accessible roles, labels and default actions for the custom
+      navigation, note, tab, canvas, graph, search, backlink and browser rows.
+- [ ] Manual screen-reader and keyboard-traversal review.
+- [x] In-app file browser for Markdown import, vault switching and image
+      selection.
+- [ ] Native XDG portal file dialogs. `rfd`'s portal dependency is
+      unavailable in the offline build.
+- [x] AppImage and install scripts accept `INKDOWN_PACKAGE=inkdown-slint`.
+- [ ] Replace the egui crate, rename the Slint binary to `inkdown`, and make
+      it the default package.
 
 ### Verification still required on Linux
 

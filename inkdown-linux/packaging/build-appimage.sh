@@ -11,6 +11,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 VERSION="$(grep -m1 -E '^version[[:space:]]*=' Cargo.toml | cut -d'"' -f2)"
+PACKAGE="${INKDOWN_PACKAGE:-inkdown}"
+BINARY="$ROOT/target/release/$PACKAGE"
 ARCH="${ARCH:-$(uname -m)}"
 APPDIR="$ROOT/build/Inkdown.AppDir"
 TOOLS="$ROOT/build/tools"
@@ -22,8 +24,8 @@ if ! command -v cargo >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "Building Inkdown $VERSION for $ARCH…"
-cargo build --release --locked
+echo "Building Inkdown $VERSION ($PACKAGE) for $ARCH…"
+cargo build --release --locked -p "$PACKAGE"
 
 rm -rf "$APPDIR"
 install -d "$APPDIR/usr/bin" \
@@ -31,7 +33,7 @@ install -d "$APPDIR/usr/bin" \
   "$APPDIR/usr/share/icons/hicolor/scalable/apps" \
   "$APPDIR/usr/share/metainfo" \
   "$APPDIR/usr/share/mime/packages"
-install -m755 "$ROOT/target/release/inkdown" "$APPDIR/usr/bin/inkdown"
+install -m755 "$BINARY" "$APPDIR/usr/bin/inkdown"
 install -m644 "$ROOT/assets/inkdown.desktop" \
   "$APPDIR/usr/share/applications/inkdown.desktop"
 install -m644 "$ROOT/assets/inkdown.svg" \

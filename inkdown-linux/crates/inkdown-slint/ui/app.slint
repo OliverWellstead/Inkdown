@@ -1,0 +1,2924 @@
+import { CheckBox, ComboBox, ScrollView } from "std-widgets.slint";
+
+export global Palette {
+    in-out property <bool> dark: false;
+    out property <color> page: dark ? #000000 : #ffffff;
+    out property <color> canvas: dark ? #202020 : #e9e9eb;
+    out property <color> chrome: dark ? #242424 : #f4f4f5;
+    out property <color> sidebar: dark ? #1e1e1e : #f0f0f1;
+    out property <color> panel: dark ? #181818 : #ffffff;
+    out property <color> field: dark ? #101010 : #ffffff;
+    out property <color> hover: dark ? #2a2a2a : #e7e7e9;
+    out property <color> selected: dark ? #35443a : #dfe9e2;
+    out property <color> hairline: dark ? #3c4043 : #dadce0;
+    out property <color> ink: dark ? #f2f2f2 : #111111;
+    out property <color> secondary: dark ? #a8adb3 : #5f6368;
+    out property <color> faint: dark ? #6e7276 : #8b8f93;
+    out property <color> accent: dark ? #6fbf94 : #2f6b4f;
+    out property <color> accent-soft: dark ? #233329 : #e3eee7;
+    out property <color> danger: dark ? #e08a7d : #a33a2a;
+    out property <color> code: dark ? #151515 : #f3f4f6;
+}
+
+component ToolButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    in property <bool> enabled: true;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 26px;
+    min-width: label.preferred-width + 16px;
+    opacity: root.enabled ? 1 : 0.45;
+    border-radius: 5px;
+    background: !enabled ? transparent : (active ? Palette.accent : (touch.has-hover ? Palette.hover : transparent));
+
+    label := Text {
+        text: root.text;
+        font-size: 12px;
+        color: !root.enabled ? Palette.faint : (root.active ? #ffffff : (root.danger ? Palette.danger : Palette.secondary));
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+component InkButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 26px;
+    min-width: label.preferred-width + 20px;
+    opacity: root.enabled ? 1 : 0.45;
+    border-radius: 5px;
+    border-width: root.primary ? 0 : 1px;
+    border-color: !root.enabled ? Palette.hairline : (root.danger ? Palette.danger : Palette.hairline);
+    background: !root.enabled ? transparent : (root.primary ? (root.danger ? Palette.danger : Palette.accent) : (touch.has-hover ? Palette.hover : Palette.chrome));
+
+    label := Text {
+        text: root.text;
+        font-size: 11px;
+        color: !root.enabled ? Palette.faint : (root.primary ? #ffffff : (root.danger ? Palette.danger : Palette.ink));
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+component InkLineEdit inherits Rectangle {
+    in-out property <string> text;
+    in property <length> font-size: 13px;
+    in property <string> font-family;
+    in property <int> font-weight: 400;
+    in property <color> foreground: Palette.ink;
+    in property <string> placeholder;
+    in property <bool> read-only: false;
+    in property <bool> flat: false;
+    callback edited(string);
+    callback accepted();
+
+    in property <length> editor-height: 28px;
+    height: editor-height;
+    clip: true;
+    border-radius: 5px;
+    background: root.flat ? transparent : Palette.field;
+    border-width: root.flat ? 0 : 1px;
+    border-color: input.has-focus ? Palette.accent : Palette.hairline;
+
+    input := TextInput {
+        x: 7px;
+        y: 4px;
+        width: parent.width - 14px;
+        height: parent.height - 8px;
+        single-line: true;
+        text <=> root.text;
+        font-size: root.font-size;
+        font-family: root.font-family;
+        font-weight: root.font-weight;
+        color: root.foreground;
+        read-only: root.read-only;
+        selection-background-color: Palette.accent-soft;
+        selection-foreground-color: Palette.ink;
+        edited => { root.edited(input.text); }
+        accepted => { root.accepted(); }
+    }
+    if input.text == "" && !input.has-focus : Text {
+        x: 8px;
+        width: parent.width - 16px;
+        height: parent.height;
+        text: root.placeholder;
+        font-size: root.font-size;
+        font-family: root.font-family;
+        color: Palette.faint;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+component InkTextEdit inherits Rectangle {
+    in-out property <string> text;
+    in property <length> font-size: 15px;
+    in property <string> font-family;
+    in property <length> editor-height: 76px;
+    callback edited(string);
+
+    height: editor-height;
+    clip: true;
+    border-radius: 5px;
+    background: Palette.field;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? Palette.accent : Palette.hairline;
+
+    input := TextInput {
+        x: 8px;
+        y: 6px;
+        width: parent.width - 16px;
+        height: parent.height - 12px;
+        single-line: false;
+        wrap: word-wrap;
+        text <=> root.text;
+        font-size: root.font-size;
+        font-family: root.font-family;
+        color: Palette.ink;
+        selection-background-color: Palette.accent-soft;
+        selection-foreground-color: Palette.ink;
+        edited => { root.edited(input.text); }
+    }
+}
+
+component TaskCheck inherits Rectangle {
+    in property <bool> checked: false;
+    callback toggled();
+
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: root.checked ? Palette.accent : Palette.hairline;
+    background: root.checked ? Palette.accent : transparent;
+
+    if root.checked : Text {
+        text: "x";
+        font-size: 9px;
+        font-weight: 700;
+        color: #ffffff;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        clicked => { root.toggled(); }
+    }
+}
+
+component SectionLabel inherits Text {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    color: Palette.faint;
+    vertical-alignment: center;
+    height: 22px;
+}
+
+component Divider inherits Rectangle {
+    width: 1px;
+    height: 14px;
+    background: Palette.hairline;
+}
+
+export struct NoteRow {
+    id: string,
+    title: string,
+    folder: string,
+    updated: string,
+    favorite: bool,
+    pinned: bool,
+}
+
+export struct FolderRow {
+    path: string,
+    label: string,
+    count: int,
+}
+
+export struct TagRow {
+    tag: string,
+    count: int,
+}
+
+export struct ParagraphRow {
+    id: string,
+    text: string,
+    height: length,
+}
+
+export struct CardRow {
+    id: string,
+    kind: string,
+    label: string,
+    has-image: bool,
+    image: image,
+}
+
+export struct RenderRow {
+    kind: string,
+    text: string,
+    level: int,
+    has-image: bool,
+    image: image,
+    paragraph-id: string,
+    first: bool,
+    task-index: int,
+    checked: bool,
+    image-source: string,
+    table: bool,
+    cell0: string,
+    cell1: string,
+    cell2: string,
+    cell3: string,
+    cell4: string,
+    cell5: string,
+    columns: int,
+    header: bool,
+}
+
+export struct TableRowRow {
+    index: int,
+    header: bool,
+    cell0: string,
+    cell1: string,
+    cell2: string,
+    cell3: string,
+    cell4: string,
+    cell5: string,
+    columns: int,
+}
+
+export struct TabRow {
+    id: string,
+    title: string,
+    active: bool,
+}
+
+export struct TrashRow {
+    url: string,
+    title: string,
+    folder: string,
+}
+
+export struct VersionRow {
+    url: string,
+    label: string,
+    created: string,
+}
+
+export struct SearchRow {
+    id: string,
+    title: string,
+    snippet: string,
+    field: string,
+}
+
+export struct OutlineRow {
+    level: int,
+    text: string,
+}
+
+export struct BacklinkRow {
+    id: string,
+    title: string,
+    snippet: string,
+    linked: bool,
+}
+
+export struct PropertyRow {
+    key: string,
+    value: string,
+}
+
+export struct TemplateRow {
+    name: string,
+}
+
+export struct ChartSeriesRow {
+    index: int,
+    name: string,
+    values: string,
+    color: string,
+}
+
+export struct GraphFunctionRow {
+    index: int,
+    expression: string,
+    color: string,
+    visible: bool,
+    derivative: bool,
+}
+
+export struct GraphParameterRow {
+    index: int,
+    name: string,
+    value: string,
+}
+
+export struct BrowserEntryRow {
+    name: string,
+    path: string,
+    is-dir: bool,
+}
+
+export struct CanvasItemRow {
+    id: string,
+    kind: string,
+    label: string,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    selected: bool,
+    locked: bool,
+    has-image: bool,
+    image: image,
+}
+
+component CanvasItemView inherits Rectangle {
+    in property <CanvasItemRow> item;
+    in property <bool> dark: false;
+    callback selected(string);
+    callback drag-started(string);
+    callback dragged(string, float, float);
+    callback resized(string, float, float);
+
+    property <length> last-x;
+    property <length> last-y;
+    property <bool> dragging;
+    property <length> last-width;
+    property <length> last-height;
+    property <bool> resizing;
+
+    x: item.x;
+    y: item.y;
+    width: max(24px, item.width);
+    height: max(18px, item.height);
+    accessible-role: button;
+    accessible-label: item.kind + ": " + item.label;
+    accessible-action-default => { root.selected(item.id); }
+    border-width: item.selected ? 2px : 1px;
+    border-color: item.selected ? #2f6b4f : (root.dark ? #3a3830 : #d8d2c4);
+    background: root.dark ? #26241f : #f0ebdf;
+    border-radius: 4px;
+
+    if item.has-image : Image {
+        source: item.image;
+        image-fit: contain;
+    }
+    if !item.has-image : Text {
+        text: item.label;
+        font-size: 10px;
+        color: root.dark ? #d8d4c8 : #4a463d;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    if item.locked : Text {
+        text: "lock";
+        font-size: 8px;
+        color: #b07d2b;
+        x: 3px;
+        y: 2px;
+    }
+    if item.has-image : Rectangle {
+        x: 0;
+        y: parent.height - 14px;
+        width: parent.width;
+        height: 14px;
+        background: #00000055;
+        Text {
+            text: item.kind + " · " + item.label;
+            font-size: 8px;
+            color: #ffffff;
+            x: 4px;
+            width: parent.width - 8px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    move-touch := TouchArea {
+        moved => {
+            if (move-touch.pressed) {
+                if (!root.dragging) {
+                    root.dragging = true;
+                    root.last-x = move-touch.mouse-x;
+                    root.last-y = move-touch.mouse-y;
+                    root.drag-started(root.item.id);
+                } else {
+                    root.dragged(root.item.id, (move-touch.mouse-x - root.last-x) / 1px, (move-touch.mouse-y - root.last-y) / 1px);
+                    root.last-x = move-touch.mouse-x;
+                    root.last-y = move-touch.mouse-y;
+                }
+            } else {
+                root.dragging = false;
+            }
+        }
+        clicked => { root.selected(root.item.id); }
+    }
+
+    if item.selected && !item.locked : Rectangle {
+        x: parent.width - 10px;
+        y: parent.height - 10px;
+        width: 10px;
+        height: 10px;
+        background: #2f6b4f;
+        border-radius: 2px;
+        resize-touch := TouchArea {
+            moved => {
+                if (resize-touch.pressed) {
+                    if (!root.resizing) {
+                        root.resizing = true;
+                        root.last-width = resize-touch.mouse-x;
+                        root.last-height = resize-touch.mouse-y;
+                    } else {
+                        root.resized(root.item.id, (resize-touch.mouse-x - root.last-width) / 1px, (resize-touch.mouse-y - root.last-height) / 1px);
+                        root.last-width = resize-touch.mouse-x;
+                        root.last-height = resize-touch.mouse-y;
+                    }
+                } else {
+                    root.resizing = false;
+                }
+            }
+        }
+    }
+}
+
+export struct VersionDiffRow {
+    kind: string,
+    text: string,
+}
+
+export struct GraphNodeRow {
+    id: string,
+    title: string,
+    x: length,
+    y: length,
+    degree: int,
+}
+
+component BodyText inherits Text {
+    in property <RenderRow> entry;
+    in property <int> reading-aid: 0;
+    in property <bool> high-contrast: false;
+    in property <float> zoom: 1.0;
+
+    text: entry.text;
+    wrap: word-wrap;
+    font-size: ((entry.kind == "heading" ? (entry.level <= 1 ? 28px : (entry.level == 2 ? 22px : 18px)) : (entry.kind == "code" ? 12px : (entry.kind == "table" ? 12px : (entry.kind == "math" ? 19px : 15px)))) + (reading-aid == 2 ? 2px : (reading-aid == 1 ? 1px : 0px))) * zoom;
+    font-weight: entry.kind == "heading" ? 700 : (entry.kind == "quote" || entry.kind == "callout" ? 500 : 400);
+    font-family: entry.kind == "code" || entry.kind == "table" ? "IBM Plex Mono" : "DejaVu Serif";
+    horizontal-alignment: entry.kind == "math" ? center : left;
+    color: high-contrast ? (Palette.dark ? #ffffff : #000000) : (entry.kind == "quote" || entry.kind == "callout" ? Palette.secondary : (entry.kind == "code" ? Palette.accent : Palette.ink));
+}
+
+component RenderLine inherits VerticalLayout {
+    in property <RenderRow> entry;
+    in property <int> reading-aid: 0;
+    in property <bool> high-contrast: false;
+    in property <float> zoom: 1.0;
+    callback toggle-task(string, int);
+    callback markup-paragraph(string, string);
+    callback edit-table(string);
+
+    padding-top: (entry.kind == "heading" ? 10px : 1px) + (reading-aid == 2 ? 4px : (reading-aid == 1 ? 2px : 0px));
+    padding-bottom: (entry.kind == "heading" ? 4px : 1px) + (reading-aid == 2 ? 4px : (reading-aid == 1 ? 2px : 0px));
+
+    if entry.has-image : VerticalLayout {
+        Image {
+            source: entry.image;
+            height: 220px;
+            image-fit: contain;
+        }
+        HorizontalLayout {
+            Rectangle { horizontal-stretch: 1; }
+            InkButton { text: "Markup"; clicked => { root.markup-paragraph(entry.paragraph-id, entry.image-source); } }
+        }
+    }
+    if !entry.has-image && entry.task-index >= 0 : HorizontalLayout {
+        spacing: 4px;
+        TaskCheck {
+            checked: entry.checked;
+            toggled => { root.toggle-task(entry.paragraph-id, entry.task-index); }
+        }
+        BodyText {
+            entry: entry;
+            reading-aid: root.reading-aid;
+            high-contrast: root.high-contrast;
+            zoom: root.zoom;
+        }
+    }
+    if entry.kind == "table-row" : Rectangle {
+        height: 26px;
+        background: entry.header ? Palette.chrome : transparent;
+        border-width: 1px;
+        border-color: Palette.hairline;
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 8px;
+            if entry.columns > 0 : Text {
+                text: entry.cell0;
+                horizontal-stretch: 1;
+                font-size: 11px;
+                font-weight: entry.header ? 700 : 400;
+                color: entry.header ? Palette.ink : Palette.secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if entry.columns > 1 : Text {
+                text: entry.cell1;
+                horizontal-stretch: 1;
+                horizontal-alignment: right;
+                font-size: 11px;
+                font-weight: entry.header ? 700 : 400;
+                color: entry.header ? Palette.ink : Palette.secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if entry.columns > 2 : Text {
+                text: entry.cell2;
+                horizontal-stretch: 1;
+                horizontal-alignment: right;
+                font-size: 11px;
+                font-weight: entry.header ? 700 : 400;
+                color: entry.header ? Palette.ink : Palette.secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if entry.columns > 3 : Text {
+                text: entry.cell3;
+                horizontal-stretch: 1;
+                horizontal-alignment: right;
+                font-size: 11px;
+                font-weight: entry.header ? 700 : 400;
+                color: entry.header ? Palette.ink : Palette.secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if entry.columns > 4 : Text {
+                text: entry.cell4;
+                horizontal-stretch: 1;
+                horizontal-alignment: right;
+                font-size: 11px;
+                font-weight: entry.header ? 700 : 400;
+                color: entry.header ? Palette.ink : Palette.secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if entry.columns > 5 : Text {
+                text: entry.cell5;
+                horizontal-stretch: 1;
+                horizontal-alignment: right;
+                font-size: 11px;
+                font-weight: entry.header ? 700 : 400;
+                color: entry.header ? Palette.ink : Palette.secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+    if !entry.has-image && entry.task-index < 0 && entry.kind != "table-row" : BodyText {
+        entry: entry;
+        reading-aid: root.reading-aid;
+        high-contrast: root.high-contrast;
+        zoom: root.zoom;
+    }
+}
+
+component NavRow inherits Rectangle {
+    in property <string> label;
+    in property <int> count: -1;
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: 26px;
+    border-radius: 5px;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    background: root.selected ? Palette.selected : (touch.has-hover ? Palette.hover : transparent);
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        Text {
+            text: root.label;
+            vertical-alignment: center;
+            overflow: elide;
+            font-size: 12px;
+            color: root.selected ? Palette.accent : Palette.ink;
+        }
+        if root.count >= 0 : Text {
+            text: "\{root.count}";
+            color: Palette.faint;
+            font-size: 10px;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component NoteEntry inherits Rectangle {
+    in property <NoteRow> note;
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: 50px;
+    border-radius: 6px;
+    accessible-role: button;
+    accessible-label: root.note.title;
+    accessible-action-default => { root.clicked(); }
+    background: root.selected ? Palette.selected : (touch.has-hover ? Palette.hover : transparent);
+
+    VerticalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 2px;
+        HorizontalLayout {
+            spacing: 5px;
+            Text {
+                text: root.note.title;
+                font-size: 12px;
+                font-weight: 600;
+                color: Palette.ink;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            if root.note.pinned : Text {
+                text: "pin";
+                font-size: 8px;
+                color: Palette.accent;
+                vertical-alignment: center;
+            }
+            if root.note.favorite : Text {
+                text: "star";
+                font-size: 8px;
+                color: #b07d2b;
+                vertical-alignment: center;
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: root.note.folder;
+                font-size: 11px;
+                color: Palette.secondary;
+                overflow: elide;
+            }
+            Text {
+                text: root.note.updated;
+                font-size: 11px;
+                color: Palette.faint;
+                horizontal-alignment: right;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component TabChip inherits Rectangle {
+    in property <TabRow> tab;
+    callback opened();
+    callback closed();
+
+    height: 24px;
+    width: 148px;
+    border-radius: 5px;
+    border-width: tab.active ? 1px : 0;
+    border-color: Palette.hairline;
+    background: tab.active ? Palette.panel : (tab-touch.has-hover ? Palette.hover : transparent);
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 4px;
+        spacing: 4px;
+        Text {
+            text: tab.title;
+            font-size: 10px;
+            color: tab.active ? Palette.ink : Palette.secondary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Text {
+            text: "x";
+            font-size: 10px;
+            color: Palette.faint;
+            vertical-alignment: center;
+        }
+    }
+
+    tab-touch := TouchArea {
+        clicked => { root.opened(); }
+    }
+    close-touch := TouchArea {
+        x: parent.width - 18px;
+        y: 0;
+        width: 18px;
+        height: parent.height;
+        clicked => { root.closed(); }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Inkdown";
+    preferred-width: 1220px;
+    preferred-height: 860px;
+    min-width: 980px;
+    min-height: 650px;
+    background: Palette.canvas;
+    init => { Palette.dark = root.dark; }
+
+    in-out property <bool> dark: false;
+    in-out property <bool> show-sidebar: true;
+    in-out property <[NoteRow]> notes;
+    in-out property <[FolderRow]> folders;
+    in-out property <[TagRow]> tags;
+    in-out property <[ParagraphRow]> paragraphs;
+    in-out property <[CardRow]> cards;
+    in-out property <[RenderRow]> render-rows;
+    in-out property <[TabRow]> tabs;
+    in-out property <bool> preview-mode: false;
+    in-out property <string> editing-paragraph;
+    in-out property <string> editing-text;
+    in-out property <string> active-id;
+    in-out property <string> active-title;
+    in-out property <string> active-folder;
+    in-out property <string> search-query;
+    in-out property <string> status;
+    in-out property <string> save-state;
+    in-out property <bool> active-favorite: false;
+    in-out property <bool> active-pinned: false;
+    in-out property <string> filter-label: "All notes";
+    in-out property <string> confirm-title;
+    in-out property <bool> show-delete-confirm: false;
+    in-out property <string> vault-path;
+    in-out property <bool> show-path-prompt: false;
+    in-out property <string> path-prompt-title;
+    in-out property <string> path-value;
+    in-out property <string> path-mode;
+    in-out property <[TrashRow]> trash-rows;
+    in-out property <bool> show-trash: false;
+    in-out property <[VersionRow]> version-rows;
+    in-out property <bool> show-versions: false;
+    in-out property <string> version-label;
+    in-out property <[VersionDiffRow]> version-diff;
+    in-out property <string> version-diff-summary;
+    in-out property <[SearchRow]> search-rows;
+    in-out property <bool> show-search: false;
+    in-out property <string> search-text;
+    in-out property <string> search-info;
+    in-out property <string> replace-text;
+    in-out property <[OutlineRow]> outline-rows;
+    in-out property <bool> show-outline: false;
+    in-out property <[BacklinkRow]> backlink-rows;
+    in-out property <bool> show-backlinks: false;
+    in-out property <bool> show-settings: false;
+    in-out property <string> setting-autosave: "700";
+    in-out property <int> setting-reading-aid: 0;
+    in-out property <bool> setting-high-contrast: false;
+    in-out property <bool> setting-reduce-transparency: false;
+    in-out property <[PropertyRow]> property-rows;
+    in-out property <bool> show-properties: false;
+    in-out property <string> property-new-key;
+    in-out property <string> property-new-value;
+    in-out property <string> property-page-size: "A4";
+    in-out property <[GraphNodeRow]> graph-nodes;
+    in-out property <string> graph-edges;
+    in-out property <string> graph-info;
+    in-out property <bool> show-note-graph: false;
+    in-out property <[TemplateRow]> template-rows;
+    in-out property <bool> show-templates: false;
+    in-out property <string> template-name;
+    in-out property <float> zoom: 1.0;
+    in-out property <[CanvasItemRow]> canvas-items;
+    in-out property <bool> show-canvas: false;
+    in-out property <string> canvas-selected;
+    in-out property <string> canvas-info;
+    in-out property <string> canvas-property-label;
+    in-out property <string> canvas-property-value;
+    in-out property <string> canvas-grid;
+    in-out property <bool> show-chart-editor: false;
+    in-out property <string> chart-title;
+    in-out property <int> chart-kind-index;
+    in-out property <[string]> chart-kinds;
+    in-out property <string> chart-labels;
+    in-out property <string> chart-x-label;
+    in-out property <string> chart-y-label;
+    in-out property <bool> chart-show-legend: true;
+    in-out property <bool> chart-log-x: false;
+    in-out property <bool> chart-log-y: false;
+    in-out property <[ChartSeriesRow]> chart-series;
+    in-out property <bool> show-graph-editor: false;
+    in-out property <string> graph-title;
+    in-out property <string> graph-x-min;
+    in-out property <string> graph-x-max;
+    in-out property <string> graph-y-min;
+    in-out property <string> graph-y-max;
+    in-out property <[GraphFunctionRow]> graph-functions;
+    in-out property <[GraphParameterRow]> graph-parameters;
+    in-out property <bool> canvas-can-undo;
+    in-out property <bool> canvas-can-redo;
+    in-out property <image> markup-image;
+    in-out property <string> markup-title;
+    in-out property <bool> show-markup: false;
+    in-out property <string> markup-crop-left: "0";
+    in-out property <string> markup-crop-top: "0";
+    in-out property <string> markup-crop-right: "0";
+    in-out property <string> markup-crop-bottom: "0";
+    in-out property <bool> show-math-tools: false;
+    in-out property <string> math-expression;
+    in-out property <string> math-x;
+    in-out property <string> math-a;
+    in-out property <string> math-b;
+    in-out property <string> math-result;
+    in-out property <string> math-operation;
+    in-out property <[BrowserEntryRow]> browser-entries;
+    in-out property <bool> show-browser: false;
+    in-out property <string> browser-dir;
+    in-out property <string> browser-title;
+    in-out property <string> browser-selected;
+    in-out property <bool> browser-folder-mode: false;
+    in-out property <[TableRowRow]> table-rows;
+    in-out property <bool> show-table-editor: false;
+    in-out property <string> table-header;
+    in-out property <string> table-info;
+
+    callback open-note(string);
+    callback close-tab(string);
+    callback new-note();
+    callback delete-note();
+    callback duplicate-note();
+    callback toggle-favorite();
+    callback toggle-pin();
+    callback paragraph-edited(string, string);
+    callback add-paragraph();
+    callback title-edited(string);
+    callback search-edited(string);
+    callback select-all-notes();
+    callback select-favorites();
+    callback select-folder(string);
+    callback select-tag(string);
+    callback save-now();
+    callback export-markdown();
+    callback export-html();
+    callback export-pdf();
+    callback toggle-preview();
+    callback toggle-theme();
+    callback toggle-sidebar();
+    callback import-markdown();
+    callback change-vault();
+    callback cancel-delete();
+    callback confirm-delete();
+    callback path-submitted(string);
+    callback path-cancelled();
+    callback open-trash();
+    callback close-trash();
+    callback restore-trash(string);
+    callback delete-trash(string);
+    callback empty-trash();
+    callback open-versions();
+    callback close-versions();
+    callback capture-version(string);
+    callback restore-version(string);
+    callback select-version(string);
+    callback open-search();
+    callback close-search();
+    callback search-text-edited(string);
+    callback replace-text-edited(string);
+    callback open-search-hit(string);
+    callback replace-all();
+    callback open-outline();
+    callback close-outline();
+    callback open-backlinks();
+    callback close-backlinks();
+    callback open-backlink(string);
+    callback open-settings();
+    callback close-settings();
+    callback autosave-edited(string);
+    callback page-size-selected(string);
+    callback reading-aid-selected(int);
+    callback high-contrast-toggled(bool);
+    callback reduce-transparency-toggled(bool);
+    callback open-properties();
+    callback close-properties();
+    callback property-edited(string, string);
+    callback property-removed(string);
+    callback add-property();
+    callback property-new-key-edited(string);
+    callback property-new-value-edited(string);
+    callback open-note-graph();
+    callback close-note-graph();
+    callback open-graph-note(string);
+    callback open-templates();
+    callback close-templates();
+    callback open-template(string);
+    callback delete-template(string);
+    callback save-template();
+    callback template-name-edited(string);
+    callback daily-note();
+    callback zoom-in();
+    callback zoom-out();
+    callback zoom-reset();
+    callback edit-paragraph(string);
+    callback editing-text-edited(string);
+    callback finish-editing();
+    callback toggle-task(string, int);
+    callback open-canvas();
+    callback close-canvas();
+    callback select-canvas-item(string);
+    callback begin-canvas-drag(string);
+    callback drag-canvas-item(string, float, float);
+    callback resize-canvas-item(string, float, float);
+    callback delete-canvas-item();
+    callback duplicate-canvas-item();
+    callback toggle-canvas-lock();
+    callback canvas-layer-up();
+    callback canvas-layer-down();
+    callback canvas-undo();
+    callback canvas-redo();
+    callback canvas-property-edited(string);
+    callback open-canvas-editor();
+    callback close-chart-editor();
+    callback chart-title-edited(string);
+    callback chart-kind-selected(int);
+    callback chart-labels-edited(string);
+    callback chart-x-label-edited(string);
+    callback chart-y-label-edited(string);
+    callback chart-show-legend-toggled(bool);
+    callback chart-log-x-toggled(bool);
+    callback chart-log-y-toggled(bool);
+    callback chart-series-edited(int, string, string, string);
+    callback chart-add-series();
+    callback chart-remove-series(int);
+    callback chart-save();
+    callback close-graph-editor();
+    callback graph-title-edited(string);
+    callback graph-viewport-edited(string, string, string, string);
+    callback graph-function-edited(int, string, string, bool, bool);
+    callback graph-add-function();
+    callback graph-remove-function(int);
+    callback graph-parameter-edited(int, string, string);
+    callback graph-add-parameter();
+    callback graph-remove-parameter(int);
+    callback graph-save();
+    callback add-canvas-image();
+    callback replace-canvas-image();
+    callback markup-paragraph(string, string);
+    callback open-canvas-markup();
+    callback markup-rotate-left();
+    callback markup-rotate-right();
+    callback markup-flip-horizontal();
+    callback markup-flip-vertical();
+    callback markup-brighter();
+    callback markup-darker();
+    callback markup-more-contrast();
+    callback markup-less-contrast();
+    callback markup-reset();
+    callback markup-save();
+    callback markup-cancel();
+    callback markup-crop(string, string, string, string);
+    callback open-math-tools();
+    callback close-math-tools();
+    callback math-expression-edited(string);
+    callback math-x-edited(string);
+    callback math-a-edited(string);
+    callback math-b-edited(string);
+    callback math-evaluate();
+    callback math-derivative();
+    callback math-integral();
+    callback math-roots();
+    callback browser-open(string);
+    callback browser-up();
+    callback browser-use-folder();
+    callback browser-cancel();
+    callback browser-type-path();
+    callback browser-select(string);
+    callback browser-open-selected();
+    callback edit-table(string);
+    callback close-table-editor();
+    callback table-header-edited(string);
+    callback table-row-edited(int, string);
+    callback table-cell-edited(int, int, string);
+    callback table-remove-row-at(int);
+    callback table-add-row();
+    callback table-remove-row();
+    callback table-add-column();
+    callback table-remove-column();
+    callback table-save();
+
+    VerticalLayout {
+        // Toolbar
+        Rectangle {
+            height: 42px;
+            background: Palette.chrome;
+            border-width: 1px;
+            border-color: Palette.hairline;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 10px;
+                spacing: 5px;
+
+                Text {
+                    text: "Inkdown";
+                    font-family: "DejaVu Serif";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: Palette.accent;
+                    vertical-alignment: center;
+                }
+                Rectangle { width: 1px; height: 18px; background: Palette.hairline; }
+                ToolButton { text: "New"; clicked => { root.new-note(); } }
+                ToolButton { text: "Import"; clicked => { root.import-markdown(); } }
+                ToolButton { text: "Save"; clicked => { root.save-now(); } }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                ToolButton { text: root.dark ? "Light" : "Dark"; clicked => { root.toggle-theme(); } }
+                ToolButton { text: "Sidebar"; active: root.show-sidebar; clicked => { root.toggle-sidebar(); } }
+            }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+
+            // Sidebar
+            if root.show-sidebar : Rectangle {
+                width: 230px;
+                background: Palette.sidebar;
+                border-width: 1px;
+                border-color: Palette.hairline;
+
+                VerticalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 6px;
+                    spacing: 1px;
+
+                    SectionLabel { text: "Library"; }
+                    NavRow { label: "All notes"; count: root.notes.length; selected: root.filter-label == "All notes"; clicked => { root.select-all-notes(); } }
+                    NavRow { label: "Favorites"; selected: root.filter-label == "Favorites"; clicked => { root.select-favorites(); } }
+
+                    SectionLabel { text: "Folders"; }
+                    for folder in root.folders : NavRow {
+                        label: folder.label;
+                        count: folder.count;
+                        selected: root.filter-label == folder.path;
+                        clicked => { root.select-folder(folder.path); }
+                    }
+
+                    SectionLabel { text: "Tags"; }
+                    for tag in root.tags : NavRow {
+                        label: "#" + tag.tag;
+                        count: tag.count;
+                        selected: root.filter-label == "#" + tag.tag;
+                        clicked => { root.select-tag(tag.tag); }
+                    }
+                    if root.tags.length == 0 : Text {
+                        text: "No tags yet";
+                        font-size: 10px;
+                        color: Palette.faint;
+                        height: 20px;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle { vertical-stretch: 1; }
+
+                    HorizontalLayout {
+                        spacing: 2px;
+                        ToolButton { text: "Daily"; clicked => { root.daily-note(); } }
+                        ToolButton { text: "Templates"; clicked => { root.open-templates(); } }
+                        ToolButton { text: "Graph"; clicked => { root.open-note-graph(); } }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    HorizontalLayout {
+                        spacing: 2px;
+                        ToolButton { text: "Search"; clicked => { root.open-search(); } }
+                        ToolButton { text: "Trash"; clicked => { root.open-trash(); } }
+                        ToolButton { text: "Settings"; clicked => { root.open-settings(); } }
+                        ToolButton { text: "Vault"; clicked => { root.change-vault(); } }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                }
+            }
+
+            // Note list
+            Rectangle {
+                width: 248px;
+                background: Palette.panel;
+                border-width: 1px;
+                border-color: Palette.hairline;
+
+                VerticalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 10px;
+                    spacing: 6px;
+
+                    HorizontalLayout {
+                        Text { text: "Notes"; font-size: 11px; font-weight: 700; color: Palette.ink; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; }
+                        Text { text: "\{root.notes.length}"; font-size: 10px; color: Palette.faint; vertical-alignment: center; }
+                    }
+                    InkLineEdit {
+                        text: root.search-query;
+                        placeholder: "Search notes";
+                        font-size: 12px;
+                        edited(text) => { root.search-edited(text); }
+                    }
+                    Text { text: root.filter-label; font-size: 10px; color: Palette.faint; height: 16px; }
+                    if root.filter-label == "Favorites" && root.notes.length == 0 : Text {
+                        text: "No favorites yet";
+                        font-size: 11px;
+                        color: Palette.faint;
+                        height: 24px;
+                        vertical-alignment: center;
+                    }
+
+                    ScrollView {
+                        VerticalLayout {
+                            spacing: 1px;
+                            for note in root.notes : NoteEntry {
+                                note: note;
+                                selected: note.id == root.active-id;
+                                clicked => { root.open-note(note.id); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Page canvas
+            Rectangle {
+                background: Palette.canvas;
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+
+                // Paper page
+                Rectangle {
+                    x: max(44px, (parent.width - self.width) / 2);
+                    y: 0;
+                    width: min(680px, parent.width - 88px);
+                    height: parent.height;
+                    background: Palette.page;
+                    border-width: 1px;
+                    border-color: Palette.hairline;
+
+                    if root.active-id == "" : Text {
+                        text: "Select or create a note";
+                        color: Palette.faint;
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    if root.active-id != "" : VerticalLayout {
+                        // Tabs
+                        Rectangle {
+                            height: 32px;
+                            background: Palette.chrome;
+                            border-width: 1px;
+                            border-color: Palette.hairline;
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                spacing: 2px;
+                                for tab in root.tabs : TabChip {
+                                    tab: tab;
+                                    opened => { root.open-note(tab.id); }
+                                    closed => { root.close-tab(tab.id); }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                            }
+                        }
+
+                        ScrollView {
+                            VerticalLayout {
+                                padding-left: 48px;
+                                padding-right: 48px;
+                                padding-top: 24px;
+                                padding-bottom: 60px;
+                                spacing: 8px;
+
+                                if !root.preview-mode : InkLineEdit {
+                                    text: root.active-title;
+                                    font-size: 18px;
+                                    font-family: "DejaVu Serif";
+                                    font-weight: 600;
+                                    foreground: Palette.secondary;
+                                    editor-height: 30px;
+                                    flat: true;
+                                    edited(text) => { root.title-edited(text); }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    Text {
+                                        text: root.active-folder;
+                                        font-size: 11px;
+                                        color: Palette.secondary;
+                                        vertical-alignment: center;
+                                        width: 70px;
+                                        overflow: elide;
+                                    }
+                                    Divider {}
+                                    ToolButton { text: "Read"; active: root.preview-mode; clicked => { if !root.preview-mode { root.toggle-preview(); } } }
+                                    ToolButton { text: "Edit"; active: !root.preview-mode; clicked => { if root.preview-mode { root.toggle-preview(); } } }
+                                    Divider {}
+                                    ToolButton { text: "Star"; active: root.active-favorite; clicked => { root.toggle-favorite(); } }
+                                    ToolButton { text: "Pin"; active: root.active-pinned; clicked => { root.toggle-pin(); } }
+                                    ToolButton { text: "Duplicate"; clicked => { root.duplicate-note(); } }
+                                    ToolButton { text: "Versions"; clicked => { root.open-versions(); } }
+                                    ToolButton { text: "Canvas"; clicked => { root.open-canvas(); } }
+                                    ToolButton { text: "Math"; clicked => { root.open-math-tools(); } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    ToolButton { text: "Properties"; clicked => { root.open-properties(); } }
+                                    ToolButton { text: "Outline"; clicked => { root.open-outline(); } }
+                                    ToolButton { text: "Links"; clicked => { root.open-backlinks(); } }
+                                    Divider {}
+                                    ToolButton { text: "MD"; clicked => { root.export-markdown(); } }
+                                    ToolButton { text: "HTML"; clicked => { root.export-html(); } }
+                                    ToolButton { text: "PDF"; clicked => { root.export-pdf(); } }
+                                    Rectangle { horizontal-stretch: 1; }
+                                    ToolButton { text: "Delete"; danger: true; clicked => { root.delete-note(); } }
+                                }
+
+                                Rectangle { height: 1px; background: Palette.hairline; }
+
+                                if root.preview-mode : VerticalLayout {
+                                    spacing: 2px;
+                                    for line in root.render-rows : VerticalLayout {
+                                        if line.first && line.paragraph-id == root.editing-paragraph : VerticalLayout {
+                                            spacing: 4px;
+                                            InkTextEdit {
+                                                text: root.editing-text;
+                                                font-size: 15px * root.zoom;
+                                                editor-height: 100px;
+                                                edited(text) => { root.editing-text-edited(text); }
+                                            }
+                                            HorizontalLayout {
+                                                Rectangle { horizontal-stretch: 1; }
+                                                InkButton { text: "Done"; primary: true; clicked => { root.finish-editing(); } }
+                                            }
+                                        }
+                                        if line.paragraph-id != root.editing-paragraph : HorizontalLayout {
+                                            RenderLine {
+                                                entry: line;
+                                                reading-aid: root.setting-reading-aid;
+                                                high-contrast: root.setting-high-contrast;
+                                                zoom: root.zoom;
+                                                toggle-task(id, index) => { root.toggle-task(id, index); }
+                                                markup-paragraph(id, source) => { root.markup-paragraph(id, source); }
+                                                edit-table(id) => { root.edit-table(id); }
+                                            }
+                                            if line.first && !line.table : Rectangle {
+                                                width: 34px;
+                                                height: 18px;
+                                                border-radius: 4px;
+                                                background: edit-touch.has-hover ? Palette.hover : transparent;
+                                                Text {
+                                                    text: "edit";
+                                                    font-size: 9px;
+                                                    color: Palette.faint;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                                edit-touch := TouchArea {
+                                                    clicked => { root.edit-paragraph(line.paragraph-id); }
+                                                }
+                                            }
+                                            if line.table : Rectangle {
+                                                width: 38px;
+                                                height: 18px;
+                                                border-radius: 4px;
+                                                background: table-touch.has-hover ? Palette.hover : transparent;
+                                                Text {
+                                                    text: "table";
+                                                    font-size: 9px;
+                                                    color: Palette.accent;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                                table-touch := TouchArea {
+                                                    clicked => { root.edit-table(line.paragraph-id); }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if !root.preview-mode : VerticalLayout {
+                                    spacing: 6px;
+                                    for paragraph in root.paragraphs : InkTextEdit {
+                                        text: paragraph.text;
+                                        font-size: 15px * root.zoom;
+                                        font-family: "DejaVu Serif";
+                                        editor-height: paragraph.height * root.zoom;
+                                        edited(text) => { root.paragraph-edited(paragraph.id, text); }
+                                    }
+                                    ToolButton { text: "+ Add paragraph"; clicked => { root.add-paragraph(); } }
+                                }
+
+                                if root.cards.length > 0 : Text {
+                                    text: "Canvas objects";
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    letter-spacing: 0.8px;
+                                    color: Palette.faint;
+                                    height: 24px;
+                                    vertical-alignment: bottom;
+                                }
+                                for card in root.cards : Rectangle {
+                                    height: card.has-image ? 176px : 32px;
+                                    border-radius: 6px;
+                                    background: Palette.chrome;
+                                    border-width: 1px;
+                                    border-color: Palette.hairline;
+                                    VerticalLayout {
+                                        if card.has-image : Image {
+                                            source: card.image;
+                                            height: 140px;
+                                            image-fit: contain;
+                                        }
+                                        HorizontalLayout {
+                                            padding-left: 10px;
+                                            padding-right: 10px;
+                                            spacing: 8px;
+                                            Text {
+                                                text: card.kind;
+                                                font-size: 9px;
+                                                font-weight: 700;
+                                                color: Palette.accent;
+                                                vertical-alignment: center;
+                                                width: 52px;
+                                            }
+                                            Text {
+                                                text: card.label;
+                                                font-size: 11px;
+                                                color: Palette.secondary;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Status bar
+        Rectangle {
+            height: 22px;
+            background: Palette.chrome;
+            border-width: 1px;
+            border-color: Palette.hairline;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                Text {
+                    text: root.save-state;
+                    font-size: 11px;
+                    color: Palette.accent;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.status;
+                    font-size: 11px;
+                    color: Palette.secondary;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                ToolButton { text: "-"; clicked => { root.zoom-out(); } }
+                ToolButton { text: "100%"; clicked => { root.zoom-reset(); } }
+                ToolButton { text: "+"; clicked => { root.zoom-in(); } }
+                Text {
+                    text: root.vault-path;
+                    font-size: 10px;
+                    color: Palette.faint;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+
+    // Table editor overlay
+    if root.show-table-editor : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 340px;
+        background: #00000088;
+
+        Rectangle {
+            width: 640px;
+            height: 520px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 6px;
+                Text {
+                    text: "Table editor";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                Text {
+                    text: root.table-info;
+                    font-size: 10px;
+                    color: root.dark ? #9b9688 : #6d685c;
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 3px;
+                        for row in root.table-rows : HorizontalLayout {
+                            spacing: 4px;
+                            Text {
+                                text: row.header ? "H" : "\{row.index}";
+                                font-size: 10px;
+                                font-weight: row.header ? 700 : 400;
+                                color: row.header ? Palette.accent : Palette.faint;
+                                vertical-alignment: center;
+                                width: 18px;
+                            }
+                            if row.columns > 0 : InkLineEdit { text: row.cell0; edited(text) => { root.table-cell-edited(row.index, 0, text); } }
+                            if row.columns > 1 : InkLineEdit { text: row.cell1; edited(text) => { root.table-cell-edited(row.index, 1, text); } }
+                            if row.columns > 2 : InkLineEdit { text: row.cell2; edited(text) => { root.table-cell-edited(row.index, 2, text); } }
+                            if row.columns > 3 : InkLineEdit { text: row.cell3; edited(text) => { root.table-cell-edited(row.index, 3, text); } }
+                            if row.columns > 4 : InkLineEdit { text: row.cell4; edited(text) => { root.table-cell-edited(row.index, 4, text); } }
+                            if row.columns > 5 : InkLineEdit { text: row.cell5; edited(text) => { root.table-cell-edited(row.index, 5, text); } }
+                            InkButton { text: "x"; danger: true; enabled: !row.header; clicked => { root.table-remove-row-at(row.index); } }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    InkButton { text: "Add row"; clicked => { root.table-add-row(); } }
+                    InkButton { text: "Remove row"; danger: true; clicked => { root.table-remove-row(); } }
+                    InkButton { text: "Add column"; clicked => { root.table-add-column(); } }
+                    InkButton { text: "Remove column"; danger: true; clicked => { root.table-remove-column(); } }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    InkButton { text: "Save"; primary: true; clicked => { root.table-save(); } }
+                    InkButton { text: "Cancel"; clicked => { root.close-table-editor(); } }
+                }
+            }
+        }
+    }
+
+    // File browser overlay
+    if root.show-browser : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 380px;
+        background: #00000088;
+
+        Rectangle {
+            width: 620px;
+            height: 480px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 6px;
+                Text {
+                    text: root.browser-title;
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                Text {
+                    text: root.browser-dir;
+                    font-size: 10px;
+                    font-family: "IBM Plex Mono";
+                    color: root.dark ? #9b9688 : #6d685c;
+                    overflow: elide;
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 2px;
+                        for entry in root.browser-entries : Rectangle {
+                            height: 30px;
+                            border-radius: 5px;
+                            accessible-role: button;
+                            accessible-label: (entry.is-dir ? "Folder " : "File ") + entry.name;
+                            accessible-action-default => { root.browser-open(entry.path); }
+                            background: entry.path == root.browser-selected ? Palette.selected : (entry-touch.has-hover ? Palette.hover : transparent);
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                spacing: 8px;
+                                Text {
+                                    text: entry.is-dir ? "Folder" : "File";
+                                    font-size: 9px;
+                                    color: entry.is-dir ? Palette.accent : Palette.faint;
+                                    vertical-alignment: center;
+                                    width: 36px;
+                                }
+                                Text {
+                                    text: entry.name;
+                                    font-size: 12px;
+                                    color: entry.path == root.browser-selected ? Palette.accent : Palette.ink;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                            entry-touch := TouchArea {
+                                clicked => {
+                                    if (entry.is-dir) {
+                                        root.browser-open(entry.path);
+                                    } else {
+                                        root.browser-select(entry.path);
+                                    }
+                                }
+                                double-clicked => { root.browser-open(entry.path); }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    InkButton { text: "Up"; clicked => { root.browser-up(); } }
+                    if root.browser-folder-mode : InkButton { text: "Use this folder"; primary: true; clicked => { root.browser-use-folder(); } }
+                    if !root.browser-folder-mode : InkButton { text: "Open"; primary: true; enabled: root.browser-selected != ""; clicked => { root.browser-open-selected(); } }
+                    InkButton { text: "Type path"; clicked => { root.browser-type-path(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Cancel"; clicked => { root.browser-cancel(); } }
+                }
+            }
+        }
+    }
+
+    // Math tools overlay
+    if root.show-math-tools : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 320px;
+        background: #00000088;
+
+        Rectangle {
+            width: 520px;
+            height: 380px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Math tools";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                InkLineEdit {
+                    text: root.math-expression;
+                    placeholder: "Expression in x, for example x^2 + sin(x)";
+                    edited(text) => { root.math-expression-edited(text); }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "x ="; font-size: 11px; color: Palette.secondary; vertical-alignment: center; }
+                    InkLineEdit { text: root.math-x; edited(text) => { root.math-x-edited(text); } }
+                    Text { text: "a ="; font-size: 11px; color: Palette.secondary; vertical-alignment: center; }
+                    InkLineEdit { text: root.math-a; edited(text) => { root.math-a-edited(text); } }
+                    Text { text: "b ="; font-size: 11px; color: Palette.secondary; vertical-alignment: center; }
+                    InkLineEdit { text: root.math-b; edited(text) => { root.math-b-edited(text); } }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    ToolButton { text: "Evaluate"; active: root.math-operation == "evaluate"; clicked => { root.math-evaluate(); } }
+                    ToolButton { text: "Derivative"; active: root.math-operation == "derivative"; clicked => { root.math-derivative(); } }
+                    ToolButton { text: "Integral"; active: root.math-operation == "integral"; clicked => { root.math-integral(); } }
+                    ToolButton { text: "Roots"; active: root.math-operation == "roots"; clicked => { root.math-roots(); } }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 6px;
+                    background: Palette.chrome;
+                    VerticalLayout {
+                        padding: 8px;
+                        Text {
+                            text: root.math-result;
+                            font-size: 12px;
+                            font-family: "IBM Plex Mono";
+                            color: root.dark ? #d8d4c8 : #3c3a34;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Close"; clicked => { root.close-math-tools(); } }
+                }
+            }
+        }
+    }
+
+    // Image markup overlay
+    if root.show-markup : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 540px;
+        background: #00000088;
+
+        Rectangle {
+            width: 660px;
+            height: 580px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: root.markup-title;
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                Rectangle {
+                    height: 370px;
+                    background: Palette.chrome;
+                    border-radius: 6px;
+                    Image {
+                        source: root.markup-image;
+                        image-fit: contain;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    InkButton { text: "Rotate left"; clicked => { root.markup-rotate-left(); } }
+                    InkButton { text: "Rotate right"; clicked => { root.markup-rotate-right(); } }
+                    InkButton { text: "Flip H"; clicked => { root.markup-flip-horizontal(); } }
+                    InkButton { text: "Flip V"; clicked => { root.markup-flip-vertical(); } }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    InkButton { text: "Brighter"; clicked => { root.markup-brighter(); } }
+                    InkButton { text: "Darker"; clicked => { root.markup-darker(); } }
+                    InkButton { text: "More contrast"; clicked => { root.markup-more-contrast(); } }
+                    InkButton { text: "Less contrast"; clicked => { root.markup-less-contrast(); } }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    Text { text: "Crop"; font-size: 11px; color: Palette.secondary; vertical-alignment: center; }
+                    Text { text: "L"; font-size: 9px; color: Palette.faint; vertical-alignment: center; }
+                    InkLineEdit { text: root.markup-crop-left; edited(text) => { root.markup-crop-left = text; } }
+                    Text { text: "T"; font-size: 9px; color: Palette.faint; vertical-alignment: center; }
+                    InkLineEdit { text: root.markup-crop-top; edited(text) => { root.markup-crop-top = text; } }
+                    Text { text: "R"; font-size: 9px; color: Palette.faint; vertical-alignment: center; }
+                    InkLineEdit { text: root.markup-crop-right; edited(text) => { root.markup-crop-right = text; } }
+                    Text { text: "B"; font-size: 9px; color: Palette.faint; vertical-alignment: center; }
+                    InkLineEdit { text: root.markup-crop-bottom; edited(text) => { root.markup-crop-bottom = text; } }
+                    InkButton { text: "Apply"; clicked => { root.markup-crop(root.markup-crop-left, root.markup-crop-top, root.markup-crop-right, root.markup-crop-bottom); } }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    InkButton { text: "Reset"; clicked => { root.markup-reset(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Save"; primary: true; clicked => { root.markup-save(); } }
+                    InkButton { text: "Cancel"; clicked => { root.markup-cancel(); } }
+                }
+            }
+        }
+    }
+
+    // Chart editor overlay
+    if root.show-chart-editor : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000088;
+
+        Rectangle {
+            width: 640px;
+            height: 560px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: Palette.panel;
+            border-width: 1px;
+            border-color: Palette.hairline;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Chart editor";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: Palette.ink;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Title"; font-size: 11px; color: Palette.secondary; vertical-alignment: center; width: 56px; }
+                    InkLineEdit { text: root.chart-title; edited(text) => { root.chart-title-edited(text); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Type"; font-size: 11px; color: Palette.secondary; vertical-alignment: center; width: 56px; }
+                    chart-kind := ComboBox {
+                        model: root.chart-kinds;
+                        current-index: root.chart-kind-index;
+                        selected => { root.chart-kind-selected(chart-kind.current-index); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Labels"; font-size: 11px; color: Palette.secondary; vertical-alignment: center; width: 56px; }
+                    InkLineEdit { text: root.chart-labels; placeholder: "one, two, three"; edited(text) => { root.chart-labels-edited(text); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "X label"; font-size: 11px; color: Palette.secondary; vertical-alignment: center; width: 56px; }
+                    InkLineEdit { text: root.chart-x-label; edited(text) => { root.chart-x-label-edited(text); } }
+                    Text { text: "Y label"; font-size: 11px; color: Palette.secondary; vertical-alignment: center; width: 56px; }
+                    InkLineEdit { text: root.chart-y-label; edited(text) => { root.chart-y-label-edited(text); } }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    CheckBox {
+                        text: "Legend";
+                        checked <=> root.chart-show-legend;
+                        toggled => { root.chart-show-legend-toggled(root.chart-show-legend); }
+                    }
+                    CheckBox {
+                        text: "Log X";
+                        checked <=> root.chart-log-x;
+                        toggled => { root.chart-log-x-toggled(root.chart-log-x); }
+                    }
+                    CheckBox {
+                        text: "Log Y";
+                        checked <=> root.chart-log-y;
+                        toggled => { root.chart-log-y-toggled(root.chart-log-y); }
+                    }
+                }
+                Text { text: "Series"; font-size: 9px; font-weight: 700; letter-spacing: 0.8px; color: Palette.faint; height: 20px; vertical-alignment: bottom; }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 4px;
+                        for series in root.chart-series : HorizontalLayout {
+                            spacing: 4px;
+                            Text { text: "\{series.index}"; font-size: 10px; color: Palette.faint; vertical-alignment: center; width: 16px; }
+                            InkLineEdit { text: series.name; placeholder: "name"; edited(text) => { root.chart-series-edited(series.index, text, series.values, series.color); } }
+                            InkLineEdit { text: series.values; placeholder: "1, 2, 3"; edited(text) => { root.chart-series-edited(series.index, series.name, text, series.color); } }
+                            InkLineEdit { text: series.color; placeholder: "#2F6B4F"; edited(text) => { root.chart-series-edited(series.index, series.name, series.values, text); } }
+                            InkButton { text: "x"; danger: true; clicked => { root.chart-remove-series(series.index); } }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    InkButton { text: "Add series"; clicked => { root.chart-add-series(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Cancel"; clicked => { root.close-chart-editor(); } }
+                    InkButton { text: "Save"; primary: true; clicked => { root.chart-save(); } }
+                }
+            }
+        }
+    }
+
+    // Graph editor overlay
+    if root.show-graph-editor : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000088;
+
+        Rectangle {
+            width: 660px;
+            height: 620px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: Palette.panel;
+            border-width: 1px;
+            border-color: Palette.hairline;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Graph editor";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: Palette.ink;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Title"; font-size: 11px; color: Palette.secondary; vertical-alignment: center; width: 56px; }
+                    InkLineEdit { text: root.graph-title; edited(text) => { root.graph-title-edited(text); } }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "Viewport"; font-size: 11px; color: Palette.secondary; vertical-alignment: center; width: 56px; }
+                    Text { text: "x"; font-size: 9px; color: Palette.faint; vertical-alignment: center; }
+                    InkLineEdit { text: root.graph-x-min; edited(text) => { root.graph-viewport-edited(text, root.graph-x-max, root.graph-y-min, root.graph-y-max); } }
+                    InkLineEdit { text: root.graph-x-max; edited(text) => { root.graph-viewport-edited(root.graph-x-min, text, root.graph-y-min, root.graph-y-max); } }
+                    Text { text: "y"; font-size: 9px; color: Palette.faint; vertical-alignment: center; }
+                    InkLineEdit { text: root.graph-y-min; edited(text) => { root.graph-viewport-edited(root.graph-x-min, root.graph-x-max, text, root.graph-y-max); } }
+                    InkLineEdit { text: root.graph-y-max; edited(text) => { root.graph-viewport-edited(root.graph-x-min, root.graph-x-max, root.graph-y-min, text); } }
+                }
+                Text { text: "Functions"; font-size: 9px; font-weight: 700; letter-spacing: 0.8px; color: Palette.faint; height: 20px; vertical-alignment: bottom; }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 4px;
+                        for function in root.graph-functions : HorizontalLayout {
+                            spacing: 4px;
+                            Text { text: "f\{function.index}"; font-size: 10px; color: Palette.faint; vertical-alignment: center; width: 18px; }
+                            InkLineEdit { text: function.expression; placeholder: "x^2"; edited(text) => { root.graph-function-edited(function.index, text, function.color, function.visible, function.derivative); } }
+                            InkLineEdit { text: function.color; placeholder: "#2F6B4F"; edited(text) => { root.graph-function-edited(function.index, function.expression, text, function.visible, function.derivative); } }
+                            CheckBox {
+                                text: "f'";
+                                checked: function.derivative;
+                                toggled => { root.graph-function-edited(function.index, function.expression, function.color, function.visible, !function.derivative); }
+                            }
+                            CheckBox {
+                                text: "on";
+                                checked: function.visible;
+                                toggled => { root.graph-function-edited(function.index, function.expression, function.color, !function.visible, function.derivative); }
+                            }
+                            InkButton { text: "x"; danger: true; clicked => { root.graph-remove-function(function.index); } }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    InkButton { text: "Add function"; clicked => { root.graph-add-function(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                Text { text: "Parameters"; font-size: 9px; font-weight: 700; letter-spacing: 0.8px; color: Palette.faint; height: 20px; vertical-alignment: bottom; }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 4px;
+                        for parameter in root.graph-parameters : HorizontalLayout {
+                            spacing: 4px;
+                            InkLineEdit { text: parameter.name; placeholder: "a"; edited(text) => { root.graph-parameter-edited(parameter.index, text, parameter.value); } }
+                            InkLineEdit { text: parameter.value; placeholder: "1"; edited(text) => { root.graph-parameter-edited(parameter.index, parameter.name, text); } }
+                            InkButton { text: "x"; danger: true; clicked => { root.graph-remove-parameter(parameter.index); } }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    InkButton { text: "Add parameter"; clicked => { root.graph-add-parameter(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Cancel"; clicked => { root.close-graph-editor(); } }
+                    InkButton { text: "Save"; primary: true; clicked => { root.graph-save(); } }
+                }
+            }
+        }
+    }
+
+    // Canvas editor overlay
+    if root.show-canvas : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000088;
+
+        Rectangle {
+            width: 820px;
+            height: 640px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                HorizontalLayout {
+                    Text {
+                        text: "Canvas";
+                        font-size: 16px;
+                        font-weight: 700;
+                        color: root.dark ? #ece8dc : #2f2d28;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Text {
+                        text: root.canvas-info;
+                        font-size: 10px;
+                        color: root.dark ? #8f8a7c : #8a8578;
+                        vertical-alignment: center;
+                    }
+                }
+                Rectangle {
+                    height: 470px;
+                    background: root.dark ? #1d1c19 : #fffdf8;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: root.dark ? #3a3830 : #e2dccd;
+                    clip: true;
+
+                    Path {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        commands: root.canvas-grid;
+                        stroke: Palette.hairline;
+                        stroke-width: 1px;
+                        fill: transparent;
+                    }
+
+                    for item in root.canvas-items : CanvasItemView {
+                        item: item;
+                        dark: root.dark;
+                        selected(id) => { root.select-canvas-item(id); }
+                        drag-started(id) => { root.begin-canvas-drag(id); }
+                        dragged(id, dx, dy) => { root.drag-canvas-item(id, dx, dy); }
+                        resized(id, dx, dy) => { root.resize-canvas-item(id, dx, dy); }
+                    }
+                }
+                if root.canvas-selected != "" : HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: root.canvas-property-label;
+                        font-size: 11px;
+                        color: Palette.secondary;
+                        vertical-alignment: center;
+                        width: 80px;
+                    }
+                    InkLineEdit {
+                        text: root.canvas-property-value;
+                        edited(text) => { root.canvas-property-edited(text); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    InkButton { text: "Undo"; enabled: root.canvas-can-undo; clicked => { root.canvas-undo(); } }
+                    InkButton { text: "Redo"; enabled: root.canvas-can-redo; clicked => { root.canvas-redo(); } }
+                    Divider {}
+                    InkButton { text: "Duplicate"; enabled: root.canvas-selected != ""; clicked => { root.duplicate-canvas-item(); } }
+                    InkButton { text: "Delete"; danger: true; enabled: root.canvas-selected != ""; clicked => { root.delete-canvas-item(); } }
+                    InkButton { text: "Lock"; enabled: root.canvas-selected != ""; clicked => { root.toggle-canvas-lock(); } }
+                    InkButton { text: "Back"; enabled: root.canvas-selected != ""; clicked => { root.canvas-layer-down(); } }
+                    InkButton { text: "Front"; enabled: root.canvas-selected != ""; clicked => { root.canvas-layer-up(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Close"; clicked => { root.close-canvas(); } }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    InkButton { text: "Edit object"; enabled: root.canvas-selected != ""; clicked => { root.open-canvas-editor(); } }
+                    InkButton { text: "Add image"; clicked => { root.add-canvas-image(); } }
+                    InkButton { text: "Replace image"; enabled: root.canvas-selected != ""; clicked => { root.replace-canvas-image(); } }
+                    InkButton { text: "Markup"; enabled: root.canvas-selected != ""; clicked => { root.open-canvas-markup(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+        }
+    }
+
+    // Templates overlay
+    if root.show-templates : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 320px;
+        background: #00000088;
+
+        Rectangle {
+            width: 480px;
+            height: 420px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Templates";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 4px;
+                        if root.template-rows.length == 0 : Text {
+                            text: "No templates saved";
+                            font-size: 12px;
+                            color: Palette.faint;
+                            height: 28px;
+                            vertical-alignment: center;
+                        }
+                        for row in root.template-rows : Rectangle {
+                            height: 36px;
+                            border-radius: 6px;
+                            background: Palette.chrome;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 6px;
+                                spacing: 6px;
+                                Text {
+                                    text: row.name;
+                                    font-size: 12px;
+                                    color: root.dark ? #d8d4c8 : #3c3a34;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                InkButton { text: "Open"; clicked => { root.open-template(row.name); } }
+                                InkButton { text: "Delete"; danger: true; clicked => { root.delete-template(row.name); } }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    InkLineEdit {
+                        text: root.template-name;
+                        placeholder: "Template name";
+                        edited(text) => { root.template-name-edited(text); }
+                    }
+                    InkButton { text: "Save note as template"; clicked => { root.save-template(); } }
+                }
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Close"; clicked => { root.close-templates(); } }
+                }
+            }
+        }
+    }
+
+    // Note graph overlay
+    if root.show-note-graph : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000088;
+
+        Rectangle {
+            width: 760px;
+            height: 540px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                HorizontalLayout {
+                    Text {
+                        text: "Note graph";
+                        font-size: 16px;
+                        font-weight: 700;
+                        color: Palette.ink;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Text {
+                        text: root.graph-info;
+                        font-size: 11px;
+                        color: Palette.secondary;
+                        vertical-alignment: center;
+                    }
+                }
+                Rectangle {
+                    height: 430px;
+                    background: root.dark ? #1d1c19 : #f7f4ec;
+                    border-radius: 8px;
+                    clip: true;
+
+                    Path {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        commands: root.graph-edges;
+                        stroke: root.dark ? #4a5a4f : #b9c7bb;
+                        stroke-width: 1px;
+                        fill: transparent;
+                    }
+
+                    for node in root.graph-nodes : Rectangle {
+                        x: node.x - 5px;
+                        y: node.y - 5px;
+                        width: 10px;
+                        height: 10px;
+                        border-radius: 5px;
+                        accessible-role: button;
+                        accessible-label: node.title;
+                        accessible-action-default => { root.open-graph-note(node.id); }
+                        background: node.degree > 0 ? #2f6b4f : #8a8578;
+
+                        Text {
+                            x: 15px;
+                            y: -5px;
+                            text: node.title;
+                            font-size: 10px;
+                            color: Palette.secondary;
+                        }
+
+                        node-touch := TouchArea {
+                            clicked => { root.open-graph-note(node.id); }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Close"; clicked => { root.close-note-graph(); } }
+                }
+            }
+        }
+    }
+
+    // Settings overlay
+    if root.show-settings : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 360px;
+        background: root.setting-reduce-transparency ? #00000033 : #00000066;
+
+        Rectangle {
+            width: 500px;
+            height: 400px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                Text {
+                    text: "Settings";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "Autosave delay (ms)";
+                        font-size: 12px;
+                        color: root.dark ? #d8d4c8 : #3c3a34;
+                        vertical-alignment: center;
+                        width: 160px;
+                    }
+                    InkLineEdit {
+                        text: root.setting-autosave;
+                        edited(text) => { root.autosave-edited(text); }
+                    }
+                }
+                Text {
+                    text: "Page size for this note";
+                    font-size: 12px;
+                    color: root.dark ? #d8d4c8 : #3c3a34;
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    for size in ["A4", "US Letter", "A3", "Infinite"] : ToolButton {
+                        text: size;
+                        active: root.property-page-size == size;
+                        clicked => { root.page-size-selected(size); }
+                    }
+                }
+                Text {
+                    text: "Reading aid";
+                    font-size: 12px;
+                    color: root.dark ? #d8d4c8 : #3c3a34;
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    for aid[index] in ["Standard", "Comfort", "Spacious"] : ToolButton {
+                        text: aid;
+                        active: root.setting-reading-aid == index;
+                        clicked => { root.reading-aid-selected(index); }
+                    }
+                }
+                CheckBox {
+                    text: "High contrast";
+                    checked <=> root.setting-high-contrast;
+                    toggled => { root.high-contrast-toggled(root.setting-high-contrast); }
+                }
+                CheckBox {
+                    text: "Reduce transparency";
+                    checked <=> root.setting-reduce-transparency;
+                    toggled => { root.reduce-transparency-toggled(root.setting-reduce-transparency); }
+                }
+                Rectangle { vertical-stretch: 1; }
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Close"; clicked => { root.close-settings(); } }
+                }
+            }
+        }
+    }
+
+    // Note properties overlay
+    if root.show-properties : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 340px;
+        background: #00000088;
+
+        Rectangle {
+            width: 560px;
+            height: 440px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Note properties";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    Text {
+                        text: "Page size: " + root.property-page-size;
+                        font-size: 12px;
+                        color: root.dark ? #d8d4c8 : #3c3a34;
+                        vertical-alignment: center;
+                        width: 150px;
+                    }
+                    for size in ["A4", "US Letter", "A3", "Infinite"] : ToolButton {
+                        text: size;
+                        active: root.property-page-size == size;
+                        clicked => { root.page-size-selected(size); }
+                    }
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 4px;
+                        if root.property-rows.length == 0 : Text {
+                            text: "No frontmatter properties yet";
+                            font-size: 12px;
+                            color: Palette.faint;
+                            height: 28px;
+                            vertical-alignment: center;
+                        }
+                        for row in root.property-rows : HorizontalLayout {
+                            spacing: 4px;
+                            Text {
+                                text: row.key;
+                                font-size: 11px;
+                                color: root.dark ? #9b9688 : #6d685c;
+                                vertical-alignment: center;
+                                width: 120px;
+                                overflow: elide;
+                            }
+                            InkLineEdit {
+                                text: row.value;
+                                edited(value) => { root.property-edited(row.key, value); }
+                            }
+                            InkButton { text: "Remove"; danger: true; clicked => { root.property-removed(row.key); } }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    InkLineEdit {
+                        text: root.property-new-key;
+                        placeholder: "Key";
+                        edited(text) => { root.property-new-key-edited(text); }
+                    }
+                    InkLineEdit {
+                        text: root.property-new-value;
+                        placeholder: "Value";
+                        edited(text) => { root.property-new-value-edited(text); }
+                    }
+                    InkButton { text: "Add"; clicked => { root.add-property(); } }
+                }
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Close"; clicked => { root.close-properties(); } }
+                }
+            }
+        }
+    }
+
+    // Outline overlay
+    if root.show-outline : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 300px;
+        background: #00000088;
+
+        Rectangle {
+            width: 460px;
+            height: 430px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Outline";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 2px;
+                        for row in root.outline-rows : HorizontalLayout {
+                            padding-left: (row.level - 1) * 14px;
+                            height: 26px;
+                            Text {
+                                text: row.text;
+                                font-size: row.level <= 1 ? 13px : (row.level == 2 ? 12px : 11px);
+                                font-weight: row.level <= 1 ? 600 : 400;
+                                color: row.level <= 1 ? Palette.ink : Palette.secondary;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Close"; clicked => { root.close-outline(); } }
+                }
+            }
+        }
+    }
+
+    // Backlinks overlay
+    if root.show-backlinks : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 320px;
+        background: #00000088;
+
+        Rectangle {
+            width: 540px;
+            height: 430px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Backlinks";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 3px;
+                        if root.backlink-rows.length == 0 : Text {
+                            text: "No notes link here yet";
+                            font-size: 12px;
+                            color: Palette.faint;
+                            height: 28px;
+                            vertical-alignment: center;
+                        }
+                        for row in root.backlink-rows : Rectangle {
+                            height: 48px;
+                            border-radius: 6px;
+                            accessible-role: button;
+                            accessible-label: row.title + ": " + row.snippet;
+                            accessible-action-default => { root.open-backlink(row.id); }
+                            background: link-touch.has-hover ? Palette.hover : Palette.chrome;
+                            VerticalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                padding-top: 4px;
+                                padding-bottom: 4px;
+                                spacing: 2px;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        text: row.title;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        color: root.dark ? #d8d4c8 : #3c3a34;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: row.linked ? "link" : "mention";
+                                        font-size: 9px;
+                                        color: #2f6b4f;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Text {
+                                    text: row.snippet;
+                                    font-size: 10px;
+                                    color: root.dark ? #9b9688 : #6d685c;
+                                    overflow: elide;
+                                }
+                            }
+                            link-touch := TouchArea {
+                                clicked => { root.open-backlink(row.id); }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Close"; clicked => { root.close-backlinks(); } }
+                }
+            }
+        }
+    }
+
+    // Search and replace overlay
+    if root.show-search : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 380px;
+        background: #00000088;
+
+        Rectangle {
+            width: 620px;
+            height: 480px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Search and replace";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                InkLineEdit {
+                    text: root.search-text;
+                    placeholder: "Search the vault";
+                    edited(text) => { root.search-text-edited(text); }
+                }
+                Text {
+                    text: root.search-info;
+                    font-size: 10px;
+                    color: Palette.faint;
+                    height: 16px;
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 3px;
+                        for hit in root.search-rows : Rectangle {
+                            height: 54px;
+                            border-radius: 6px;
+                            accessible-role: button;
+                            accessible-label: hit.title + ": " + hit.snippet;
+                            accessible-action-default => { root.open-search-hit(hit.id); }
+                            background: hit-touch.has-hover ? Palette.hover : Palette.chrome;
+                            VerticalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                padding-top: 5px;
+                                padding-bottom: 5px;
+                                spacing: 2px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        text: hit.title;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        color: root.dark ? #d8d4c8 : #3c3a34;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: hit.field;
+                                        font-size: 9px;
+                                        color: root.dark ? #8f8a7c : #8a8578;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Text {
+                                    text: hit.snippet;
+                                    font-size: 10px;
+                                    color: root.dark ? #9b9688 : #6d685c;
+                                    overflow: elide;
+                                }
+                            }
+                            hit-touch := TouchArea {
+                                clicked => { root.open-search-hit(hit.id); }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    InkLineEdit {
+                        text: root.replace-text;
+                        placeholder: "Replace with";
+                        edited(text) => { root.replace-text-edited(text); }
+                    }
+                    InkButton { text: "Replace all"; primary: true; clicked => { root.replace-all(); } }
+                    InkButton { text: "Close"; clicked => { root.close-search(); } }
+                }
+            }
+        }
+    }
+
+    // Trash overlay
+    if root.show-trash : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 340px;
+        background: #00000088;
+
+        Rectangle {
+            width: 580px;
+            height: 430px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Trash";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 4px;
+                        if root.trash-rows.length == 0 : Text {
+                            text: "Trash is empty";
+                            font-size: 12px;
+                            color: Palette.faint;
+                            height: 28px;
+                            vertical-alignment: center;
+                        }
+                        for row in root.trash-rows : Rectangle {
+                            height: 42px;
+                            border-radius: 6px;
+                            background: Palette.chrome;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 6px;
+                                spacing: 6px;
+                                Text {
+                                    text: row.title;
+                                    font-size: 12px;
+                                    color: root.dark ? #d8d4c8 : #3c3a34;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: row.folder;
+                                    font-size: 10px;
+                                    color: root.dark ? #8f8a7c : #8a8578;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                InkButton { text: "Restore"; clicked => { root.restore-trash(row.url); } }
+                                InkButton { text: "Delete"; danger: true; clicked => { root.delete-trash(row.url); } }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    InkButton { text: "Empty trash"; danger: true; clicked => { root.empty-trash(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Close"; clicked => { root.close-trash(); } }
+                }
+            }
+        }
+    }
+
+    // Version history overlay
+    if root.show-versions : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000088;
+
+        Rectangle {
+            width: 560px;
+            height: 540px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: Palette.panel;
+            border-width: 1px;
+            border-color: Palette.hairline;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Version history";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: Palette.ink;
+                }
+                ScrollView {
+                    height: 140px;
+                    VerticalLayout {
+                        spacing: 4px;
+                        if root.version-rows.length == 0 : Text {
+                            text: "No snapshots yet";
+                            font-size: 12px;
+                            color: Palette.faint;
+                            height: 28px;
+                            vertical-alignment: center;
+                        }
+                        for row in root.version-rows : Rectangle {
+                            height: 42px;
+                            border-radius: 6px;
+                            background: Palette.chrome;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 6px;
+                                spacing: 6px;
+                                Text {
+                                    text: row.created;
+                                    font-size: 10px;
+                                    color: Palette.faint;
+                                    vertical-alignment: center;
+                                    width: 120px;
+                                }
+                                Text {
+                                    text: row.label;
+                                    font-size: 12px;
+                                    color: Palette.ink;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                InkButton { text: "Diff"; clicked => { root.select-version(row.url); } }
+                                InkButton { text: "Restore"; clicked => { root.restore-version(row.url); } }
+                            }
+                        }
+                    }
+                }
+                Text {
+                    text: root.version-diff-summary;
+                    font-size: 10px;
+                    color: Palette.secondary;
+                    height: 16px;
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 0px;
+                        for row in root.version-diff : Text {
+                            text: (row.kind == "added" ? "+ " : (row.kind == "removed" ? "- " : "  ")) + row.text;
+                            font-family: "IBM Plex Mono";
+                            font-size: 10px;
+                            color: row.kind == "added" ? Palette.accent : (row.kind == "removed" ? Palette.danger : Palette.faint);
+                            wrap: no-wrap;
+                            overflow: elide;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    InkLineEdit {
+                        text <=> root.version-label;
+                        placeholder: "Snapshot label";
+                    }
+                    InkButton { text: "Snapshot"; clicked => { root.capture-version(root.version-label); } }
+                    InkButton { text: "Close"; clicked => { root.close-versions(); } }
+                }
+            }
+        }
+    }
+
+
+    // Path prompt overlay
+    if root.show-path-prompt : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000088;
+
+        Rectangle {
+            width: 480px;
+            height: 170px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                Text {
+                    text: root.path-prompt-title;
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                InkLineEdit {
+                    text <=> root.path-value;
+                    placeholder: "/path/to/file-or-folder";
+                }
+                Rectangle { vertical-stretch: 1; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Cancel"; clicked => { root.path-cancelled(); } }
+                    InkButton { text: "Open"; primary: true; clicked => { root.path-submitted(root.path-value); } }
+                }
+            }
+        }
+    }
+
+    // Delete confirmation overlay
+    if root.show-delete-confirm : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000088;
+
+        Rectangle {
+            width: 360px;
+            height: 150px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                Text {
+                    text: "Move to trash?";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                Text {
+                    text: root.confirm-title;
+                    font-size: 14px;
+                    color: Palette.ink;
+                    wrap: word-wrap;
+                }
+                Rectangle { vertical-stretch: 1; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Cancel"; clicked => { root.cancel-delete(); } }
+                    InkButton { text: "Move to trash"; danger: true; clicked => { root.confirm-delete(); } }
+                }
+            }
+        }
+    }
+}
