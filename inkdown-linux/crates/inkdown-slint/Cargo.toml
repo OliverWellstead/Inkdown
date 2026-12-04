@@ -1,0 +1,38 @@
+[package]
+name = "inkdown-slint"
+description = "Inkdown for Linux - Slint edition"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "inkdown-slint"
+path = "src/main.rs"
+
+[dependencies]
+inkdown-core = { path = "../inkdown-core" }
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+slint = { version = "1.18.1", default-features = false, features = [
+    "std",
+    "backend-winit",
+    "renderer-software",
+    "accessibility",
+    "compat-1-2",
+] }
+image = { version = "0.25", default-features = false, features = [
+    "png",
+    "jpeg",
+    "gif",
+    "webp",
+    "bmp",
+    "tiff",
+] }
+
+[build-dependencies]
+slint-build = "1.18.1"

@@ -208,14 +208,18 @@ Default branch: `main`
 
 ### Branching
 
-- Do not work directly on `main`.
-- Create a separate branch for your contributions.
-- Use descriptive branch names, such as:
-  - `fix/editor-crash`
-  - `fix/file-handling`
-  - `docs/update-readme`
-  - `investigation/windows-performance`
-- Keep changes focused and avoid combining unrelated work.
+There is one long-lived branch: **`main`**. Do not work directly on it.
+
+New work, features and bug fixes alike go on a short-lived branch:
+
+```text
+feature/<short-name>
+fix/<issue-number-or-short-name>
+```
+
+- Branch off `main` and open a PR back into `main` when ready.
+- Short-lived branches are deleted on merge; do not keep a second long-lived branch.
+- Keep changes focused on one branch and avoid combining unrelated work.
 
 ### Syncing
 

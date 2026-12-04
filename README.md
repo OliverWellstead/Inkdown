@@ -19,7 +19,7 @@ Inkdown is a native desktop app on macOS, Windows, and Linux. There is no accoun
 | Windows | C# 12, .NET 8, Avalonia 11, SkiaSharp | Released, V0.1.2 (x64, x86) | [Download](#windows-edition) |
 | Linux | Rust, egui/eframe, OpenGL | under development | [Linux edition](#linux-edition) |
 
-Each edition uses the same `.inkdown` document shape. Vaults can move between the macOS, Windows, and Linux apps without conversion. The browser edition and the experimental Rust/Slint macOS rewrite were removed from this repository; see [CHANGELOG.md](CHANGELOG.md).
+Each edition uses the same `.inkdown` document shape. Vaults can move between the macOS, Windows, and Linux apps without conversion. The browser edition and the experimental Rust/Slint macOS rewrite were removed from this repository; see [CHANGELOG.md](CHANGELOG.md). The Linux edition also has a parallel Slint front end over the same core.
 
 ## What it does
 
@@ -132,11 +132,17 @@ cargo build --release --locked
 ./packaging/build-appimage.sh    # build/Inkdown-1.0.0-<arch>.AppImage
 sudo ./packaging/install.sh      # PREFIX and DESTDIR are honoured
 
+# Slint front end (parallel port, same core)
+cargo build --release --locked -p inkdown-slint
+INKDOWN_PACKAGE=inkdown-slint ./packaging/build-appimage.sh
+
 cargo test -p inkdown-core       # 64 core tests
 cargo build -p inkdown           # native UI crate
 ```
 
 The binary supports both X11 and Wayland and chooses at runtime. It needs no system web view and no Python/Node runtime. The AppImage carries the Rust binary and its non-system libraries while still using the host GPU drivers. `LINUXDEPLOY=/path/to/linuxdeploy` reuses an existing copy.
+
+`crates/inkdown-slint` is a parallel Slint front end over the same core. It has a tabbed library, read preview, search and replace, trash, version history, outline, backlinks, note graph, canvas editing, image markup, math tools, templates and an in-app file browser. `INKDOWN_PACKAGE=inkdown-slint ./packaging/build-appimage.sh` packages it; the egui build remains the default until the remaining parity items in `TODO.md` are closed.
 
 The default vault is `$INKDOWN_VAULT` if set, otherwise `~/Documents/Inkdown`. Application settings live in `~/.config/inkdown/settings.json` and `~/.config/inkdown/app.json`; `INKDOWN_SETTINGS` overrides the former for portable/test runs.
 

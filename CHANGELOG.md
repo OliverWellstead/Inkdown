@@ -105,6 +105,13 @@ behaviour so the Windows and Linux ports can implement the same feature.
 This build restarts macOS versioning at 0.1.0; the earlier macOS 0.1.x releases
 were withdrawn.
 
+#### Fixed
+
+- [macOS] The disk image no longer crashes at launch when a note renders a maths
+  formula, Mermaid diagram, or highlighted code. The packaged app now looks for
+  SwiftPM's resource bundles in `Contents/Resources`, where the installer keeps
+  them, instead of in the app root.
+
 #### Added
 
 - [macOS] Added a built-in code workspace. Open it from the Notes toolbar or
@@ -572,6 +579,77 @@ below record what it shipped while it was in development.
 
 #### Added
 
+- Slint edition: a new `inkdown-slint` binary built on Slint 1.18 with the
+  software renderer, reusing `inkdown-core` unchanged. It has the library
+  sidebar with folder and tag filters, a searchable note list, per-paragraph
+  editing with debounced autosave, note create/duplicate/trash, favourite and
+  pin toggles, Markdown import, vault switching, Markdown/HTML/PDF export,
+  and persisted theme and sidebar preferences.
+- Slint edition: tab bar with per-vault session restore in the same `app.json`
+  shape as the egui edition, a Markdown read preview built from the core
+  parser, a trash browser with restore, permanent delete and empty actions,
+  and version history with labelled snapshots and restore.
+- Slint edition: vault-wide search and replace, outline and backlinks
+  panels, and a polling folder watcher that reloads external changes only
+  when there are no unsaved edits.
+- Slint edition: the accessibility bridge is enabled, so the Slint window,
+  standard widgets and text expose AccessKit roles over AT-SPI. Unit tests
+  cover the Markdown preview mapping, outline levels, session JSON shape,
+  vault fingerprinting and folder labels.
+- Slint edition: settings for autosave delay, reading aid, high contrast and
+  reduced transparency; a note properties inspector for frontmatter and page
+  size; a clickable note graph drawn from the core layout; and image blocks
+  and image cards rendered from the vault.
+- Slint edition: a small software rasteriser draws function graphs (grid,
+  axes, parameters, derivatives), all fourteen chart kinds and ink shapes into
+  the canvas cards, so mathematical objects show as drawings instead of only
+  labels.
+- Slint edition: inline and display mathematics typeset through the core
+  TeX-to-Unicode conversion, templates with save/open/delete, daily notes,
+  page zoom, and command-line opening of a note or vault. Markdown tables
+  are aligned into readable columns in the read view. The egui edition
+  remains the packaged build while the Slint port reaches parity.
+- Slint edition: inline block editing from the read preview, task checkbox
+  toggling, and a canvas editor with selection, 8-point snapping, drag,
+  resize, lock, layer order, duplicate, delete, undo/redo, and image
+  add/replace for floating objects.
+- Slint edition: image markup for canvas and inline images with rotate,
+  flip, brightness, contrast, numeric crop, reset and save back into the
+  vault.
+- Slint edition: math tools for numeric evaluation, derivatives, definite
+  integrals and root finding over an interval.
+- Slint edition: an in-app file browser replaces typed paths for Markdown
+  import, vault switching and image selection, with a typed-path fallback.
+- Slint edition: a structured table editor for headers and rows, with
+  add/remove row and column actions that write the rebuilt Markdown table
+  back to the note.
+- Slint edition: selected canvas objects expose an editable property field
+  for chart and graph titles, text-box text, ink colour and image alt text.
+- Slint edition: accessible roles, labels and default actions on the custom
+  navigation, note, tab, canvas, graph, search, backlink and browser rows.
+- Slint edition: the interface now follows Inkdown's design language: a
+  chrome toolbar and sidebar, a note list, a centred paper page on a grey
+  canvas, serif prose, green accents, compact text tools, matching light and
+  dark palettes, and Inkdown-styled task checkboxes.
+- Slint edition: a development-only headless screenshot mode
+  (`INKDOWN_HEADLESS`, `INKDOWN_SCREENSHOT_VIEW`, `INKDOWN_SCREENSHOT_OUT`)
+  renders any view with the software renderer and writes a PNG without a
+  display.
+- Slint edition: a design-review pass over the interface. Read prose is
+  serif, tables render as header-and-cell grids, maths converts nested
+  fractions, subscripts and superscripts, modals are centred with shadows and
+  tighter heights, selected states and danger actions are explicit, the note
+  toolbar is grouped, the canvas has a grid and captions, the file browser has
+  selection and a primary Open action, and the table editor edits individual
+  cells. A second pass resolved the serif font by family name, removed the
+  duplicate read title, widened the page gutter, made the sidebar footer fit
+  two rows, and darkened the modal scrim.
+- Slint edition: chart and graph editors. Charts expose title, type, labels,
+  axis labels, legend and log-axis toggles, and per-series name, values and
+  colour. Graphs expose title, viewport, function expressions with colour,
+  derivative and visibility flags, and parameters.
+- Slint edition: version history now shows a line diff with added and
+  removed counts before restoring a snapshot.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard
