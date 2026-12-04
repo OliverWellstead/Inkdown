@@ -571,7 +571,8 @@ were withdrawn.
   labels.
 - Slint edition: inline and display mathematics typeset through the core
   TeX-to-Unicode conversion, templates with save/open/delete, daily notes,
-  page zoom, and command-line opening of a note or vault. The egui edition
+  page zoom, and command-line opening of a note or vault. Markdown tables
+  are aligned into readable columns in the read view. The egui edition
   remains the packaged build while the Slint port reaches parity.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
