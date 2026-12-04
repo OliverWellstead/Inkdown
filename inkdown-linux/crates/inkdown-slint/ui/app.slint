@@ -1,0 +1,520 @@
+import { Button, LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
+
+export struct NoteRow {
+    id: string,
+    title: string,
+    folder: string,
+    updated: string,
+    favorite: bool,
+    pinned: bool,
+}
+
+export struct FolderRow {
+    path: string,
+    label: string,
+    count: int,
+}
+
+export struct TagRow {
+    tag: string,
+    count: int,
+}
+
+export struct ParagraphRow {
+    id: string,
+    text: string,
+}
+
+export struct CardRow {
+    id: string,
+    kind: string,
+    label: string,
+}
+
+component NavRow inherits Rectangle {
+    in property <string> label;
+    in property <int> count: -1;
+    in property <bool> selected: false;
+    in property <bool> dark: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: 6px;
+    background: root.selected ? (root.dark ? #3a3830 : #e8e2d4) : (touch.has-hover ? (root.dark ? #2c2a25 : #efeade) : transparent);
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        Text {
+            text: root.label;
+            vertical-alignment: center;
+            overflow: elide;
+            font-size: 13px;
+            color: root.dark ? #d8d4c8 : #3c3a34;
+        }
+        if root.count >= 0 : Text {
+            text: "\{root.count}";
+            color: root.dark ? #8f8a7c : #8a8578;
+            font-size: 11px;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component NoteCard inherits Rectangle {
+    in property <NoteRow> note;
+    in property <bool> selected: false;
+    in property <bool> dark: false;
+    callback clicked();
+
+    height: 58px;
+    border-radius: 7px;
+    background: root.selected ? (root.dark ? #3a3830 : #e8e2d4) : (touch.has-hover ? (root.dark ? #2c2a25 : #efeade) : transparent);
+
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 3px;
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: root.note.title;
+                font-size: 13px;
+                font-weight: 600;
+                color: root.dark ? #ece8dc : #2f2d28;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            if root.note.pinned : Text {
+                text: "pin";
+                font-size: 9px;
+                color: #2f6b4f;
+                vertical-alignment: center;
+            }
+            if root.note.favorite : Text {
+                text: "star";
+                font-size: 9px;
+                color: #b07d2b;
+                vertical-alignment: center;
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: root.note.folder;
+                font-size: 10px;
+                color: root.dark ? #9b9688 : #8a8578;
+                overflow: elide;
+            }
+            Text {
+                text: root.note.updated;
+                font-size: 10px;
+                color: root.dark ? #777264 : #a39e90;
+                horizontal-alignment: right;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Inkdown";
+    preferred-width: 1220px;
+    preferred-height: 860px;
+    min-width: 760px;
+    min-height: 520px;
+    background: root.dark ? #191816 : #f7f4ec;
+
+    in-out property <bool> dark: false;
+    in-out property <bool> show-sidebar: true;
+    in-out property <[NoteRow]> notes;
+    in-out property <[FolderRow]> folders;
+    in-out property <[TagRow]> tags;
+    in-out property <[ParagraphRow]> paragraphs;
+    in-out property <[CardRow]> cards;
+    in-out property <string> active-id;
+    in-out property <string> active-title;
+    in-out property <string> active-folder;
+    in-out property <string> search-query;
+    in-out property <string> status;
+    in-out property <bool> active-favorite: false;
+    in-out property <bool> active-pinned: false;
+    in-out property <string> filter-label: "All notes";
+    in-out property <string> confirm-title;
+    in-out property <bool> show-delete-confirm: false;
+    in-out property <string> vault-path;
+    in-out property <bool> show-path-prompt: false;
+    in-out property <string> path-prompt-title;
+    in-out property <string> path-value;
+    in-out property <string> path-mode;
+
+    callback open-note(string);
+    callback new-note();
+    callback delete-note();
+    callback duplicate-note();
+    callback toggle-favorite();
+    callback toggle-pin();
+    callback paragraph-edited(string, string);
+    callback add-paragraph();
+    callback title-edited(string);
+    callback search-edited(string);
+    callback select-all-notes();
+    callback select-favorites();
+    callback select-folder(string);
+    callback select-tag(string);
+    callback save-now();
+    callback export-markdown();
+    callback export-html();
+    callback export-pdf();
+    callback toggle-theme();
+    callback toggle-sidebar();
+    callback import-markdown();
+    callback change-vault();
+    callback cancel-delete();
+    callback confirm-delete();
+    callback path-submitted(string);
+    callback path-cancelled();
+
+    VerticalLayout {
+        // Top bar
+        Rectangle {
+            height: 50px;
+            background: root.dark ? #211f1b : #efe9dc;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+                Text {
+                    text: "Inkdown";
+                    font-size: 17px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f6b4f;
+                    vertical-alignment: center;
+                }
+                Rectangle { width: 1px; height: 24px; background: root.dark ? #3a3830 : #d8d2c4; }
+                Button { text: "New"; clicked => { root.new-note(); } }
+                Button { text: "Import MD"; clicked => { root.import-markdown(); } }
+                Button { text: "Save"; clicked => { root.save-now(); } }
+                Rectangle { horizontal-stretch: 1; }
+                Button { text: root.dark ? "Light" : "Dark"; clicked => { root.toggle-theme(); } }
+                Button { text: root.show-sidebar ? "Hide sidebar" : "Show sidebar"; clicked => { root.toggle-sidebar(); } }
+                Button { text: "Vault"; clicked => { root.change-vault(); } }
+            }
+        }
+
+        HorizontalLayout {
+            // Sidebar
+            if root.show-sidebar : Rectangle {
+                width: 210px;
+                background: root.dark ? #1d1c19 : #f2eee4;
+                border-width: 1px;
+                border-color: root.dark ? #2f2d28 : #e2dccd;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 2px;
+
+                    Text {
+                        text: "Library";
+                        font-size: 11px;
+                        font-weight: 700;
+                        color: root.dark ? #8f8a7c : #8a8578;
+                        height: 22px;
+                        vertical-alignment: center;
+                    }
+                    NavRow { label: "All notes"; count: root.notes.length; dark: root.dark; selected: root.filter-label == "All notes"; clicked => { root.select-all-notes(); } }
+                    NavRow { label: "Favorites"; dark: root.dark; selected: root.filter-label == "Favorites"; clicked => { root.select-favorites(); } }
+
+                    Text {
+                        text: "Folders";
+                        font-size: 11px;
+                        font-weight: 700;
+                        color: root.dark ? #8f8a7c : #8a8578;
+                        height: 26px;
+                        vertical-alignment: bottom;
+                    }
+                    for folder in root.folders : NavRow {
+                        label: folder.label;
+                        count: folder.count;
+                        dark: root.dark;
+                        selected: root.filter-label == folder.path;
+                        clicked => { root.select-folder(folder.path); }
+                    }
+
+                    Text {
+                        text: "Tags";
+                        font-size: 11px;
+                        font-weight: 700;
+                        color: root.dark ? #8f8a7c : #8a8578;
+                        height: 26px;
+                        vertical-alignment: bottom;
+                    }
+                    for tag in root.tags : NavRow {
+                        label: "#" + tag.tag;
+                        count: tag.count;
+                        dark: root.dark;
+                        selected: root.filter-label == "#" + tag.tag;
+                        clicked => { root.select-tag(tag.tag); }
+                    }
+                }
+            }
+
+            // Note list
+            Rectangle {
+                width: 272px;
+                background: root.dark ? #1b1a17 : #f7f4ec;
+                border-width: 1px;
+                border-color: root.dark ? #2f2d28 : #e6e0d2;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 8px;
+                    LineEdit {
+                        text: root.search-query;
+                        placeholder-text: "Search notes";
+                        edited(text) => { root.search-edited(text); }
+                    }
+                    Text {
+                        text: root.filter-label + "  (\{root.notes.length})";
+                        font-size: 11px;
+                        color: root.dark ? #8f8a7c : #8a8578;
+                        height: 18px;
+                    }
+                    ScrollView {
+                        VerticalLayout {
+                            spacing: 2px;
+                            for note in root.notes : NoteCard {
+                                note: note;
+                                dark: root.dark;
+                                selected: note.id == root.active-id;
+                                clicked => { root.open-note(note.id); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Main editor
+            Rectangle {
+                background: root.dark ? #191816 : #fbf8f1;
+
+                if root.active-id == "" : Text {
+                    text: "Select or create a note";
+                    color: root.dark ? #777264 : #a39e90;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    font-size: 15px;
+                }
+
+                if root.active-id != "" : VerticalLayout {
+                    padding-left: 26px;
+                    padding-right: 26px;
+                    padding-top: 14px;
+                    padding-bottom: 8px;
+                    spacing: 6px;
+
+                    LineEdit {
+                        text: root.active-title;
+                        font-size: 24px;
+                        edited(text) => { root.title-edited(text); }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: root.active-folder;
+                            font-size: 11px;
+                            color: root.dark ? #8f8a7c : #8a8578;
+                            vertical-alignment: center;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Button { text: root.active-favorite ? "Unstar" : "Star"; clicked => { root.toggle-favorite(); } }
+                        Button { text: root.active-pinned ? "Unpin" : "Pin"; clicked => { root.toggle-pin(); } }
+                        Button { text: "Duplicate"; clicked => { root.duplicate-note(); } }
+                        Button { text: "MD"; clicked => { root.export-markdown(); } }
+                        Button { text: "HTML"; clicked => { root.export-html(); } }
+                        Button { text: "PDF"; clicked => { root.export-pdf(); } }
+                        Button { text: "Delete"; clicked => { root.delete-note(); } }
+                    }
+
+                    ScrollView {
+                        VerticalLayout {
+                            spacing: 4px;
+                            for paragraph in root.paragraphs : TextEdit {
+                                text: paragraph.text;
+                                wrap: word-wrap;
+                                font-size: 15px;
+                                min-height: 52px;
+                                edited(text) => { root.paragraph-edited(paragraph.id, text); }
+                            }
+
+                            if root.cards.length > 0 : Text {
+                                text: "Canvas objects";
+                                font-size: 11px;
+                                font-weight: 700;
+                                color: root.dark ? #8f8a7c : #8a8578;
+                                height: 24px;
+                                vertical-alignment: bottom;
+                            }
+                            for card in root.cards : Rectangle {
+                                height: 36px;
+                                border-radius: 6px;
+                                background: root.dark ? #26241f : #f0ebdf;
+                                border-width: 1px;
+                                border-color: root.dark ? #38352e : #e0d9c8;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: card.kind;
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        color: #2f6b4f;
+                                        vertical-alignment: center;
+                                        width: 52px;
+                                    }
+                                    Text {
+                                        text: card.label;
+                                        font-size: 12px;
+                                        color: root.dark ? #d8d4c8 : #4a463d;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+
+                            Button {
+                                text: "Add paragraph";
+                                clicked => { root.add-paragraph(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Status bar
+        Rectangle {
+            height: 24px;
+            background: root.dark ? #211f1b : #efe9dc;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                Text {
+                    text: root.status;
+                    font-size: 11px;
+                    color: root.dark ? #9b9688 : #6d685c;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.vault-path;
+                    font-size: 10px;
+                    color: root.dark ? #777264 : #a39e90;
+                    vertical-alignment: center;
+                    horizontal-alignment: right;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+
+    // Path prompt overlay
+    if root.show-path-prompt : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000066;
+
+        Rectangle {
+            width: 480px;
+            height: 170px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                Text {
+                    text: root.path-prompt-title;
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                LineEdit {
+                    text <=> root.path-value;
+                    placeholder-text: "/path/to/file-or-folder";
+                }
+                Rectangle { vertical-stretch: 1; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Cancel"; clicked => { root.path-cancelled(); } }
+                    Button { text: "Open"; clicked => { root.path-submitted(root.path-value); } }
+                }
+            }
+        }
+    }
+
+    // Delete confirmation overlay
+    if root.show-delete-confirm : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000066;
+
+        Rectangle {
+            width: 360px;
+            height: 150px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                Text {
+                    text: "Move to trash?";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                Text {
+                    text: root.confirm-title;
+                    font-size: 12px;
+                    color: root.dark ? #b9b4a6 : #6d685c;
+                    wrap: word-wrap;
+                }
+                Rectangle { vertical-stretch: 1; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Cancel"; clicked => { root.cancel-delete(); } }
+                    Button { text: "Move to trash"; clicked => { root.confirm-delete(); } }
+                }
+            }
+        }
+    }
+}

@@ -2659,6 +2659,38 @@ user impact; none of them blocks the current native build.
 - [ ] Background saves so a slow or network-mounted vault never stutters the UI.
 - [ ] Full TeX/SwiftMath coverage.
 
+### Slint port
+
+The new `inkdown-slint` crate reuses `inkdown-core` and is being brought up
+alongside the egui edition. The egui app stays the packaged build until the
+Slint app covers the list below.
+
+- [x] Slint shell: library sidebar, folder/tag filters, searchable note list,
+      status bar and delete confirmation.
+- [x] Per-paragraph editing with debounced autosave, note create, duplicate,
+      trash, favourite and pin.
+- [x] Markdown import, vault switching, Markdown/HTML/PDF export, and
+      persisted theme and sidebar preferences.
+- [ ] Rendered page view: headings, lists, tables, callouts, code, images,
+      inline and display mathematics, and floating canvas objects.
+- [ ] Rich editor: inline styling, task toggles, table cell editing, and
+      image replacement.
+- [ ] Tabs and per-vault session restoration.
+- [ ] Search panel with replace, trash browser, version history, outline,
+      backlinks and note graph.
+- [ ] Chart, graph, ink and text-box editors with selection, snapping and
+      undo.
+- [ ] Image markup editor (layers, blend modes, adjustments, brushes, text,
+      crop, rotate, flip).
+- [ ] Math tools: symbolic calculus, equation references, snippets and units.
+- [ ] Folder watcher for external changes.
+- [ ] Screen-reader/AT-SPI bridge. Slint's accessibility feature needs
+      `accesskit`, which the offline build cannot fetch.
+- [ ] Native file dialogs. `rfd`'s XDG portal dependency is unavailable
+      offline, so import and vault switching use a path prompt for now.
+- [ ] Replace the egui crate, rename the Slint binary to `inkdown`, and update
+      the AppImage and installer packaging.
+
 ### Verification still required on Linux
 
 - [ ] Build and launch the release binary on X11 and Wayland.

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/inkdown-core", "crates/inkdown"]
+members = ["crates/inkdown-core", "crates/inkdown", "crates/inkdown-slint"]
 
 [workspace.package]
 version = "0.1.1"
