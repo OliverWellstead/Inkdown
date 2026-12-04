@@ -6,6 +6,7 @@ import SwiftUI
 struct InkdownApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var workspace = Workspace()
+    @StateObject private var codeWorkspace = CodeWorkspace()
     @AppStorage(AppAppearance.storageKey) private var appearanceModeRaw = AppAppearance.system.rawValue
     @AppStorage(InkTextSize.storageKey) private var textSizeRaw = InkTextSize.standard.rawValue
 
@@ -32,7 +33,11 @@ struct InkdownApp: App {
         .windowResizability(.contentMinSize)
         .windowToolbarStyle(.unified)
         .commands {
-            InkdownCommands(workspace: workspace)
+            InkdownCommands(
+                workspace: workspace,
+                codeWorkspace: codeWorkspace,
+                codeRunner: codeWorkspace.runner
+            )
         }
 
         Settings {
@@ -40,6 +45,14 @@ struct InkdownApp: App {
                 .preferredColorScheme(appearance.colorScheme)
                 .environment(\.inkTextScale, textScale)
         }
+
+        Window(Text(CodeWorkspace.windowTitle), id: CodeWorkspace.windowID) {
+            CodeWorkspaceView(workspace: codeWorkspace, runner: codeWorkspace.runner)
+                .preferredColorScheme(appearance.colorScheme)
+                .environment(\.inkTextScale, textScale)
+        }
+        .defaultSize(width: 1280, height: 840)
+        .windowToolbarStyle(.unified)
     }
 }
 
@@ -60,6 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct InkdownCommands: Commands {
     @ObservedObject var workspace: Workspace
+    @ObservedObject var codeWorkspace: CodeWorkspace
+    @ObservedObject var codeRunner: CodeRunner
+    @Environment(\.openWindow) private var openWindow
     @AppStorage(InkTextSize.storageKey) private var textSizeRaw = InkTextSize.standard.rawValue
 
     private var textSize: InkTextSize {
@@ -405,6 +421,79 @@ struct InkdownCommands: Commands {
                     }
                 }
             }
+        }
+
+        CommandMenu("Code") {
+            Button("Open Code Workspace") {
+                openWindow(id: CodeWorkspace.windowID)
+            }
+            .keyboardShortcut("c", modifiers: [.command, .option])
+
+            Button("Open Project Folder…") {
+                if let url = CodeWorkspace.chooseProjectFolder() {
+                    codeWorkspace.openProject(at: url)
+                    openWindow(id: CodeWorkspace.windowID)
+                }
+            }
+            .keyboardShortcut("o", modifiers: [.command, .option])
+
+            Divider()
+
+            Button("New File…") {
+                codeWorkspace.promptForNewFile()
+            }
+            .disabled(codeWorkspace.projectURL == nil)
+
+            Button("New Folder…") {
+                codeWorkspace.promptForNewFolder()
+            }
+            .disabled(codeWorkspace.projectURL == nil)
+
+            Divider()
+
+            Button("Save File") {
+                codeWorkspace.saveActive()
+            }
+            .disabled(!(codeWorkspace.activeFile?.isDirty ?? false))
+
+            Button("Revert to Saved") {
+                codeWorkspace.revertActive()
+            }
+            .disabled(codeWorkspace.activeFile == nil)
+
+            Divider()
+
+            Button("Run File") {
+                codeWorkspace.runActive()
+            }
+            .disabled(!codeWorkspace.canRunActiveFile)
+
+            Button("Stop") {
+                codeRunner.stop()
+            }
+            .disabled(!codeRunner.isRunning)
+
+            Button("Show or Hide Output") {
+                codeWorkspace.isShowingOutput.toggle()
+            }
+            .disabled(codeWorkspace.activeFile == nil)
+
+            Divider()
+
+            Button("Refresh Project") {
+                codeWorkspace.refreshTree()
+            }
+            .disabled(codeWorkspace.projectURL == nil)
+
+            Button("Reveal Project in Finder") {
+                codeWorkspace.revealProject()
+            }
+            .disabled(codeWorkspace.projectURL == nil)
+
+            Button("Close Project") {
+                codeWorkspace.closeProject()
+            }
+            .disabled(codeWorkspace.projectURL == nil)
         }
 
         CommandGroup(replacing: .undoRedo) {
