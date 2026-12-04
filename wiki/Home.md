@@ -8,9 +8,11 @@ Inkdown is a local-first mathematical notebook for macOS, Windows, Linux and the
 | --- | --- |
 | [Getting Started](Getting-Started.md) | Download, install, first note, vault locations |
 | [Features](Features.md) | What the app does, in detail |
+| [Keyboard Shortcuts](Keyboard-Shortcuts.md) | macOS menu keys for notes, math, objects and code |
 | [Code Workspace](Code-Workspace.md) | The macOS editor, runner and source-control sheet |
 | [Editions](Editions.md) | Stacks, requirements and known limits per platform |
 | [Architecture](Architecture.md) | Repository layout, document model, storage |
+| [Document Format](Document-Format.md) | The shared `.inkdown` JSON shape and compatibility rules |
 | [Building and Testing](Building-and-Testing.md) | Build commands, test suites, CI |
 | [Releases](Releases.md) | Versioning, packaging, signing, changelog rules |
 | [Performance](Performance.md) | Measured macOS operations and how to re-check them |

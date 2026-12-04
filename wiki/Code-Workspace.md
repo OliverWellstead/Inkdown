@@ -1,11 +1,11 @@
 # Code Workspace (macOS)
 
-The macOS app includes a focused code workspace alongside the note editor. It is a project browser and runner, not a full IDE.
+The macOS app includes a focused code workspace alongside the note editor. It is a project browser and runner, not a full IDE. The full macOS key list is on [Keyboard Shortcuts](Keyboard-Shortcuts.md).
 
 ## Opening it
 
 - From the Notes toolbar, or **Code ▸ Open Code Workspace** (⌥⌘C).
-- Choose a project folder once. The folder is remembered through a security-scoped bookmark, and open tabs reopen on the next launch.
+- Choose a project folder once (**Code ▸ Open Project Folder…**, ⌥⌘O). The folder is remembered through a security-scoped bookmark, and open tabs reopen on the next launch.
 
 ## Editing
 
@@ -13,12 +13,13 @@ The macOS app includes a focused code workspace alongside the note editor. It is
 | --- | --- |
 | Save | ⌘S |
 | Close tab | ⌘W |
-| New file | ⌘N |
+| New file / new file tab | ⌘N, ⌘T |
 | Run active file | ⌘R |
 | Build project | ⌘B |
 | Test project | ⌘U |
 | Run project | ⇧⌘R |
 | Stop the running tool | ⌘. |
+| Source Control sheet | ⌃⌘G |
 
 - The sidebar browses the project tree; files open in tabs.
 - The editor highlights 20+ languages (Swift, Python, JavaScript, TypeScript, JSON, HTML, CSS, shell, Ruby, C, C++, Go, Rust, Java, Kotlin, YAML, TOML, SQL, XML, and more), shows line numbers, the current-line band and the caret position.

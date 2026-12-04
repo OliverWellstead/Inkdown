@@ -75,7 +75,7 @@ Vault/
   .templates/               note templates
 ```
 
-The web edition stores the same document shape in `localStorage`, with file export/import for moving notes.
+The web edition stores the same document shape in `localStorage`, with file export/import for moving notes. The JSON fields inside each note are specified in [Document Format](Document-Format.md).
 
 ## Moving between editions
 

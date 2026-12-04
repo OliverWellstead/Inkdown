@@ -22,9 +22,11 @@ Run it after any version bump and before committing a release. Do not edit the b
 | [Home](Home.md) | navigation or edition status changes | version block (generated), README |
 | [Getting Started](Getting-Started.md) | download links, requirements, vault paths change | README, edition sources |
 | [Features](Features.md) | a user-visible feature or limit changes | README, CHANGELOG, TODO |
+| [Keyboard Shortcuts](Keyboard-Shortcuts.md) | a menu command, key equivalent or code-window command changes | `InkdownApp.swift`, `CodeWorkspaceView.swift` |
 | [Code Workspace](Code-Workspace.md) | shortcuts, languages, presets or limits change | `inkdown-mac/Sources/Inkdown` code workspace, README |
 | [Editions](Editions.md) | a stack, status or platform limit changes | README, TODO, manifests |
 | [Architecture](Architecture.md) | modules, storage layout or the document model change | source trees, `CanvasModels.swift`, repositories |
+| [Document Format](Document-Format.md) | the JSON shape, item kinds or compatibility rules change | `CanvasModels.swift`, `GraphModels.swift`, web `types.ts` |
 | [Building and Testing](Building-and-Testing.md) | scripts, commands or CI workflows change | `scripts/`, `.github/workflows/` |
 | [Releases](Releases.md) | versioning, packaging, signing or changelog rules change | `docs/`, workflows, CONTRIBUTING |
 | [Performance](Performance.md) | a hot path changes or new measurements land | `PerformanceTests.swift`, benchmark results |
@@ -36,11 +38,11 @@ Treat wiki edits like changelog edits: when a change alters user-visible behavio
 ### 4. Pre-push check
 
 ```bash
-python3 wiki/scripts/refresh-status.py --check
-grep -RIn "TBD\|FIXME" wiki/   # no leftover placeholders
+bash wiki/scripts/check.sh          # version table, links, anchors, Home navigation
+grep -RIn "TBD\|FIXME" wiki/        # no leftover placeholders
 ```
 
-Check that relative links resolve (every page linked from Home exists) and that no page duplicates policy that belongs in `CONTRIBUTING.md` — link to it instead.
+`check.sh` fails if the generated version block is stale, a relative link or heading anchor does not resolve, or a page is not reachable from Home. Also check that no page duplicates policy that belongs in `CONTRIBUTING.md` — link to it instead.
 
 ## Adding a page
 
@@ -48,6 +50,7 @@ Check that relative links resolve (every page linked from Home exists) and that 
 2. Add it to the table on [Home](Home.md).
 3. Add a row to the page → source map above.
 4. Use relative links ending in `.md` so the same files work on GitHub and in the repository.
+5. Run `bash wiki/scripts/check.sh` and commit the page with the change it documents.
 
 ## Style
 
