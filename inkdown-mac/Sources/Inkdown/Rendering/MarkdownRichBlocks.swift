@@ -159,7 +159,7 @@ struct MarkdownWebView: NSViewRepresentable {
             .replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
         let script: String
-        if let url = Bundle.module.url(forResource: "mermaid.min", withExtension: "js"),
+        if let url = AppResources.inkdown.url(forResource: "mermaid.min", withExtension: "js"),
            let contents = try? String(contentsOf: url, encoding: .utf8) {
             script = contents.replacingOccurrences(
                 of: "</script",

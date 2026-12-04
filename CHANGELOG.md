@@ -73,6 +73,13 @@ behaviour so the Windows and Linux ports can implement the same feature.
 This build restarts macOS versioning at 0.1.0; the earlier macOS 0.1.x releases
 were withdrawn.
 
+#### Fixed
+
+- [macOS] The disk image no longer crashes at launch when a note renders a maths
+  formula, Mermaid diagram, or highlighted code. The packaged app now looks for
+  SwiftPM's resource bundles in `Contents/Resources`, where the installer keeps
+  them, instead of in the app root.
+
 #### Added
 
 - [macOS] Added a built-in code workspace. Open it from the Notes toolbar or

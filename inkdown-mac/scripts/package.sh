@@ -13,19 +13,55 @@ ICONSET="$ROOT/build/Inkdown.iconset"
 echo "Building Inkdown ($CONFIG)…"
 swift build -c "$CONFIG" --scratch-path "$SCRATCH" --product Inkdown
 
-# SwiftPM's generated `Bundle.module` accessor looks beside the executable,
-# which puts resource bundles in the .app root. codesign refuses to seal an
-# app with unsealed root contents, so point the accessors at Contents/Resources
-# and rebuild the (generated) sources before assembling the bundle.
-patch_resource_accessors() {
-    local files
-    files=$(find "$SCRATCH" -path "*/$CONFIG/*.build/DerivedSources/resource_bundle_accessor.swift" -type f 2>/dev/null || true)
-    local file
-    for file in $files; do
-        perl -pi -e 's/Bundle\.main\.bundleURL\.appendingPathComponent/Bundle.main.resourceURL!.appendingPathComponent/g' "$file"
-    done
+# SwiftPM's generated `Bundle.module` accessor looks in the .app root, but a
+# signed app keeps its resource bundles in Contents/Resources. SwiftPM rewrites
+# the accessor on every build, so patching it does not stick. The dependencies'
+# own resource lookups are compiled from these checkouts, so patch those instead
+# and leave Bundle.module as the fallback for `swift run` and the tests.
+patch_dependency_bundles() {
+    local swiftmath="$SCRATCH/checkouts/SwiftMath/Sources/SwiftMath"
+    local markdownengine="$SCRATCH/checkouts/swift-markdown-engine/Sources/MarkdownEngineCodeBlocks"
+
+    if [[ ! -d "$swiftmath" || ! -d "$markdownengine" ]]; then
+        echo "Missing dependency sources under $SCRATCH/checkouts" >&2
+        exit 1
+    fi
+
+    find "$swiftmath" -name '*.swift' ! -name 'InkdownBundleShim.swift' -exec \
+        perl -pi -e 's/\bBundle\.module\b/SwiftMathResources.bundle/g' {} +
+    cat > "$swiftmath/InkdownBundleShim.swift" <<'SWIFTMATH'
+import Foundation
+
+enum SwiftMathResources {
+    /// Use the copy inside the packaged app; fall back to SwiftPM's bundle.
+    static let bundle: Bundle = {
+        if let resources = Bundle.main.resourceURL,
+           let packaged = Bundle(url: resources.appendingPathComponent("SwiftMath_SwiftMath.bundle")) {
+            return packaged
+        }
+        return Bundle.module
+    }()
 }
-patch_resource_accessors
+SWIFTMATH
+
+    find "$markdownengine" -name '*.swift' ! -name 'InkdownBundleShim.swift' -exec \
+        perl -pi -e 's/\bBundle\.module\b/MarkdownEngineCodeBlocksResources.bundle/g' {} +
+    cat > "$markdownengine/InkdownBundleShim.swift" <<'MDENGINE'
+import Foundation
+
+enum MarkdownEngineCodeBlocksResources {
+    /// Use the copy inside the packaged app; fall back to SwiftPM's bundle.
+    static let bundle: Bundle = {
+        if let resources = Bundle.main.resourceURL,
+           let packaged = Bundle(url: resources.appendingPathComponent("MarkdownEngine_MarkdownEngineCodeBlocks.bundle")) {
+            return packaged
+        }
+        return Bundle.module
+    }()
+}
+MDENGINE
+}
+patch_dependency_bundles
 swift build -c "$CONFIG" --scratch-path "$SCRATCH" --product Inkdown
 
 BIN_DIR="$(swift build -c "$CONFIG" --scratch-path "$SCRATCH" --show-bin-path)"
@@ -37,7 +73,7 @@ cp "$BIN_DIR/Inkdown" "$APP/Contents/MacOS/Inkdown"
 cp "$ROOT/Info.plist" "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
-# The patched accessors resolve these under Contents/Resources, which also
+# The resource lookups resolve these under Contents/Resources, which also
 # lets codesign seal every file in the bundle.
 if [[ -d "$BIN_DIR/SwiftMath_SwiftMath.bundle" ]]; then
     cp -R "$BIN_DIR/SwiftMath_SwiftMath.bundle" "$APP/Contents/Resources/SwiftMath_SwiftMath.bundle"
