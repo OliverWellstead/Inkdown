@@ -553,8 +553,11 @@ were withdrawn.
 - Slint edition: tab bar with per-vault session restore in the same `app.json`
   shape as the egui edition, a Markdown read preview built from the core
   parser, a trash browser with restore, permanent delete and empty actions,
-  and version history with labelled snapshots and restore. The egui edition
-  remains the packaged build while the Slint port reaches parity.
+  and version history with labelled snapshots and restore.
+- Slint edition: vault-wide search and replace, outline and backlinks
+  panels, and a polling folder watcher that reloads external changes only
+  when there are no unsaved edits. The egui edition remains the packaged
+  build while the Slint port reaches parity.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard

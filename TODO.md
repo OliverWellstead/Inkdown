@@ -2678,13 +2678,15 @@ Slint app covers the list below.
 - [x] Tabs and per-vault session restoration, sharing the egui session shape.
 - [x] Trash browser with restore, permanent delete and empty.
 - [x] Version history with labelled snapshots and restore.
-- [ ] Search panel with replace, outline, backlinks and note graph.
+- [x] Search and replace, outline and backlinks panels.
+- [ ] Note graph.
 - [ ] Chart, graph, ink and text-box editors with selection, snapping and
       undo.
 - [ ] Image markup editor (layers, blend modes, adjustments, brushes, text,
       crop, rotate, flip).
 - [ ] Math tools: symbolic calculus, equation references, snippets and units.
-- [ ] Folder watcher for external changes.
+- [x] Folder watcher for external changes (polling, paused while edits are
+      unsaved).
 - [ ] Screen-reader/AT-SPI bridge. Slint's accessibility feature needs
       `accesskit`, which the offline build cannot fetch.
 - [ ] Native file dialogs. `rfd`'s XDG portal dependency is unavailable
