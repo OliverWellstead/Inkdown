@@ -58,6 +58,29 @@ matched on every platform (macOS, Windows, Linux); a native tag marks an
 implementation detail that only exists there. Entries describe user-visible
 behaviour so the Windows and Linux ports can implement the same feature.
 
+### [Unreleased]
+
+#### Added
+
+- [macOS] Added a built-in code workspace. Open it from the Notes toolbar or
+  Code ▸ Open Code Workspace, choose a project folder, and browse its files in a
+  sidebar; files open in tabs with a language-aware syntax-coloured editor,
+  line numbers, code indentation, the platform find bar, and an unsaved marker.
+  ⌘S, ⌘W, ⌘N, and ⌘R save, close, create, and run inside the code window, and
+  the last project and open tabs reopen on launch through a security-scoped
+  bookmark. The project browser can create, rename, and trash files and
+  folders, and the run panel streams the output and exit status of single-file
+  Swift, Python, JavaScript, shell, Ruby, Go, and Java programs.
+- [macOS] The code workspace can build, test, and run whole projects. It
+  detects Swift Package, Node, Rust, Make, and Python projects from their root
+  manifests, streams the tool's output and exit status into the same panel, and
+  stops the tool from the panel. ⌘B, ⌘U, and ⇧⌘R run Build, Test, and Run
+  Project; the active file still runs with ⌘R.
+- [macOS] The code workspace gained a Source Control sheet. It lists the Git
+  changes in the working tree with staged and untracked badges, refreshes
+  without blocking the editor, and shows the selected file's diff. A folder that
+  is not inside a Git repository reports that instead of an empty list.
+
 ### [0.1.3] — 2026-12-03
 
 #### Added
