@@ -2676,8 +2676,8 @@ Slint app covers the list below.
       and complex TeX falls back to Unicode approximations.
 - [x] Inline block editing from the read preview.
 - [x] Task checkbox toggling from the read preview.
-- [ ] Rich editor: inline styling, table cell editing, and inline image
-      replacement.
+- [x] Table editor for headers, rows and columns.
+- [ ] Rich editor: inline styling and inline image replacement.
 - [x] Tabs and per-vault session restoration, sharing the egui session shape.
 - [x] Trash browser with restore, permanent delete and empty.
 - [x] Version history with labelled snapshots and restore.

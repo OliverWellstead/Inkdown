@@ -8,7 +8,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BINARY="${1:-$ROOT/target/release/inkdown}"
+BINARY="${1:-${INKDOWN_BINARY:-$ROOT/target/release/inkdown}}"
 PREFIX="${PREFIX:-/usr/local}"
 DESTDIR="${DESTDIR:-}"
 
