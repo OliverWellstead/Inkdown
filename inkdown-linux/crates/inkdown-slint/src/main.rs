@@ -11,8 +11,8 @@ mod render;
 use inkdown_core::markdown::{self, Alignment, Block};
 use inkdown_core::math::CompiledExpr;
 use inkdown_core::models::{
-    CanvasDocument, CanvasItem, CanvasPageSize, ChartData, ChartKind, GraphData, ImageData,
-    ItemKind,
+    CanvasDocument, CanvasItem, CanvasPageSize, ChartData, ChartKind, ChartSeries, GraphData,
+    GraphFunction, GraphParameter, GraphViewport, ImageData, ItemKind,
 };
 use inkdown_core::note_graph;
 use inkdown_core::repository::{NotesRepository, StoredDocument};
@@ -110,6 +110,8 @@ struct AppState {
     editing_paragraph: Option<Uuid>,
     editing_text: String,
     canvas_selected: Option<Uuid>,
+    chart_draft: Option<(Uuid, ChartData)>,
+    graph_draft: Option<(Uuid, GraphData)>,
     pending_image_target: Option<Uuid>,
     undo_stack: Vec<CanvasDocument>,
     redo_stack: Vec<CanvasDocument>,
@@ -263,6 +265,8 @@ impl AppState {
             editing_paragraph: None,
             editing_text: String::new(),
             canvas_selected: None,
+            chart_draft: None,
+            graph_draft: None,
             pending_image_target: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
@@ -3105,6 +3109,271 @@ fn table_save(ui: &AppWindow, state: &mut AppState) {
     refresh_editor(ui, state);
 }
 
+fn number_list(values: &[f64]) -> String {
+    values
+        .iter()
+        .map(|value| inkdown_core::math::format_number(*value))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn parse_number_list(text: &str) -> Vec<f64> {
+    text.split(',')
+        .filter_map(|part| part.trim().parse::<f64>().ok())
+        .collect()
+}
+
+fn refresh_chart_editor(ui: &AppWindow, state: &AppState) {
+    let Some((_, chart)) = state.chart_draft.as_ref() else {
+        return;
+    };
+    ui.set_chart_title(chart.title.clone().into());
+    let kinds: Vec<slint::SharedString> = ChartKind::ALL
+        .iter()
+        .map(|kind| kind.display_name().into())
+        .collect();
+    ui.set_chart_kinds(ModelRc::new(VecModel::from(kinds)));
+    ui.set_chart_kind_index(
+        ChartKind::ALL
+            .iter()
+            .position(|kind| *kind == chart.kind)
+            .unwrap_or(0) as i32,
+    );
+    ui.set_chart_labels(chart.labels.join(", ").into());
+    ui.set_chart_x_label(chart.x_axis_label.clone().unwrap_or_default().into());
+    ui.set_chart_y_label(chart.y_axis_label.clone().unwrap_or_default().into());
+    ui.set_chart_show_legend(chart.show_legend);
+    ui.set_chart_log_x(chart.logarithmic_x.unwrap_or(false));
+    ui.set_chart_log_y(chart.logarithmic_y.unwrap_or(false));
+    let rows: Vec<ChartSeriesRow> = chart
+        .series
+        .iter()
+        .enumerate()
+        .map(|(index, series)| ChartSeriesRow {
+            index: index as i32,
+            name: series.name.clone().into(),
+            values: number_list(&series.values).into(),
+            color: series.color_hex.clone().into(),
+        })
+        .collect();
+    ui.set_chart_series(ModelRc::new(VecModel::from(rows)));
+}
+
+fn open_canvas_editor(ui: &AppWindow, state: &mut AppState) {
+    let Some(id) = state.canvas_selected else {
+        return;
+    };
+    let kind = state
+        .active_note()
+        .and_then(|note| note.document.item(id))
+        .map(|item| item.kind.clone());
+    match kind {
+        Some(ItemKind::chart(chart)) => {
+            state.chart_draft = Some((id, chart));
+            refresh_chart_editor(ui, state);
+            ui.set_show_chart_editor(true);
+        }
+        Some(ItemKind::graph(graph)) => {
+            state.graph_draft = Some((id, graph));
+            refresh_graph_editor(ui, state);
+            ui.set_show_graph_editor(true);
+        }
+        _ => {
+            state.set_status("Select a chart or graph to edit");
+            refresh_chrome(ui, state);
+        }
+    }
+}
+
+fn chart_save(ui: &AppWindow, state: &mut AppState) {
+    let Some((id, chart)) = state.chart_draft.take() else {
+        return;
+    };
+    let Some(active) = state.active else { return };
+    if let Some(note) = state.note_by_id_mut(active) {
+        if let Some(item) = note.document.item_mut(id) {
+            item.kind = ItemKind::chart(chart);
+        }
+    }
+    state.mark_dirty(active);
+    ui.set_show_chart_editor(false);
+    refresh_all(ui, state);
+    refresh_canvas(ui, state);
+}
+
+fn chart_series_edited(state: &mut AppState, index: i32, name: &str, values: &str, color: &str) {
+    let Some((_, chart)) = state.chart_draft.as_mut() else {
+        return;
+    };
+    if let Some(series) = chart.series.get_mut(index.max(0) as usize) {
+        series.name = name.to_string();
+        series.values = parse_number_list(values);
+        series.color_hex = color.to_string();
+    }
+}
+
+fn chart_add_series(ui: &AppWindow, state: &mut AppState) {
+    let Some((_, chart)) = state.chart_draft.as_mut() else {
+        return;
+    };
+    let index = chart.series.len();
+    chart.series.push(ChartSeries::new(
+        format!("Series {}", index + 1),
+        Vec::new(),
+        ChartData::PALETTE[index % ChartData::PALETTE.len()],
+    ));
+    refresh_chart_editor(ui, state);
+}
+
+fn chart_remove_series(ui: &AppWindow, state: &mut AppState, index: i32) {
+    let Some((_, chart)) = state.chart_draft.as_mut() else {
+        return;
+    };
+    if (index.max(0) as usize) < chart.series.len() {
+        chart.series.remove(index.max(0) as usize);
+    }
+    refresh_chart_editor(ui, state);
+}
+
+fn refresh_graph_editor(ui: &AppWindow, state: &AppState) {
+    let Some((_, graph)) = state.graph_draft.as_ref() else {
+        return;
+    };
+    ui.set_graph_title(graph.title.clone().into());
+    ui.set_graph_x_min(inkdown_core::math::format_number(graph.viewport.x_min).into());
+    ui.set_graph_x_max(inkdown_core::math::format_number(graph.viewport.x_max).into());
+    ui.set_graph_y_min(inkdown_core::math::format_number(graph.viewport.y_min).into());
+    ui.set_graph_y_max(inkdown_core::math::format_number(graph.viewport.y_max).into());
+    let functions: Vec<GraphFunctionRow> = graph
+        .functions
+        .iter()
+        .enumerate()
+        .map(|(index, function)| GraphFunctionRow {
+            index: index as i32,
+            expression: function.expression.clone().into(),
+            color: function.color_hex.clone().into(),
+            visible: function.is_visible,
+            derivative: function.shows_derivative,
+        })
+        .collect();
+    ui.set_graph_functions(ModelRc::new(VecModel::from(functions)));
+    let parameters: Vec<GraphParameterRow> = graph
+        .parameters
+        .iter()
+        .enumerate()
+        .map(|(index, parameter)| GraphParameterRow {
+            index: index as i32,
+            name: parameter.name.clone().into(),
+            value: inkdown_core::math::format_number(parameter.value).into(),
+        })
+        .collect();
+    ui.set_graph_parameters(ModelRc::new(VecModel::from(parameters)));
+}
+
+fn graph_save(ui: &AppWindow, state: &mut AppState) {
+    let Some((id, graph)) = state.graph_draft.take() else {
+        return;
+    };
+    let Some(active) = state.active else { return };
+    if let Some(note) = state.note_by_id_mut(active) {
+        if let Some(item) = note.document.item_mut(id) {
+            item.kind = ItemKind::graph(graph);
+        }
+    }
+    state.mark_dirty(active);
+    ui.set_show_graph_editor(false);
+    refresh_all(ui, state);
+    refresh_canvas(ui, state);
+}
+
+fn graph_function_edited(
+    state: &mut AppState,
+    index: i32,
+    expression: &str,
+    color: &str,
+    visible: bool,
+    derivative: bool,
+) {
+    let Some((_, graph)) = state.graph_draft.as_mut() else {
+        return;
+    };
+    if let Some(function) = graph.functions.get_mut(index.max(0) as usize) {
+        function.expression = expression.to_string();
+        function.color_hex = color.to_string();
+        function.is_visible = visible;
+        function.shows_derivative = derivative;
+    }
+}
+
+fn graph_add_function(ui: &AppWindow, state: &mut AppState) {
+    let Some((_, graph)) = state.graph_draft.as_mut() else {
+        return;
+    };
+    graph.functions.push(GraphFunction::default());
+    refresh_graph_editor(ui, state);
+}
+
+fn graph_remove_function(ui: &AppWindow, state: &mut AppState, index: i32) {
+    let Some((_, graph)) = state.graph_draft.as_mut() else {
+        return;
+    };
+    if graph.functions.len() > 1 && (index.max(0) as usize) < graph.functions.len() {
+        graph.functions.remove(index.max(0) as usize);
+    }
+    refresh_graph_editor(ui, state);
+}
+
+fn graph_parameter_edited(state: &mut AppState, index: i32, name: &str, value: &str) {
+    let Some((_, graph)) = state.graph_draft.as_mut() else {
+        return;
+    };
+    if let Some(parameter) = graph.parameters.get_mut(index.max(0) as usize) {
+        parameter.name = name.to_string();
+        if let Ok(value) = value.trim().parse::<f64>() {
+            parameter.value = value;
+        }
+    }
+}
+
+fn graph_add_parameter(ui: &AppWindow, state: &mut AppState) {
+    let Some((_, graph)) = state.graph_draft.as_mut() else {
+        return;
+    };
+    graph.parameters.push(GraphParameter {
+        id: inkdown_core::models::new_id(),
+        name: "a".into(),
+        value: 1.0,
+        minimum: -5.0,
+        maximum: 5.0,
+        step: 0.1,
+    });
+    refresh_graph_editor(ui, state);
+}
+
+fn graph_remove_parameter(ui: &AppWindow, state: &mut AppState, index: i32) {
+    let Some((_, graph)) = state.graph_draft.as_mut() else {
+        return;
+    };
+    if (index.max(0) as usize) < graph.parameters.len() {
+        graph.parameters.remove(index.max(0) as usize);
+    }
+    refresh_graph_editor(ui, state);
+}
+
+fn graph_viewport_edited(state: &mut AppState, x_min: &str, x_max: &str, y_min: &str, y_max: &str) {
+    let Some((_, graph)) = state.graph_draft.as_mut() else {
+        return;
+    };
+    let parse = |text: &str, fallback: f64| text.trim().parse::<f64>().unwrap_or(fallback);
+    graph.viewport = GraphViewport {
+        x_min: parse(x_min, graph.viewport.x_min),
+        x_max: parse(x_max, graph.viewport.x_max),
+        y_min: parse(y_min, graph.viewport.y_min),
+        y_max: parse(y_max, graph.viewport.y_max),
+    }
+    .normalized();
+}
+
 fn outline_rows(document: &CanvasDocument) -> Vec<OutlineRow> {
     let mut rows = Vec::new();
     for item in document.paragraphs_sorted() {
@@ -3933,6 +4202,220 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
             table_save(&ui, &mut state.borrow_mut());
         }
     });
+    ui.on_open_canvas_editor({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            open_canvas_editor(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_close_chart_editor({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_chart_editor(false);
+            }
+        }
+    });
+    ui.on_chart_title_edited({
+        let state = state.clone();
+        move |text| {
+            if let Some((_, chart)) = state.borrow_mut().chart_draft.as_mut() {
+                chart.title = text.to_string();
+            }
+        }
+    });
+    ui.on_chart_kind_selected({
+        let state = state.clone();
+        move |index| {
+            if let Some(kind) = ChartKind::ALL.get(index.max(0) as usize).cloned() {
+                if let Some((_, chart)) = state.borrow_mut().chart_draft.as_mut() {
+                    chart.kind = kind;
+                }
+            }
+        }
+    });
+    ui.on_chart_labels_edited({
+        let state = state.clone();
+        move |text| {
+            if let Some((_, chart)) = state.borrow_mut().chart_draft.as_mut() {
+                chart.labels = text
+                    .split(',')
+                    .map(|label| label.trim().to_string())
+                    .filter(|label| !label.is_empty())
+                    .collect();
+            }
+        }
+    });
+    ui.on_chart_x_label_edited({
+        let state = state.clone();
+        move |text| {
+            if let Some((_, chart)) = state.borrow_mut().chart_draft.as_mut() {
+                chart.x_axis_label = (!text.is_empty()).then(|| text.to_string());
+            }
+        }
+    });
+    ui.on_chart_y_label_edited({
+        let state = state.clone();
+        move |text| {
+            if let Some((_, chart)) = state.borrow_mut().chart_draft.as_mut() {
+                chart.y_axis_label = (!text.is_empty()).then(|| text.to_string());
+            }
+        }
+    });
+    ui.on_chart_show_legend_toggled({
+        let state = state.clone();
+        move |value| {
+            if let Some((_, chart)) = state.borrow_mut().chart_draft.as_mut() {
+                chart.show_legend = value;
+            }
+        }
+    });
+    ui.on_chart_log_x_toggled({
+        let state = state.clone();
+        move |value| {
+            if let Some((_, chart)) = state.borrow_mut().chart_draft.as_mut() {
+                chart.logarithmic_x = value.then_some(true);
+            }
+        }
+    });
+    ui.on_chart_log_y_toggled({
+        let state = state.clone();
+        move |value| {
+            if let Some((_, chart)) = state.borrow_mut().chart_draft.as_mut() {
+                chart.logarithmic_y = value.then_some(true);
+            }
+        }
+    });
+    ui.on_chart_series_edited({
+        let state = state.clone();
+        move |index, name, values, color| {
+            chart_series_edited(
+                &mut state.borrow_mut(),
+                index,
+                name.as_str(),
+                values.as_str(),
+                color.as_str(),
+            );
+        }
+    });
+    ui.on_chart_add_series({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            chart_add_series(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_chart_remove_series({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |index| {
+            let Some(ui) = weak.upgrade() else { return };
+            chart_remove_series(&ui, &mut state.borrow_mut(), index);
+        }
+    });
+    ui.on_chart_save({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            chart_save(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_close_graph_editor({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_graph_editor(false);
+            }
+        }
+    });
+    ui.on_graph_title_edited({
+        let state = state.clone();
+        move |text| {
+            if let Some((_, graph)) = state.borrow_mut().graph_draft.as_mut() {
+                graph.title = text.to_string();
+            }
+        }
+    });
+    ui.on_graph_viewport_edited({
+        let state = state.clone();
+        move |x_min, x_max, y_min, y_max| {
+            graph_viewport_edited(
+                &mut state.borrow_mut(),
+                x_min.as_str(),
+                x_max.as_str(),
+                y_min.as_str(),
+                y_max.as_str(),
+            );
+        }
+    });
+    ui.on_graph_function_edited({
+        let state = state.clone();
+        move |index, expression, color, visible, derivative| {
+            graph_function_edited(
+                &mut state.borrow_mut(),
+                index,
+                expression.as_str(),
+                color.as_str(),
+                visible,
+                derivative,
+            );
+        }
+    });
+    ui.on_graph_add_function({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            graph_add_function(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_graph_remove_function({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |index| {
+            let Some(ui) = weak.upgrade() else { return };
+            graph_remove_function(&ui, &mut state.borrow_mut(), index);
+        }
+    });
+    ui.on_graph_parameter_edited({
+        let state = state.clone();
+        move |index, name, value| {
+            graph_parameter_edited(
+                &mut state.borrow_mut(),
+                index,
+                name.as_str(),
+                value.as_str(),
+            );
+        }
+    });
+    ui.on_graph_add_parameter({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            graph_add_parameter(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_graph_remove_parameter({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |index| {
+            let Some(ui) = weak.upgrade() else { return };
+            graph_remove_parameter(&ui, &mut state.borrow_mut(), index);
+        }
+    });
+    ui.on_graph_save({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            graph_save(&ui, &mut state.borrow_mut());
+        }
+    });
     ui.on_zoom_in({
         let state = state.clone();
         let weak = weak.clone();
@@ -4578,6 +5061,51 @@ fn apply_screenshot_view(ui: &AppWindow, state: &Rc<RefCell<AppState>>) {
                 }
             }
             open_versions(ui, &mut state);
+        }
+        "chart-editor" => {
+            let mut target = None;
+            if let Some(active) = state.active {
+                if let Some(note) = state.note_by_id_mut(active) {
+                    let mut chart = ChartData::starter(ChartKind::Bar);
+                    chart.title = "Quarterly results".into();
+                    chart.labels = vec!["Q1".into(), "Q2".into(), "Q3".into(), "Q4".into()];
+                    chart.series = vec![ChartSeries::new(
+                        "Revenue",
+                        vec![12.0, 18.0, 9.0, 22.0],
+                        "#2F6B4F",
+                    )];
+                    let item = CanvasItem::chart(chart, 80.0, 300.0, 360.0, 220.0);
+                    target = Some(item.id);
+                    note.document.items.push(item);
+                }
+            }
+            state.canvas_selected = target;
+            open_canvas_editor(ui, &mut state);
+        }
+        "graph-editor" => {
+            let mut target = None;
+            if let Some(active) = state.active {
+                if let Some(note) = state.note_by_id_mut(active) {
+                    let mut graph = GraphData {
+                        title: "Damped wave".into(),
+                        ..Default::default()
+                    };
+                    graph.functions[0].expression = "sin(x) * exp(-x / 5)".into();
+                    graph.parameters.push(GraphParameter {
+                        id: inkdown_core::models::new_id(),
+                        name: "a".into(),
+                        value: 1.0,
+                        minimum: -5.0,
+                        maximum: 5.0,
+                        step: 0.1,
+                    });
+                    let item = CanvasItem::graph(graph, 80.0, 300.0, 360.0, 220.0);
+                    target = Some(item.id);
+                    note.document.items.push(item);
+                }
+            }
+            state.canvas_selected = target;
+            open_canvas_editor(ui, &mut state);
         }
         "canvas" => {
             if let Some(active) = state.active {
