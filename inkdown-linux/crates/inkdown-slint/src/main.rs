@@ -75,6 +75,7 @@ struct AppState {
     editing_paragraph: Option<Uuid>,
     editing_text: String,
     canvas_selected: Option<Uuid>,
+    pending_image_target: Option<Uuid>,
     undo_stack: Vec<CanvasDocument>,
     redo_stack: Vec<CanvasDocument>,
 }
@@ -216,6 +217,7 @@ impl AppState {
             editing_paragraph: None,
             editing_text: String::new(),
             canvas_selected: None,
+            pending_image_target: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
         }
@@ -504,6 +506,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
         };
         let start = rows.len();
         let paragraph_id = item.id.to_string();
+        let mut task_index = 0usize;
         for block in markdown::parse(&paragraph.markdown) {
             match block {
                 Block::Heading { level, text } => rows.push(RenderRow {
@@ -514,6 +517,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     image: slint::Image::default(),
                     paragraph_id: "".into(),
                     first: false,
+                    task_index: -1,
+                    checked: false,
                 }),
                 Block::Paragraph(text) => rows.push(RenderRow {
                     kind: "text".into(),
@@ -523,42 +528,69 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     image: slint::Image::default(),
                     paragraph_id: "".into(),
                     first: false,
+                    task_index: -1,
+                    checked: false,
                 }),
                 Block::BulletList(items) => {
                     for item in items {
                         let indent = "  ".repeat(item.level);
-                        let marker = match item.checked {
-                            Some(true) => "[x]",
-                            Some(false) => "[ ]",
-                            None => "-",
+                        let checked = item.checked;
+                        let text = if checked.is_some() {
+                            format!("{indent}{}", inline_source(&item.text))
+                        } else {
+                            format!("{indent}- {}", inline_source(&item.text))
                         };
                         rows.push(RenderRow {
                             kind: "text".into(),
-                            text: format!("{indent}{marker} {}", inline_source(&item.text)).into(),
+                            text: text.into(),
                             level: 0,
                             has_image: false,
                             image: slint::Image::default(),
                             paragraph_id: "".into(),
                             first: false,
+                            task_index: -1,
+                            checked: false,
                         });
+                        if let Some(is_checked) = checked {
+                            if let Some(row) = rows.last_mut() {
+                                row.task_index = task_index as i32;
+                                row.checked = is_checked;
+                                task_index += 1;
+                            }
+                        }
                     }
                 }
                 Block::OrderedList(items) => {
                     for item in items {
                         let indent = "  ".repeat(item.level);
-                        let marker = item
-                            .number
-                            .map(|number| format!("{number}."))
-                            .unwrap_or_else(|| "-".into());
+                        let checked = item.checked;
+                        let text = if checked.is_some() {
+                            format!("{indent}{}", inline_source(&item.text))
+                        } else {
+                            let marker = item
+                                .number
+                                .map(|number| format!("{number}."))
+                                .unwrap_or_else(|| "-".into());
+                            format!("{indent}{marker} {}", inline_source(&item.text))
+                        };
                         rows.push(RenderRow {
                             kind: "text".into(),
-                            text: format!("{indent}{marker} {}", inline_source(&item.text)).into(),
+                            text: text.into(),
                             level: 0,
                             has_image: false,
                             image: slint::Image::default(),
                             paragraph_id: "".into(),
                             first: false,
+                            task_index: -1,
+                            checked: false,
                         });
+                        if let Some(is_checked) = checked {
+                            if let Some(row) = rows.last_mut() {
+                                row.task_index = task_index as i32;
+                                row.checked = is_checked;
+                                task_index += 1;
+                            }
+                        }
                     }
                 }
                 Block::Quote(text) => rows.push(RenderRow {
@@ -569,6 +601,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     image: slint::Image::default(),
                     paragraph_id: "".into(),
                     first: false,
+                    task_index: -1,
+                    checked: false,
                 }),
                 Block::Callout {
                     kind, title, text, ..
@@ -590,6 +624,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     image: slint::Image::default(),
                     paragraph_id: "".into(),
                     first: false,
+                    task_index: -1,
+                    checked: false,
                 }),
                 Block::Code { language, content } => rows.push(RenderRow {
                     kind: "code".into(),
@@ -605,6 +641,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     image: slint::Image::default(),
                     paragraph_id: "".into(),
                     first: false,
+                    task_index: -1,
+                    checked: false,
                 }),
                 Block::Rule => rows.push(RenderRow {
                     kind: "text".into(),
@@ -614,6 +652,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     image: slint::Image::default(),
                     paragraph_id: "".into(),
                     first: false,
+                    task_index: -1,
+                    checked: false,
                 }),
                 Block::Math(text) => rows.push(RenderRow {
                     kind: "math".into(),
@@ -623,6 +663,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     image: slint::Image::default(),
                     paragraph_id: "".into(),
                     first: false,
+                    task_index: -1,
+                    checked: false,
                 }),
                 Block::Table {
                     headers,
@@ -671,6 +713,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                         image: slint::Image::default(),
                         paragraph_id: "".into(),
                         first: false,
+                        task_index: -1,
+                        checked: false,
                     });
                     rows.push(RenderRow {
                         kind: "table".into(),
@@ -685,6 +729,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                         image: slint::Image::default(),
                         paragraph_id: "".into(),
                         first: false,
+                        task_index: -1,
+                        checked: false,
                     });
                     for row in table_rows {
                         let cells: Vec<String> =
@@ -697,6 +743,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                             image: slint::Image::default(),
                             paragraph_id: "".into(),
                             first: false,
+                            task_index: -1,
+                            checked: false,
                         });
                     }
                 }
@@ -710,6 +758,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                         image: image.unwrap_or_default(),
                         paragraph_id: "".into(),
                         first: false,
+                        task_index: -1,
+                        checked: false,
                     });
                 }
                 Block::Embed(source) => rows.push(RenderRow {
@@ -720,6 +770,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     image: slint::Image::default(),
                     paragraph_id: "".into(),
                     first: false,
+                    task_index: -1,
+                    checked: false,
                 }),
                 Block::Mermaid(source) => rows.push(RenderRow {
                     kind: "code".into(),
@@ -729,6 +781,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     image: slint::Image::default(),
                     paragraph_id: "".into(),
                     first: false,
+                    task_index: -1,
+                    checked: false,
                 }),
                 Block::Html(source) => rows.push(RenderRow {
                     kind: "code".into(),
@@ -738,6 +792,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     image: slint::Image::default(),
                     paragraph_id: "".into(),
                     first: false,
+                    task_index: -1,
+                    checked: false,
                 }),
                 Block::Footnote { id, text } => rows.push(RenderRow {
                     kind: "text".into(),
@@ -747,6 +803,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     image: slint::Image::default(),
                     paragraph_id: "".into(),
                     first: false,
+                    task_index: -1,
+                    checked: false,
                 }),
             }
         }
@@ -759,6 +817,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                 image: slint::Image::default(),
                 paragraph_id: "".into(),
                 first: false,
+                task_index: -1,
+                checked: false,
             });
         }
         for (offset, row) in rows[start..].iter_mut().enumerate() {
@@ -1689,6 +1749,27 @@ fn editing_text_edited(state: &mut AppState, text: &str) {
     state.mark_dirty(active);
 }
 
+fn toggle_task(ui: &AppWindow, state: &mut AppState, id: Uuid, index: i32) {
+    let Some(active) = state.active else { return };
+    let mut changed = false;
+    if let Some(note) = state.note_by_id_mut(active) {
+        if let Some(item) = note.document.item_mut(id) {
+            if let Some(paragraph) = item.paragraph_data_mut() {
+                if let Some(updated) =
+                    markdown::toggle_task(&paragraph.markdown, index.max(0) as usize)
+                {
+                    paragraph.markdown = updated;
+                    changed = true;
+                }
+            }
+        }
+    }
+    if changed {
+        state.mark_dirty(active);
+        refresh_editor(ui, state);
+    }
+}
+
 fn finish_editing(ui: &AppWindow, state: &mut AppState) {
     state.editing_paragraph = None;
     state.editing_text.clear();
@@ -1987,6 +2068,61 @@ fn canvas_redo(ui: &AppWindow, state: &mut AppState) {
     state.mark_dirty(active);
     refresh_all(ui, state);
     refresh_canvas(ui, state);
+}
+
+fn add_canvas_image(ui: &AppWindow, state: &mut AppState, path: &Path) {
+    let Some(active) = state.active else { return };
+    match state.repo.import_image(path) {
+        Ok(data) => {
+            push_undo(state);
+            let y = state
+                .note_by_id(active)
+                .map(|note| note.document.max_content_y() + 16.0)
+                .unwrap_or(96.0);
+            let item = CanvasItem::image(
+                data,
+                inkdown_core::models::PageMetrics::MARGIN,
+                y,
+                320.0,
+                220.0,
+            );
+            let id = item.id;
+            if let Some(note) = state.note_by_id_mut(active) {
+                note.document.items.push(item);
+            }
+            state.canvas_selected = Some(id);
+            state.mark_dirty(active);
+            refresh_all(ui, state);
+            refresh_canvas(ui, state);
+        }
+        Err(error) => {
+            state.set_status(format!("Image import failed: {error}"));
+            refresh_chrome(ui, state);
+        }
+    }
+}
+
+fn replace_canvas_image(ui: &AppWindow, state: &mut AppState, id: Uuid, path: &Path) {
+    match state.repo.import_image(path) {
+        Ok(data) => {
+            push_undo(state);
+            let Some(active) = state.active else { return };
+            if let Some(note) = state.note_by_id_mut(active) {
+                if let Some(item) = note.document.item_mut(id) {
+                    if matches!(item.kind, ItemKind::image(_)) {
+                        item.kind = ItemKind::image(data);
+                    }
+                }
+            }
+            state.mark_dirty(active);
+            refresh_all(ui, state);
+            refresh_canvas(ui, state);
+        }
+        Err(error) => {
+            state.set_status(format!("Image import failed: {error}"));
+            refresh_chrome(ui, state);
+        }
+    }
 }
 
 fn outline_rows(document: &CanvasDocument) -> Vec<OutlineRow> {
@@ -2402,6 +2538,15 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
             editing_text_edited(&mut state.borrow_mut(), text.as_str());
         }
     });
+    ui.on_toggle_task({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |id, index| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Ok(id) = Uuid::parse_str(&id) else { return };
+            toggle_task(&ui, &mut state.borrow_mut(), id, index);
+        }
+    });
     ui.on_finish_editing({
         let state = state.clone();
         let weak = weak.clone();
@@ -2516,6 +2661,36 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
         move || {
             let Some(ui) = weak.upgrade() else { return };
             canvas_redo(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_add_canvas_image({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_path_mode("image-add".into());
+            ui.set_path_prompt_title("Add an image to the canvas".into());
+            ui.set_path_value("".into());
+            ui.set_show_path_prompt(true);
+        }
+    });
+    ui.on_replace_canvas_image({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut guard = state.borrow_mut();
+            let Some(id) = guard.canvas_selected else {
+                guard.set_status("Select an image first");
+                drop(guard);
+                refresh_chrome(&ui, &state.borrow());
+                return;
+            };
+            guard.pending_image_target = Some(id);
+            drop(guard);
+            ui.set_path_mode("image-replace".into());
+            ui.set_path_prompt_title("Replace the selected image".into());
+            ui.set_path_value("".into());
+            ui.set_show_path_prompt(true);
         }
     });
     ui.on_zoom_in({
@@ -3014,6 +3189,12 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
                 import_markdown(&ui, &mut state, &path);
             } else if mode == "vault" {
                 change_vault(&ui, &mut state, path);
+            } else if mode == "image-add" {
+                add_canvas_image(&ui, &mut state, &path);
+            } else if mode == "image-replace" {
+                if let Some(id) = state.pending_image_target.take() {
+                    replace_canvas_image(&ui, &mut state, id, &path);
+                }
             }
         }
     });
@@ -3097,10 +3278,25 @@ mod tests {
         assert_eq!(rows[0].text.as_str(), "Title");
         assert!(rows.iter().any(|row| row.text.as_str() == "Some prose."));
         assert!(rows.iter().any(|row| row.text.as_str() == "- one"));
-        assert!(rows.iter().any(|row| row.text.as_str() == "[x] two"));
+        assert!(rows
+            .iter()
+            .any(|row| row.text.as_str() == "two" && row.checked));
         assert!(rows
             .iter()
             .any(|row| row.kind.as_str() == "code" && row.text.contains("fn main")));
+    }
+
+    #[test]
+    fn task_rows_carry_their_toggle_index() {
+        let document = paragraph_document("- [ ] one\n- plain\n- [x] two");
+        let rows = render_rows(&document, &NotesRepository::new("/nonexistent"));
+        let tasks: Vec<(i32, bool)> = rows
+            .iter()
+            .filter(|row| row.task_index >= 0)
+            .map(|row| (row.task_index, row.checked))
+            .collect();
+        assert_eq!(tasks, vec![(0, false), (1, true)]);
+        assert!(rows.iter().any(|row| row.text.as_str().contains("plain")));
     }
 
     #[test]

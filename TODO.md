@@ -2675,8 +2675,9 @@ Slint app covers the list below.
       floating canvas objects render; tables still show their Markdown source
       and complex TeX falls back to Unicode approximations.
 - [x] Inline block editing from the read preview.
-- [ ] Rich editor: inline styling, task toggles, table cell editing, and
-      image replacement.
+- [x] Task checkbox toggling from the read preview.
+- [ ] Rich editor: inline styling, table cell editing, and inline image
+      replacement.
 - [x] Tabs and per-vault session restoration, sharing the egui session shape.
 - [x] Trash browser with restore, permanent delete and empty.
 - [x] Version history with labelled snapshots and restore.
@@ -2691,8 +2692,9 @@ Slint app covers the list below.
       conversion.
 - [x] Templates (save, open, delete), daily notes, page zoom and
       command-line opening of a note or vault.
-- [ ] Chart, graph, ink and text-box editors with selection, snapping and
-      undo.
+- [x] Canvas editor: selection, drag with 8-point snapping, resize, lock,
+      layer order, duplicate, delete and undo/redo.
+- [ ] Chart, graph, ink and text-box property editors.
 - [ ] Image markup editor (layers, blend modes, adjustments, brushes, text,
       crop, rotate, flip).
 - [ ] Math tools: symbolic calculus, equation references, snippets and units.

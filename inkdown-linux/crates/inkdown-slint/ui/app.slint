@@ -41,6 +41,8 @@ export struct RenderRow {
     image: image,
     paragraph-id: string,
     first: bool,
+    task-index: int,
+    checked: bool,
 }
 
 export struct TabRow {
@@ -203,12 +205,29 @@ export struct GraphNodeRow {
     degree: int,
 }
 
+component BodyText inherits Text {
+    in property <RenderRow> entry;
+    in property <bool> dark: false;
+    in property <int> reading-aid: 0;
+    in property <bool> high-contrast: false;
+    in property <float> zoom: 1.0;
+
+    text: entry.text;
+    wrap: word-wrap;
+    font-size: ((entry.kind == "heading" ? (entry.level <= 1 ? 25px : (entry.level == 2 ? 21px : 17px)) : (entry.kind == "code" ? 12px : (entry.kind == "table" ? 12px : (entry.kind == "math" ? 18px : 15px)))) + (reading-aid == 2 ? 2px : (reading-aid == 1 ? 1px : 0px))) * zoom;
+    font-weight: entry.kind == "heading" ? 700 : (entry.kind == "quote" || entry.kind == "callout" ? 500 : 400);
+    font-family: entry.kind == "math" ? "serif" : (entry.kind == "code" || entry.kind == "table" ? "monospace" : "");
+    horizontal-alignment: entry.kind == "math" ? center : left;
+    color: high-contrast ? (root.dark ? #ffffff : #000000) : (entry.kind == "quote" || entry.kind == "callout" ? (root.dark ? #b9b4a6 : #6d685c) : (entry.kind == "code" ? #2f6b4f : (root.dark ? #e4e0d4 : #2f2d28)));
+}
+
 component RenderLine inherits VerticalLayout {
     in property <RenderRow> entry;
     in property <bool> dark: false;
     in property <int> reading-aid: 0;
     in property <bool> high-contrast: false;
     in property <float> zoom: 1.0;
+    callback toggle-task(string, int);
 
     padding-top: (entry.kind == "heading" ? 10px : 1px) + (reading-aid == 2 ? 4px : (reading-aid == 1 ? 2px : 0px));
     padding-bottom: (entry.kind == "heading" ? 4px : 1px) + (reading-aid == 2 ? 4px : (reading-aid == 1 ? 2px : 0px));
@@ -218,14 +237,27 @@ component RenderLine inherits VerticalLayout {
         height: 220px;
         image-fit: contain;
     }
-    if !entry.has-image : Text {
-        text: entry.text;
-        wrap: word-wrap;
-        font-size: ((entry.kind == "heading" ? (entry.level <= 1 ? 25px : (entry.level == 2 ? 21px : 17px)) : (entry.kind == "code" ? 12px : (entry.kind == "table" ? 12px : (entry.kind == "math" ? 18px : 15px)))) + (reading-aid == 2 ? 2px : (reading-aid == 1 ? 1px : 0px))) * zoom;
-        font-weight: entry.kind == "heading" ? 700 : (entry.kind == "quote" || entry.kind == "callout" ? 500 : 400);
-        font-family: entry.kind == "math" ? "serif" : (entry.kind == "code" || entry.kind == "table" ? "monospace" : "");
-        horizontal-alignment: entry.kind == "math" ? center : left;
-        color: high-contrast ? (root.dark ? #ffffff : #000000) : (entry.kind == "quote" || entry.kind == "callout" ? (root.dark ? #b9b4a6 : #6d685c) : (entry.kind == "code" ? #2f6b4f : (root.dark ? #e4e0d4 : #2f2d28)));
+    if !entry.has-image && entry.task-index >= 0 : HorizontalLayout {
+        spacing: 4px;
+        CheckBox {
+            checked: entry.checked;
+            text: "";
+            toggled => { root.toggle-task(entry.paragraph-id, entry.task-index); }
+        }
+        BodyText {
+            entry: entry;
+            dark: root.dark;
+            reading-aid: root.reading-aid;
+            high-contrast: root.high-contrast;
+            zoom: root.zoom;
+        }
+    }
+    if !entry.has-image && entry.task-index < 0 : BodyText {
+        entry: entry;
+        dark: root.dark;
+        reading-aid: root.reading-aid;
+        high-contrast: root.high-contrast;
+        zoom: root.zoom;
     }
 }
 
@@ -474,6 +506,7 @@ export component AppWindow inherits Window {
     callback edit-paragraph(string);
     callback editing-text-edited(string);
     callback finish-editing();
+    callback toggle-task(string, int);
     callback open-canvas();
     callback close-canvas();
     callback select-canvas-item(string);
@@ -487,6 +520,8 @@ export component AppWindow inherits Window {
     callback canvas-layer-down();
     callback canvas-undo();
     callback canvas-redo();
+    callback add-canvas-image();
+    callback replace-canvas-image();
 
     VerticalLayout {
         // Top bar
@@ -733,6 +768,7 @@ export component AppWindow inherits Window {
                                             reading-aid: root.setting-reading-aid;
                                             high-contrast: root.setting-high-contrast;
                                             zoom: root.zoom;
+                                            toggle-task(id, index) => { root.toggle-task(id, index); }
                                         }
                                         if line.first : Rectangle {
                                             width: 36px;
@@ -904,6 +940,8 @@ export component AppWindow inherits Window {
                     Button { text: "Lock"; clicked => { root.toggle-canvas-lock(); } }
                     Button { text: "Back"; clicked => { root.canvas-layer-down(); } }
                     Button { text: "Front"; clicked => { root.canvas-layer-up(); } }
+                    Button { text: "Add image"; clicked => { root.add-canvas-image(); } }
+                    Button { text: "Replace image"; clicked => { root.replace-canvas-image(); } }
                     Rectangle { horizontal-stretch: 1; }
                     Button { text: "Close"; clicked => { root.close-canvas(); } }
                 }
