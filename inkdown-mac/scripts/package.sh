@@ -10,6 +10,9 @@ APP="$ROOT/build/Inkdown.app"
 ICON_BASE="$ROOT/build/AppIcon-1024.png"
 ICONSET="$ROOT/build/Inkdown.iconset"
 
+echo "Building the Rust vault backend…"
+bash "$ROOT/scripts/build-backend.sh"
+
 echo "Building Inkdown ($CONFIG)…"
 swift build -c "$CONFIG" --scratch-path "$SCRATCH" --product Inkdown
 
