@@ -2699,6 +2699,8 @@ Slint app covers the list below.
       canvas and inline images.
 - [ ] Image markup: layers, blend modes, brushes, text, crop and transform
       handles.
+- [x] Math tools: numeric evaluation, derivative, definite integral and root
+      finding.
 - [ ] Math tools: symbolic calculus, equation references, snippets and units.
 - [x] Folder watcher for external changes (polling, paused while edits are
       unsaved).
