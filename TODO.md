@@ -2420,7 +2420,8 @@ item-keyed workspace methods, which select and then act on that object.
 - **Status (4 Dec 2026):** Fixed. The reference scanner is the pure
   `InkdownCore.ImageReferences` type, and `cleanupUnreferencedImages` runs the recovery-store
   scan and the deletion on a detached utility task that holds the save gate for the whole
-  operation. Only the notice and save state are applied on the main actor. Covered by
+  operation. Only the notice and save state are applied on the main actor. Starting another
+  cleanup cancels both the previous scan and its presentation task. Covered by
   `ImageReferencesTests` and the five await-based workspace cleanup tests.
 - **Category:** Performance
 - **Priority:** Medium

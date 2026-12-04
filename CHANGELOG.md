@@ -96,7 +96,8 @@ behaviour so the Windows and Linux ports can implement the same feature.
   template, trashed note, backup, and version snapshot. The scan and the
   deletion run in the background behind the save pipeline, the image-reference
   grammar is now a tested part of the core library, and only the result is
-  applied to the window (`P-17`).
+  applied to the window. A newer cleanup pass cancels the scan already in
+  flight (`P-17`).
 - [macOS] The initial note selection after duplicate-ID repair opens the newest
   prepared document rather than its re-identified twin.
 

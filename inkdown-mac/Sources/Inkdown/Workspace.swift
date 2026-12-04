@@ -2036,6 +2036,7 @@ final class Workspace: ObservableObject {
     }
 
     private var imageCleanupTask: Task<Void, Never>?
+    private var imageCleanupScanTask: Task<ImageCleanupOutcome, Never>?
 
     /// Removes images in `images/` that no note, template, trashed note,
     /// backup, or version snapshot refers to.
@@ -2054,6 +2055,7 @@ final class Workspace: ObservableObject {
         let knownDocuments = cache.values.map { $0 }
         saveState = .saving
         imageCleanupTask?.cancel()
+        imageCleanupScanTask?.cancel()
         let scan = Task.detached(priority: .utility) { () -> ImageCleanupOutcome in
             // Hold the save gate for the whole scan and delete so a note that
             // starts referencing an image cannot be written between them.
@@ -2097,6 +2099,7 @@ final class Workspace: ObservableObject {
                 }
             }
         }
+        imageCleanupScanTask = scan
         imageCleanupTask = Task { [weak self] in
             let outcome = await scan.value
             guard !Task.isCancelled else { return }
