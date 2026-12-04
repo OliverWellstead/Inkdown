@@ -560,7 +560,11 @@ were withdrawn.
 - Slint edition: the accessibility bridge is enabled, so the Slint window,
   standard widgets and text expose AccessKit roles over AT-SPI. Unit tests
   cover the Markdown preview mapping, outline levels, session JSON shape,
-  vault fingerprinting and folder labels. The egui edition remains the
+  vault fingerprinting and folder labels.
+- Slint edition: settings for autosave delay, reading aid, high contrast and
+  reduced transparency; a note properties inspector for frontmatter and page
+  size; a clickable note graph drawn from the core layout; and image blocks
+  and image cards rendered from the vault. The egui edition remains the
   packaged build while the Slint port reaches parity.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,

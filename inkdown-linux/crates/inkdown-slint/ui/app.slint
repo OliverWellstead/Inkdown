@@ -586,35 +586,36 @@ export component AppWindow inherits Window {
                                 vertical-alignment: bottom;
                             }
                             for card in root.cards : Rectangle {
-                                height: 36px;
+                                height: card.has-image ? 172px : 36px;
                                 border-radius: 6px;
                                 background: root.dark ? #26241f : #f0ebdf;
                                 border-width: 1px;
                                 border-color: root.dark ? #38352e : #e0d9c8;
-                                HorizontalLayout {
-                                    padding-left: 10px;
-                                    padding-right: 10px;
-                                    spacing: 8px;
+                                VerticalLayout {
                                     if card.has-image : Image {
                                         source: card.image;
-                                        width: 40px;
-                                        height: 28px;
+                                        height: 136px;
                                         image-fit: contain;
                                     }
-                                    Text {
-                                        text: card.kind;
-                                        font-size: 10px;
-                                        font-weight: 700;
-                                        color: #2f6b4f;
-                                        vertical-alignment: center;
-                                        width: 52px;
-                                    }
-                                    Text {
-                                        text: card.label;
-                                        font-size: 12px;
-                                        color: root.dark ? #d8d4c8 : #4a463d;
-                                        vertical-alignment: center;
-                                        overflow: elide;
+                                    HorizontalLayout {
+                                        padding-left: 10px;
+                                        padding-right: 10px;
+                                        spacing: 8px;
+                                        Text {
+                                            text: card.kind;
+                                            font-size: 10px;
+                                            font-weight: 700;
+                                            color: #2f6b4f;
+                                            vertical-alignment: center;
+                                            width: 52px;
+                                        }
+                                        Text {
+                                            text: card.label;
+                                            font-size: 12px;
+                                            color: root.dark ? #d8d4c8 : #4a463d;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
                                     }
                                 }
                             }

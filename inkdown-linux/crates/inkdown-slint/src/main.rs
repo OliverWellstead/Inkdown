@@ -6,6 +6,8 @@
 
 slint::include_modules!();
 
+mod render;
+
 use inkdown_core::markdown::{self, Block};
 use inkdown_core::models::{CanvasDocument, CanvasItem, CanvasPageSize, ItemKind};
 use inkdown_core::note_graph;
@@ -578,7 +580,7 @@ fn card_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<CardRow> 
         .iter()
         .filter(|item| !item.is_paragraph())
         .map(|item| {
-            let (kind, label, image_name): (&str, String, Option<String>) = match &item.kind {
+            let (kind, label): (&str, String) = match &item.kind {
                 ItemKind::chart(data) => (
                     "Chart",
                     if data.title.trim().is_empty() {
@@ -586,7 +588,6 @@ fn card_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<CardRow> 
                     } else {
                         data.title.clone()
                     },
-                    None,
                 ),
                 ItemKind::graph(data) => (
                     "Graph",
@@ -595,7 +596,6 @@ fn card_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<CardRow> 
                     } else {
                         data.title.clone()
                     },
-                    None,
                 ),
                 ItemKind::image(data) => (
                     "Image",
@@ -604,21 +604,23 @@ fn card_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<CardRow> 
                     } else {
                         data.alt_text.clone()
                     },
-                    Some(data.file_name.clone()),
                 ),
                 ItemKind::drawing(data) => (
                     "Ink",
                     format!("{:?} drawing, {} points", data.tool, data.points.len()),
-                    None,
                 ),
-                ItemKind::textBox(data) => (
-                    "Text box",
-                    data.text.lines().next().unwrap_or("").into(),
-                    None,
-                ),
-                ItemKind::paragraph(_) => ("Text", String::new(), None),
+                ItemKind::textBox(data) => {
+                    ("Text box", data.text.lines().next().unwrap_or("").into())
+                }
+                ItemKind::paragraph(_) => ("Text", String::new()),
             };
-            let image = image_name.and_then(|name| load_image(repo, &name));
+            let image = match &item.kind {
+                ItemKind::image(data) => load_image(repo, &data.file_name),
+                ItemKind::graph(data) => Some(render::graph_image(data, 560, 132)),
+                ItemKind::chart(data) => Some(render::chart_image(data, 560, 132)),
+                ItemKind::drawing(data) => Some(render::ink_image(data, 560, 132)),
+                _ => None,
+            };
             CardRow {
                 id: item.id.to_string().into(),
                 kind: kind.into(),
