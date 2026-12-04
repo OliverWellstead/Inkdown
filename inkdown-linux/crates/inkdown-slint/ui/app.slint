@@ -31,6 +31,47 @@ export struct CardRow {
     label: string,
 }
 
+export struct RenderRow {
+    kind: string,
+    text: string,
+    level: int,
+}
+
+export struct TabRow {
+    id: string,
+    title: string,
+    active: bool,
+}
+
+export struct TrashRow {
+    url: string,
+    title: string,
+    folder: string,
+}
+
+export struct VersionRow {
+    url: string,
+    label: string,
+    created: string,
+}
+
+component RenderLine inherits VerticalLayout {
+    in property <RenderRow> entry;
+    in property <bool> dark: false;
+
+    padding-top: entry.kind == "heading" ? 10px : 1px;
+    padding-bottom: entry.kind == "heading" ? 4px : 1px;
+
+    Text {
+        text: entry.text;
+        wrap: word-wrap;
+        font-size: entry.kind == "heading" ? (entry.level <= 1 ? 25px : (entry.level == 2 ? 21px : 17px)) : (entry.kind == "code" ? 12px : (entry.kind == "table" ? 12px : 15px));
+        font-weight: entry.kind == "heading" ? 700 : (entry.kind == "quote" || entry.kind == "callout" ? 500 : 400);
+        font-family: entry.kind == "code" || entry.kind == "table" ? "monospace" : "";
+        color: entry.kind == "quote" || entry.kind == "callout" ? (root.dark ? #b9b4a6 : #6d685c) : (entry.kind == "code" ? #2f6b4f : (root.dark ? #e4e0d4 : #2f2d28));
+    }
+}
+
 component NavRow inherits Rectangle {
     in property <string> label;
     in property <int> count: -1;
@@ -143,6 +184,9 @@ export component AppWindow inherits Window {
     in-out property <[TagRow]> tags;
     in-out property <[ParagraphRow]> paragraphs;
     in-out property <[CardRow]> cards;
+    in-out property <[RenderRow]> render-rows;
+    in-out property <[TabRow]> tabs;
+    in-out property <bool> preview-mode: false;
     in-out property <string> active-id;
     in-out property <string> active-title;
     in-out property <string> active-folder;
@@ -158,8 +202,14 @@ export component AppWindow inherits Window {
     in-out property <string> path-prompt-title;
     in-out property <string> path-value;
     in-out property <string> path-mode;
+    in-out property <[TrashRow]> trash-rows;
+    in-out property <bool> show-trash: false;
+    in-out property <[VersionRow]> version-rows;
+    in-out property <bool> show-versions: false;
+    in-out property <string> version-label;
 
     callback open-note(string);
+    callback close-tab(string);
     callback new-note();
     callback delete-note();
     callback duplicate-note();
@@ -177,6 +227,7 @@ export component AppWindow inherits Window {
     callback export-markdown();
     callback export-html();
     callback export-pdf();
+    callback toggle-preview();
     callback toggle-theme();
     callback toggle-sidebar();
     callback import-markdown();
@@ -185,6 +236,15 @@ export component AppWindow inherits Window {
     callback confirm-delete();
     callback path-submitted(string);
     callback path-cancelled();
+    callback open-trash();
+    callback close-trash();
+    callback restore-trash(string);
+    callback delete-trash(string);
+    callback empty-trash();
+    callback open-versions();
+    callback close-versions();
+    callback capture-version(string);
+    callback restore-version(string);
 
     VerticalLayout {
         // Top bar
@@ -207,6 +267,7 @@ export component AppWindow inherits Window {
                 Button { text: "New"; clicked => { root.new-note(); } }
                 Button { text: "Import MD"; clicked => { root.import-markdown(); } }
                 Button { text: "Save"; clicked => { root.save-now(); } }
+                Button { text: "Trash"; clicked => { root.open-trash(); } }
                 Rectangle { horizontal-stretch: 1; }
                 Button { text: root.dark ? "Light" : "Dark"; clicked => { root.toggle-theme(); } }
                 Button { text: root.show-sidebar ? "Hide sidebar" : "Show sidebar"; clicked => { root.toggle-sidebar(); } }
@@ -321,9 +382,49 @@ export component AppWindow inherits Window {
                 if root.active-id != "" : VerticalLayout {
                     padding-left: 26px;
                     padding-right: 26px;
-                    padding-top: 14px;
+                    padding-top: 8px;
                     padding-bottom: 8px;
                     spacing: 6px;
+
+                    HorizontalLayout {
+                        height: 28px;
+                        spacing: 3px;
+                        for tab in root.tabs : Rectangle {
+                            width: 148px;
+                            height: 28px;
+                            border-radius: 6px;
+                            background: tab.active ? (root.dark ? #26241f : #f0ebdf) : (tab-touch.has-hover ? (root.dark ? #211f1b : #f5f0e5) : transparent);
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 6px;
+                                spacing: 4px;
+                                Text {
+                                    text: tab.title;
+                                    font-size: 11px;
+                                    color: root.dark ? #d8d4c8 : #4a463d;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                Text {
+                                    text: "x";
+                                    font-size: 11px;
+                                    color: root.dark ? #8f8a7c : #8a8578;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            tab-touch := TouchArea {
+                                clicked => { root.open-note(tab.id); }
+                            }
+                            close-touch := TouchArea {
+                                x: parent.width - 20px;
+                                y: 0;
+                                width: 20px;
+                                height: parent.height;
+                                clicked => { root.close-tab(tab.id); }
+                            }
+                        }
+                    }
 
                     LineEdit {
                         text: root.active-title;
@@ -343,6 +444,8 @@ export component AppWindow inherits Window {
                         Button { text: root.active-favorite ? "Unstar" : "Star"; clicked => { root.toggle-favorite(); } }
                         Button { text: root.active-pinned ? "Unpin" : "Pin"; clicked => { root.toggle-pin(); } }
                         Button { text: "Duplicate"; clicked => { root.duplicate-note(); } }
+                        Button { text: "Versions"; clicked => { root.open-versions(); } }
+                        Button { text: root.preview-mode ? "Edit" : "Read"; clicked => { root.toggle-preview(); } }
                         Button { text: "MD"; clicked => { root.export-markdown(); } }
                         Button { text: "HTML"; clicked => { root.export-html(); } }
                         Button { text: "PDF"; clicked => { root.export-pdf(); } }
@@ -352,12 +455,23 @@ export component AppWindow inherits Window {
                     ScrollView {
                         VerticalLayout {
                             spacing: 4px;
-                            for paragraph in root.paragraphs : TextEdit {
-                                text: paragraph.text;
-                                wrap: word-wrap;
-                                font-size: 15px;
-                                min-height: 52px;
-                                edited(text) => { root.paragraph-edited(paragraph.id, text); }
+                            if root.preview-mode : VerticalLayout {
+                                spacing: 2px;
+                                for line in root.render-rows : RenderLine { entry: line; dark: root.dark; }
+                            }
+                            if !root.preview-mode : VerticalLayout {
+                                spacing: 4px;
+                                for paragraph in root.paragraphs : TextEdit {
+                                    text: paragraph.text;
+                                    wrap: word-wrap;
+                                    font-size: 15px;
+                                    min-height: 52px;
+                                    edited(text) => { root.paragraph-edited(paragraph.id, text); }
+                                }
+                                Button {
+                                    text: "Add paragraph";
+                                    clicked => { root.add-paragraph(); }
+                                }
                             }
 
                             if root.cards.length > 0 : Text {
@@ -395,11 +509,6 @@ export component AppWindow inherits Window {
                                     }
                                 }
                             }
-
-                            Button {
-                                text: "Add paragraph";
-                                clicked => { root.add-paragraph(); }
-                            }
                         }
                     }
                 }
@@ -427,6 +536,145 @@ export component AppWindow inherits Window {
                     vertical-alignment: center;
                     horizontal-alignment: right;
                     overflow: elide;
+                }
+            }
+        }
+    }
+
+    // Trash overlay
+    if root.show-trash : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000066;
+
+        Rectangle {
+            width: 580px;
+            height: 430px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Trash";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 4px;
+                        for row in root.trash-rows : Rectangle {
+                            height: 42px;
+                            border-radius: 6px;
+                            background: root.dark ? #211f1b : #f2eee4;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 6px;
+                                spacing: 6px;
+                                Text {
+                                    text: row.title;
+                                    font-size: 12px;
+                                    color: root.dark ? #d8d4c8 : #3c3a34;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: row.folder;
+                                    font-size: 10px;
+                                    color: root.dark ? #8f8a7c : #8a8578;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                Button { text: "Restore"; clicked => { root.restore-trash(row.url); } }
+                                Button { text: "Delete"; clicked => { root.delete-trash(row.url); } }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button { text: "Empty trash"; clicked => { root.empty-trash(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Close"; clicked => { root.close-trash(); } }
+                }
+            }
+        }
+    }
+
+    // Version history overlay
+    if root.show-versions : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000066;
+
+        Rectangle {
+            width: 560px;
+            height: 430px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Version history";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 4px;
+                        for row in root.version-rows : Rectangle {
+                            height: 42px;
+                            border-radius: 6px;
+                            background: root.dark ? #211f1b : #f2eee4;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 6px;
+                                spacing: 6px;
+                                Text {
+                                    text: row.created;
+                                    font-size: 10px;
+                                    color: root.dark ? #8f8a7c : #8a8578;
+                                    vertical-alignment: center;
+                                    width: 120px;
+                                }
+                                Text {
+                                    text: row.label;
+                                    font-size: 12px;
+                                    color: root.dark ? #d8d4c8 : #3c3a34;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                Button { text: "Restore"; clicked => { root.restore-version(row.url); } }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    LineEdit {
+                        text <=> root.version-label;
+                        placeholder-text: "Snapshot label";
+                    }
+                    Button { text: "Snapshot"; clicked => { root.capture-version(root.version-label); } }
+                    Button { text: "Close"; clicked => { root.close-versions(); } }
                 }
             }
         }

@@ -6,9 +6,10 @@
 
 slint::include_modules!();
 
-use inkdown_core::markdown;
+use inkdown_core::markdown::{self, Block};
 use inkdown_core::models::{CanvasDocument, CanvasItem, ItemKind};
-use inkdown_core::repository::NotesRepository;
+use inkdown_core::repository::{NotesRepository, StoredDocument};
+use inkdown_core::versions::{VersionSnapshot, VersionStore};
 use slint::{ModelRc, VecModel};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
@@ -26,10 +27,18 @@ struct LoadedNote {
     folder: String,
 }
 
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct SessionState {
+    tabs: Vec<Uuid>,
+    active: Option<Uuid>,
+}
+
 struct AppState {
     repo: NotesRepository,
     notes: Vec<LoadedNote>,
     active: Option<Uuid>,
+    tabs: Vec<Uuid>,
     dirty: HashSet<Uuid>,
     save_deadline: Option<Instant>,
     status: String,
@@ -40,7 +49,10 @@ struct AppState {
     favorites_only: bool,
     dark: bool,
     show_sidebar: bool,
+    preview: bool,
     confirm_delete: Option<Uuid>,
+    trash: Vec<StoredDocument>,
+    versions: Vec<VersionSnapshot>,
 }
 
 impl AppState {
@@ -74,13 +86,28 @@ impl AppState {
             });
         }
         notes.sort_by(|a, b| b.document.updated_at.cmp(&a.document.updated_at));
-        let active = notes.first().map(|note| note.document.id);
+        let session = load_session(&repo.folder);
+        let mut tabs: Vec<Uuid> = session
+            .tabs
+            .into_iter()
+            .filter(|id| notes.iter().any(|note| note.document.id == *id))
+            .collect();
+        let active = session
+            .active
+            .filter(|id| notes.iter().any(|note| note.document.id == *id))
+            .or_else(|| notes.first().map(|note| note.document.id));
+        if let Some(active) = active {
+            if !tabs.contains(&active) {
+                tabs.push(active);
+            }
+        }
         let (dark, show_sidebar) = load_prefs();
 
         Self {
             repo,
             notes,
             active,
+            tabs,
             dirty: HashSet::new(),
             save_deadline: None,
             status: String::new(),
@@ -91,7 +118,10 @@ impl AppState {
             favorites_only: false,
             dark,
             show_sidebar,
+            preview: false,
             confirm_delete: None,
+            trash: Vec::new(),
+            versions: Vec::new(),
         }
     }
 
@@ -284,6 +314,140 @@ fn paragraph_rows(document: &CanvasDocument) -> Vec<ParagraphRow> {
         .collect()
 }
 
+fn render_rows(document: &CanvasDocument) -> Vec<RenderRow> {
+    let mut rows = Vec::new();
+    for item in document.paragraphs_sorted() {
+        let Some(paragraph) = item.paragraph_data() else {
+            continue;
+        };
+        for block in markdown::parse(&paragraph.markdown) {
+            match block {
+                Block::Heading { level, text } => rows.push(RenderRow {
+                    kind: "heading".into(),
+                    text: markdown::inline_plain_text(&text).into(),
+                    level: level as i32,
+                }),
+                Block::Paragraph(text) => rows.push(RenderRow {
+                    kind: "text".into(),
+                    text: markdown::inline_plain_text(&text).into(),
+                    level: 0,
+                }),
+                Block::BulletList(items) => {
+                    for item in items {
+                        let indent = "  ".repeat(item.level);
+                        let marker = match item.checked {
+                            Some(true) => "[x]",
+                            Some(false) => "[ ]",
+                            None => "-",
+                        };
+                        rows.push(RenderRow {
+                            kind: "text".into(),
+                            text: format!(
+                                "{indent}{marker} {}",
+                                markdown::inline_plain_text(&item.text)
+                            )
+                            .into(),
+                            level: 0,
+                        });
+                    }
+                }
+                Block::OrderedList(items) => {
+                    for item in items {
+                        let indent = "  ".repeat(item.level);
+                        let marker = item
+                            .number
+                            .map(|number| format!("{number}."))
+                            .unwrap_or_else(|| "-".into());
+                        rows.push(RenderRow {
+                            kind: "text".into(),
+                            text: format!(
+                                "{indent}{marker} {}",
+                                markdown::inline_plain_text(&item.text)
+                            )
+                            .into(),
+                            level: 0,
+                        });
+                    }
+                }
+                Block::Quote(text) => rows.push(RenderRow {
+                    kind: "quote".into(),
+                    text: markdown::inline_plain_text(&text).into(),
+                    level: 0,
+                }),
+                Block::Callout {
+                    kind, title, text, ..
+                } => rows.push(RenderRow {
+                    kind: "callout".into(),
+                    text: format!(
+                        "{}{} {}",
+                        if title.is_empty() {
+                            kind.as_str()
+                        } else {
+                            title.as_str()
+                        },
+                        if title.is_empty() { "" } else { ":" },
+                        markdown::inline_plain_text(&text)
+                    )
+                    .into(),
+                    level: 0,
+                }),
+                Block::Code { language, content } => rows.push(RenderRow {
+                    kind: "code".into(),
+                    text: match language {
+                        Some(language) if !language.is_empty() => {
+                            format!("{language}\n{content}")
+                        }
+                        _ => content,
+                    }
+                    .into(),
+                    level: 0,
+                }),
+                Block::Rule => rows.push(RenderRow {
+                    kind: "text".into(),
+                    text: "--------------------------------".into(),
+                    level: 0,
+                }),
+                Block::Math(text) => rows.push(RenderRow {
+                    kind: "code".into(),
+                    text: text.into(),
+                    level: 0,
+                }),
+                Block::Table { raw, .. } => rows.push(RenderRow {
+                    kind: "table".into(),
+                    text: raw.into(),
+                    level: 0,
+                }),
+                Block::Image { alt, source } => rows.push(RenderRow {
+                    kind: "text".into(),
+                    text: format!("[image: {alt}] {source}").into(),
+                    level: 0,
+                }),
+                Block::Embed(source) => rows.push(RenderRow {
+                    kind: "text".into(),
+                    text: format!("[embed] {source}").into(),
+                    level: 0,
+                }),
+                Block::Mermaid(source) => rows.push(RenderRow {
+                    kind: "code".into(),
+                    text: source.into(),
+                    level: 0,
+                }),
+                Block::Html(source) => rows.push(RenderRow {
+                    kind: "code".into(),
+                    text: source.into(),
+                    level: 0,
+                }),
+                Block::Footnote { id, text } => rows.push(RenderRow {
+                    kind: "text".into(),
+                    text: format!("[{id}] {}", markdown::inline_plain_text(&text)).into(),
+                    level: 0,
+                }),
+            }
+        }
+    }
+    rows
+}
+
 fn card_rows(document: &CanvasDocument) -> Vec<CardRow> {
     document
         .items
@@ -340,11 +504,30 @@ fn prefs_path() -> PathBuf {
         .join("app.json")
 }
 
-fn load_prefs() -> (bool, bool) {
+fn read_prefs() -> serde_json::Value {
     let value: serde_json::Value = std::fs::read_to_string(prefs_path())
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_else(|| serde_json::json!({}));
+    if value.is_object() {
+        value
+    } else {
+        serde_json::json!({})
+    }
+}
+
+fn write_prefs(value: &serde_json::Value) {
+    let path = prefs_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(text) = serde_json::to_string_pretty(value) {
+        let _ = std::fs::write(path, text);
+    }
+}
+
+fn load_prefs() -> (bool, bool) {
+    let value = read_prefs();
     (
         value.get("dark").and_then(|v| v.as_bool()).unwrap_or(false),
         value
@@ -355,21 +538,35 @@ fn load_prefs() -> (bool, bool) {
 }
 
 fn save_prefs(dark: bool, show_sidebar: bool) {
-    let path = prefs_path();
-    let mut value: serde_json::Value = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_else(|| serde_json::json!({}));
-    if !value.is_object() {
-        value = serde_json::json!({});
-    }
+    let mut value = read_prefs();
     value["dark"] = serde_json::json!(dark);
     value["show_sidebar"] = serde_json::json!(show_sidebar);
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+    write_prefs(&value);
+}
+
+fn load_session(vault: &Path) -> SessionState {
+    read_prefs()
+        .get("sessions")
+        .and_then(|sessions| sessions.get(vault.display().to_string()))
+        .and_then(|session| serde_json::from_value(session.clone()).ok())
+        .unwrap_or_default()
+}
+
+fn save_session(vault: &Path, tabs: &[Uuid], active: Option<Uuid>) {
+    let mut value = read_prefs();
+    if !value
+        .get("sessions")
+        .is_some_and(|sessions| sessions.is_object())
+    {
+        value["sessions"] = serde_json::json!({});
     }
-    if let Ok(text) = serde_json::to_string_pretty(&value) {
-        let _ = std::fs::write(path, text);
+    let session = SessionState {
+        tabs: tabs.to_vec(),
+        active,
+    };
+    if let Ok(session) = serde_json::to_value(session) {
+        value["sessions"][vault.display().to_string()] = session;
+        write_prefs(&value);
     }
 }
 
@@ -407,6 +604,19 @@ fn refresh_notes(ui: &AppWindow, state: &AppState) {
 }
 
 fn refresh_editor(ui: &AppWindow, state: &AppState) {
+    let tab_rows: Vec<TabRow> = state
+        .tabs
+        .iter()
+        .filter_map(|id| {
+            state.note_by_id(*id).map(|note| TabRow {
+                id: id.to_string().into(),
+                title: note_title(&note.document).into(),
+                active: state.active == Some(*id),
+            })
+        })
+        .collect();
+    ui.set_tabs(ModelRc::new(VecModel::from(tab_rows)));
+
     if let Some(note) = state.active_note() {
         ui.set_active_id(note.document.id.to_string().into());
         ui.set_active_title(note.document.title.clone().into());
@@ -415,6 +625,7 @@ fn refresh_editor(ui: &AppWindow, state: &AppState) {
         ui.set_active_pinned(note.document.pinned());
         ui.set_paragraphs(ModelRc::new(VecModel::from(paragraph_rows(&note.document))));
         ui.set_cards(ModelRc::new(VecModel::from(card_rows(&note.document))));
+        ui.set_render_rows(ModelRc::new(VecModel::from(render_rows(&note.document))));
     } else {
         ui.set_active_id("".into());
         ui.set_active_title("".into());
@@ -423,7 +634,9 @@ fn refresh_editor(ui: &AppWindow, state: &AppState) {
         ui.set_active_pinned(false);
         ui.set_paragraphs(ModelRc::new(VecModel::from(Vec::<ParagraphRow>::new())));
         ui.set_cards(ModelRc::new(VecModel::from(Vec::<CardRow>::new())));
+        ui.set_render_rows(ModelRc::new(VecModel::from(Vec::<RenderRow>::new())));
     }
+    ui.set_preview_mode(state.preview);
 }
 
 fn refresh_chrome(ui: &AppWindow, state: &AppState) {
@@ -444,6 +657,27 @@ fn open_note(ui: &AppWindow, state: &mut AppState, id: Uuid) {
         note.document.last_opened_at = Some(chrono::Utc::now());
     }
     state.active = Some(id);
+    if !state.tabs.contains(&id) {
+        state.tabs.push(id);
+    }
+    save_session(&state.repo.folder, &state.tabs, state.active);
+    refresh_all(ui, state);
+}
+
+fn close_tab(ui: &AppWindow, state: &mut AppState, id: Uuid) {
+    let Some(index) = state.tabs.iter().position(|tab| *tab == id) else {
+        return;
+    };
+    state.tabs.remove(index);
+    if state.active == Some(id) {
+        state.active = state
+            .tabs
+            .get(index.saturating_sub(1))
+            .copied()
+            .or_else(|| state.tabs.first().copied())
+            .or_else(|| state.notes.first().map(|note| note.document.id));
+    }
+    save_session(&state.repo.folder, &state.tabs, state.active);
     refresh_all(ui, state);
 }
 
@@ -459,6 +693,10 @@ fn new_note(ui: &AppWindow, state: &mut AppState) {
                 folder: String::new(),
             });
             state.active = Some(id);
+            if !state.tabs.contains(&id) {
+                state.tabs.push(id);
+            }
+            save_session(&state.repo.folder, &state.tabs, state.active);
             state.set_status("New note");
             refresh_all(ui, state);
         }
@@ -488,6 +726,10 @@ fn duplicate_note(ui: &AppWindow, state: &mut AppState) {
                 folder,
             });
             state.active = Some(id);
+            if !state.tabs.contains(&id) {
+                state.tabs.push(id);
+            }
+            save_session(&state.repo.folder, &state.tabs, state.active);
             state.set_status("Duplicated note");
             refresh_all(ui, state);
         }
@@ -522,9 +764,15 @@ fn confirm_delete(ui: &AppWindow, state: &mut AppState) {
         Err(error) => state.set_status(format!("Trash failed: {error}")),
     }
     state.dirty.remove(&id);
+    state.tabs.retain(|tab| *tab != id);
     if state.active == Some(id) {
-        state.active = state.notes.first().map(|note| note.document.id);
+        state.active = state
+            .tabs
+            .first()
+            .copied()
+            .or_else(|| state.notes.first().map(|note| note.document.id));
     }
+    save_session(&state.repo.folder, &state.tabs, state.active);
     refresh_all(ui, state);
 }
 
@@ -639,7 +887,21 @@ fn change_vault(ui: &AppWindow, state: &mut AppState, folder: PathBuf) {
     state
         .notes
         .sort_by(|a, b| b.document.updated_at.cmp(&a.document.updated_at));
-    state.active = state.notes.first().map(|note| note.document.id);
+    let session = load_session(&state.repo.folder);
+    state.tabs = session
+        .tabs
+        .into_iter()
+        .filter(|id| state.notes.iter().any(|note| note.document.id == *id))
+        .collect();
+    state.active = session
+        .active
+        .filter(|id| state.notes.iter().any(|note| note.document.id == *id))
+        .or_else(|| state.notes.first().map(|note| note.document.id));
+    if let Some(active) = state.active {
+        if !state.tabs.contains(&active) {
+            state.tabs.push(active);
+        }
+    }
     state.folder_filter = None;
     state.tag_filter = None;
     state.favorites_only = false;
@@ -655,6 +917,169 @@ fn change_vault(ui: &AppWindow, state: &mut AppState, folder: PathBuf) {
     let _ = NotesRepository::write_settings(&settings);
     state.set_status("Vault changed");
     refresh_all(ui, state);
+}
+
+fn reload_notes(state: &mut AppState) {
+    let report = state.repo.load_all();
+    state.notes = report
+        .documents
+        .into_iter()
+        .map(|stored| LoadedNote {
+            document: stored.document,
+            url: stored.url,
+            folder: stored.folder,
+        })
+        .collect();
+    state
+        .notes
+        .sort_by(|a, b| b.document.updated_at.cmp(&a.document.updated_at));
+    state
+        .tabs
+        .retain(|id| state.notes.iter().any(|note| note.document.id == *id));
+    let active_exists = state
+        .active
+        .is_some_and(|id| state.notes.iter().any(|note| note.document.id == id));
+    if !active_exists {
+        state.active = state
+            .tabs
+            .first()
+            .copied()
+            .or_else(|| state.notes.first().map(|note| note.document.id));
+    }
+    if let Some(active) = state.active {
+        if !state.tabs.contains(&active) {
+            state.tabs.push(active);
+        }
+    }
+}
+
+fn refresh_trash(ui: &AppWindow, state: &AppState) {
+    let rows: Vec<TrashRow> = state
+        .trash
+        .iter()
+        .map(|stored| TrashRow {
+            url: stored.url.display().to_string().into(),
+            title: note_title(&stored.document).into(),
+            folder: folder_label(&stored.folder).into(),
+        })
+        .collect();
+    ui.set_trash_rows(ModelRc::new(VecModel::from(rows)));
+}
+
+fn open_trash(ui: &AppWindow, state: &mut AppState) {
+    state.trash = state.repo.trashed_documents();
+    refresh_trash(ui, state);
+    ui.set_show_trash(true);
+}
+
+fn restore_trash(ui: &AppWindow, state: &mut AppState, url: &str) {
+    match state.repo.restore_trash(Path::new(url)) {
+        Ok(_) => {
+            state.set_status("Restored note");
+            reload_notes(state);
+        }
+        Err(error) => state.set_status(format!("Restore failed: {error}")),
+    }
+    state.trash = state.repo.trashed_documents();
+    refresh_trash(ui, state);
+    refresh_all(ui, state);
+}
+
+fn delete_trash(ui: &AppWindow, state: &mut AppState, url: &str) {
+    match state.repo.delete_permanently(Path::new(url)) {
+        Ok(()) => state.set_status("Deleted permanently"),
+        Err(error) => state.set_status(format!("Delete failed: {error}")),
+    }
+    state.trash = state.repo.trashed_documents();
+    refresh_trash(ui, state);
+    refresh_chrome(ui, state);
+}
+
+fn empty_trash(ui: &AppWindow, state: &mut AppState) {
+    let documents = state.trash.clone();
+    let mut failed = 0;
+    for stored in documents {
+        if state.repo.delete_permanently(&stored.url).is_err() {
+            failed += 1;
+        }
+    }
+    state.set_status(if failed == 0 {
+        "Trash emptied"
+    } else {
+        "Some trashed notes could not be deleted"
+    });
+    state.trash = state.repo.trashed_documents();
+    refresh_trash(ui, state);
+    refresh_chrome(ui, state);
+}
+
+fn version_store(state: &AppState) -> VersionStore {
+    VersionStore::new(state.repo.versions_dir())
+}
+
+fn refresh_versions(ui: &AppWindow, state: &AppState) {
+    let rows: Vec<VersionRow> = state
+        .versions
+        .iter()
+        .map(|snapshot| VersionRow {
+            url: snapshot.url.display().to_string().into(),
+            label: snapshot
+                .label
+                .clone()
+                .unwrap_or_else(|| "Snapshot".into())
+                .into(),
+            created: snapshot
+                .created_at
+                .format("%Y-%m-%d %H:%M")
+                .to_string()
+                .into(),
+        })
+        .collect();
+    ui.set_version_rows(ModelRc::new(VecModel::from(rows)));
+}
+
+fn open_versions(ui: &AppWindow, state: &mut AppState) {
+    let Some(active) = state.active else { return };
+    state.versions = version_store(state).snapshots(active);
+    refresh_versions(ui, state);
+    ui.set_version_label("".into());
+    ui.set_show_versions(true);
+}
+
+fn capture_version(ui: &AppWindow, state: &mut AppState, label: &str) {
+    let Some(active) = state.active else { return };
+    let Some(note) = state.note_by_id(active) else {
+        return;
+    };
+    match version_store(state).capture(&note.document, Some(label)) {
+        Ok(Some(_)) => state.set_status("Snapshot saved"),
+        Ok(None) => state.set_status("No changes since the last snapshot"),
+        Err(error) => state.set_status(format!("Snapshot failed: {error}")),
+    }
+    state.versions = version_store(state).snapshots(active);
+    refresh_versions(ui, state);
+    refresh_chrome(ui, state);
+}
+
+fn restore_version(ui: &AppWindow, state: &mut AppState, url: &str) {
+    let Some(active) = state.active else { return };
+    match state.repo.document_at(Path::new(url)) {
+        Ok(mut document) => {
+            document.id = active;
+            document.updated_at = chrono::Utc::now();
+            if let Some(note) = state.note_by_id_mut(active) {
+                note.document = document;
+            }
+            state.mark_dirty(active);
+            state.save_dirty();
+            state.set_status("Version restored");
+            state.versions = version_store(state).snapshots(active);
+            refresh_versions(ui, state);
+            refresh_all(ui, state);
+        }
+        Err(error) => state.set_status(format!("Restore failed: {error}")),
+    }
+    refresh_chrome(ui, state);
 }
 
 enum ExportKind {
@@ -703,6 +1128,15 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
             let Some(ui) = weak.upgrade() else { return };
             let Ok(id) = Uuid::parse_str(&id) else { return };
             open_note(&ui, &mut state.borrow_mut(), id);
+        }
+    });
+    ui.on_close_tab({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Ok(id) = Uuid::parse_str(&id) else { return };
+            close_tab(&ui, &mut state.borrow_mut(), id);
         }
     });
     ui.on_new_note({
@@ -893,6 +1327,78 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
             }
         }
     });
+    ui.on_open_trash({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            open_trash(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_close_trash({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_trash(false);
+            }
+        }
+    });
+    ui.on_restore_trash({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |url| {
+            let Some(ui) = weak.upgrade() else { return };
+            restore_trash(&ui, &mut state.borrow_mut(), url.as_str());
+        }
+    });
+    ui.on_delete_trash({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |url| {
+            let Some(ui) = weak.upgrade() else { return };
+            delete_trash(&ui, &mut state.borrow_mut(), url.as_str());
+        }
+    });
+    ui.on_empty_trash({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            empty_trash(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_open_versions({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            open_versions(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_close_versions({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_versions(false);
+            }
+        }
+    });
+    ui.on_capture_version({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |label| {
+            let Some(ui) = weak.upgrade() else { return };
+            capture_version(&ui, &mut state.borrow_mut(), label.as_str());
+        }
+    });
+    ui.on_restore_version({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |url| {
+            let Some(ui) = weak.upgrade() else { return };
+            restore_version(&ui, &mut state.borrow_mut(), url.as_str());
+        }
+    });
     ui.on_export_markdown({
         let state = state.clone();
         let weak = weak.clone();
@@ -915,6 +1421,16 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
         move || {
             let Some(ui) = weak.upgrade() else { return };
             export_active(&ui, &mut state.borrow_mut(), ExportKind::Pdf);
+        }
+    });
+    ui.on_toggle_preview({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut guard = state.borrow_mut();
+            guard.preview = !guard.preview;
+            refresh_editor(&ui, &guard);
         }
     });
     ui.on_toggle_theme({
