@@ -69,16 +69,34 @@ struct AppState {
     reduce_transparency: bool,
     property_new_key: String,
     property_new_value: String,
+    templates: Vec<(String, CanvasDocument)>,
+    template_name: String,
+    zoom: f32,
 }
 
 impl AppState {
     fn new() -> Self {
         let vault_settings = NotesRepository::read_settings();
-        let folder = if vault_settings.folder.trim().is_empty() {
-            NotesRepository::default_folder()
-        } else {
-            PathBuf::from(&vault_settings.folder)
-        };
+        let startup = std::env::args().nth(1).map(PathBuf::from);
+        let folder = startup
+            .as_ref()
+            .map(|path| {
+                if path.is_dir() {
+                    path.clone()
+                } else {
+                    path.parent()
+                        .filter(|parent| !parent.as_os_str().is_empty())
+                        .map(PathBuf::from)
+                        .unwrap_or_else(|| PathBuf::from("."))
+                }
+            })
+            .unwrap_or_else(|| {
+                if vault_settings.folder.trim().is_empty() {
+                    NotesRepository::default_folder()
+                } else {
+                    PathBuf::from(&vault_settings.folder)
+                }
+            });
         let repo = NotesRepository::new(folder);
         let _ = repo.prepare();
         let report = repo.load_all();
@@ -102,15 +120,27 @@ impl AppState {
             });
         }
         notes.sort_by_key(|note| std::cmp::Reverse(note.document.updated_at));
+        let startup_active = startup
+            .as_ref()
+            .filter(|path| path.is_file())
+            .and_then(|path| {
+                notes
+                    .iter()
+                    .find(|note| same_path(&note.url, path))
+                    .map(|note| note.document.id)
+            });
         let session = load_session(&repo.folder);
         let mut tabs: Vec<Uuid> = session
             .tabs
             .into_iter()
             .filter(|id| notes.iter().any(|note| note.document.id == *id))
             .collect();
-        let active = session
-            .active
-            .filter(|id| notes.iter().any(|note| note.document.id == *id))
+        let active = startup_active
+            .or_else(|| {
+                session
+                    .active
+                    .filter(|id| notes.iter().any(|note| note.document.id == *id))
+            })
             .or_else(|| notes.first().map(|note| note.document.id));
         if let Some(active) = active {
             if !tabs.contains(&active) {
@@ -135,6 +165,10 @@ impl AppState {
             .get("reduce_transparency")
             .and_then(|value| value.as_bool())
             .unwrap_or(false);
+        let zoom = prefs
+            .get("zoom")
+            .and_then(|value| value.as_f64())
+            .unwrap_or(1.0) as f32;
         let signature = vault_signature(&repo.folder);
 
         Self {
@@ -167,6 +201,9 @@ impl AppState {
             reduce_transparency,
             property_new_key: String::new(),
             property_new_value: String::new(),
+            templates: Vec::new(),
+            template_name: String::new(),
+            zoom,
         }
     }
 
@@ -329,6 +366,13 @@ fn vault_signature(root: &Path) -> u64 {
     hasher.finish()
 }
 
+fn same_path(left: &Path, right: &Path) -> bool {
+    match (left.canonicalize(), right.canonicalize()) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => left == right,
+    }
+}
+
 fn load_image(repo: &NotesRepository, name: &str) -> Option<slint::Image> {
     let path = repo.resolve_image(name)?;
     let decoded = image::open(path).ok()?.to_rgba8();
@@ -407,6 +451,37 @@ fn paragraph_rows(document: &CanvasDocument) -> Vec<ParagraphRow> {
         .collect()
 }
 
+fn inline_text(tokens: &[markdown::Inline]) -> String {
+    use markdown::Inline;
+    let mut output = String::new();
+    for token in tokens {
+        match token {
+            Inline::Text(text) => output.push_str(text),
+            Inline::Emphasis(inner)
+            | Inline::Strong(inner)
+            | Inline::Strike(inner)
+            | Inline::Highlight(inner) => output.push_str(&inline_text(inner)),
+            Inline::Code(code) => output.push_str(code),
+            Inline::Math(math) => output.push_str(&inkdown_core::math::unicode_math(math)),
+            Inline::Link { text, .. } => output.push_str(&inline_text(text)),
+            Inline::Wiki { target, alias } => {
+                output.push_str(alias.as_deref().unwrap_or(target));
+            }
+            Inline::Image { alt, .. } => output.push_str(alt),
+            Inline::FootnoteRef(id) => {
+                output.push('[');
+                output.push_str(id);
+                output.push(']');
+            }
+        }
+    }
+    output
+}
+
+fn inline_source(source: &str) -> String {
+    inline_text(&markdown::parse_inline(source))
+}
+
 fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderRow> {
     let mut rows = Vec::new();
     for item in document.paragraphs_sorted() {
@@ -417,14 +492,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
             match block {
                 Block::Heading { level, text } => rows.push(RenderRow {
                     kind: "heading".into(),
-                    text: markdown::inline_plain_text(&text).into(),
+                    text: inline_source(&text).into(),
                     level: level as i32,
                     has_image: false,
                     image: slint::Image::default(),
                 }),
                 Block::Paragraph(text) => rows.push(RenderRow {
                     kind: "text".into(),
-                    text: markdown::inline_plain_text(&text).into(),
+                    text: inline_source(&text).into(),
                     level: 0,
                     has_image: false,
                     image: slint::Image::default(),
@@ -439,11 +514,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                         };
                         rows.push(RenderRow {
                             kind: "text".into(),
-                            text: format!(
-                                "{indent}{marker} {}",
-                                markdown::inline_plain_text(&item.text)
-                            )
-                            .into(),
+                            text: format!("{indent}{marker} {}", inline_source(&item.text)).into(),
                             level: 0,
                             has_image: false,
                             image: slint::Image::default(),
@@ -459,11 +530,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                             .unwrap_or_else(|| "-".into());
                         rows.push(RenderRow {
                             kind: "text".into(),
-                            text: format!(
-                                "{indent}{marker} {}",
-                                markdown::inline_plain_text(&item.text)
-                            )
-                            .into(),
+                            text: format!("{indent}{marker} {}", inline_source(&item.text)).into(),
                             level: 0,
                             has_image: false,
                             image: slint::Image::default(),
@@ -472,7 +539,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                 }
                 Block::Quote(text) => rows.push(RenderRow {
                     kind: "quote".into(),
-                    text: markdown::inline_plain_text(&text).into(),
+                    text: inline_source(&text).into(),
                     level: 0,
                     has_image: false,
                     image: slint::Image::default(),
@@ -489,7 +556,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                             title.as_str()
                         },
                         if title.is_empty() { "" } else { ":" },
-                        markdown::inline_plain_text(&text)
+                        inline_source(&text)
                     )
                     .into(),
                     level: 0,
@@ -517,8 +584,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     image: slint::Image::default(),
                 }),
                 Block::Math(text) => rows.push(RenderRow {
-                    kind: "code".into(),
-                    text: text.into(),
+                    kind: "math".into(),
+                    text: inkdown_core::math::unicode_math(&text).into(),
                     level: 0,
                     has_image: false,
                     image: slint::Image::default(),
@@ -563,7 +630,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                 }),
                 Block::Footnote { id, text } => rows.push(RenderRow {
                     kind: "text".into(),
-                    text: format!("[{id}] {}", markdown::inline_plain_text(&text)).into(),
+                    text: format!("[{id}] {}", inline_source(&text)).into(),
                     level: 0,
                     has_image: false,
                     image: slint::Image::default(),
@@ -791,7 +858,14 @@ fn refresh_chrome(ui: &AppWindow, state: &AppState) {
     ui.set_show_sidebar(state.show_sidebar);
     ui.set_status(state.status.clone().into());
     ui.set_vault_path(state.vault_label().into());
+    ui.set_zoom(state.zoom);
     refresh_settings(ui, state);
+}
+
+fn set_zoom(ui: &AppWindow, state: &mut AppState, zoom: f32) {
+    state.zoom = zoom.clamp(0.5, 3.0);
+    write_pref("zoom", serde_json::json!(state.zoom));
+    ui.set_zoom(state.zoom);
 }
 
 fn refresh_all(ui: &AppWindow, state: &AppState) {
@@ -1293,6 +1367,124 @@ fn add_property(ui: &AppWindow, state: &mut AppState) {
     refresh_properties(ui, state);
 }
 
+fn refresh_templates(ui: &AppWindow, state: &AppState) {
+    let rows: Vec<TemplateRow> = state
+        .templates
+        .iter()
+        .map(|(name, _)| TemplateRow {
+            name: name.clone().into(),
+        })
+        .collect();
+    ui.set_template_rows(ModelRc::new(VecModel::from(rows)));
+    ui.set_template_name(state.template_name.clone().into());
+}
+
+fn open_templates(ui: &AppWindow, state: &mut AppState) {
+    state.templates = state.repo.templates();
+    refresh_templates(ui, state);
+    ui.set_show_templates(true);
+}
+
+fn open_template(ui: &AppWindow, state: &mut AppState, name: &str) {
+    let Some((_, template)) = state
+        .templates
+        .iter()
+        .find(|(template_name, _)| template_name == name)
+        .cloned()
+    else {
+        return;
+    };
+    let mut document = template;
+    document.id = inkdown_core::models::new_id();
+    document.title = name.to_string();
+    document.created_at = chrono::Utc::now();
+    document.updated_at = document.created_at;
+    match state.repo.save(&document, None, "") {
+        Ok(url) => {
+            let id = document.id;
+            state.notes.push(LoadedNote {
+                document,
+                url,
+                folder: String::new(),
+            });
+            state.active = Some(id);
+            if !state.tabs.contains(&id) {
+                state.tabs.push(id);
+            }
+            save_session(&state.repo.folder, &state.tabs, state.active);
+            state.set_status("Note created from template");
+            ui.set_show_templates(false);
+            refresh_all(ui, state);
+        }
+        Err(error) => {
+            state.set_status(format!("Template failed: {error}"));
+            refresh_chrome(ui, state);
+        }
+    }
+}
+
+fn delete_template(ui: &AppWindow, state: &mut AppState, name: &str) {
+    match state.repo.delete_template(name) {
+        Ok(()) => state.set_status("Template deleted"),
+        Err(error) => state.set_status(format!("Delete failed: {error}")),
+    }
+    state.templates = state.repo.templates();
+    refresh_templates(ui, state);
+    refresh_chrome(ui, state);
+}
+
+fn save_template(ui: &AppWindow, state: &mut AppState) {
+    let name = state.template_name.trim().to_string();
+    if name.is_empty() {
+        state.set_status("Name the template first");
+        refresh_chrome(ui, state);
+        return;
+    }
+    let Some(active) = state.active else { return };
+    let Some(note) = state.note_by_id(active) else {
+        return;
+    };
+    match state.repo.save_template(&note.document, &name) {
+        Ok(()) => state.set_status("Template saved"),
+        Err(error) => state.set_status(format!("Template failed: {error}")),
+    }
+    state.templates = state.repo.templates();
+    refresh_templates(ui, state);
+    refresh_chrome(ui, state);
+}
+
+fn daily_note(ui: &AppWindow, state: &mut AppState) {
+    let title = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    if let Some(note) = state.notes.iter().find(|note| note.document.title == title) {
+        let id = note.document.id;
+        open_note(ui, state, id);
+        return;
+    }
+    let mut document = CanvasDocument::blank();
+    document.title = title;
+    match state.repo.save(&document, None, "") {
+        Ok(url) => {
+            let id = document.id;
+            state.notes.push(LoadedNote {
+                document,
+                url,
+                folder: String::new(),
+            });
+            state.active = Some(id);
+            if !state.tabs.contains(&id) {
+                state.tabs.push(id);
+            }
+            save_session(&state.repo.folder, &state.tabs, state.active);
+            state.set_status("Daily note");
+            refresh_all(ui, state);
+        }
+        Err(error) => {
+            state.set_status(format!("Daily note failed: {error}"));
+            refresh_chrome(ui, state);
+        }
+    }
+}
+
 fn open_note_graph(ui: &AppWindow, state: &AppState) {
     let documents: Vec<CanvasDocument> = state
         .notes
@@ -1336,7 +1528,7 @@ fn outline_rows(document: &CanvasDocument) -> Vec<OutlineRow> {
             if let Block::Heading { level, text } = block {
                 rows.push(OutlineRow {
                     level: level as i32,
-                    text: markdown::inline_plain_text(&text).into(),
+                    text: inline_source(&text).into(),
                 });
             }
         }
@@ -1722,6 +1914,88 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
                 refresh_chrome(&ui, &state.borrow());
                 refresh_notes(&ui, &state.borrow());
             }
+        }
+    });
+    ui.on_zoom_in({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut guard = state.borrow_mut();
+            let zoom = guard.zoom + 0.1;
+            set_zoom(&ui, &mut guard, zoom);
+        }
+    });
+    ui.on_zoom_out({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut guard = state.borrow_mut();
+            let zoom = guard.zoom - 0.1;
+            set_zoom(&ui, &mut guard, zoom);
+        }
+    });
+    ui.on_zoom_reset({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            set_zoom(&ui, &mut state.borrow_mut(), 1.0);
+        }
+    });
+    ui.on_open_templates({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            open_templates(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_close_templates({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_templates(false);
+            }
+        }
+    });
+    ui.on_open_template({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |name| {
+            let Some(ui) = weak.upgrade() else { return };
+            open_template(&ui, &mut state.borrow_mut(), name.as_str());
+        }
+    });
+    ui.on_delete_template({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |name| {
+            let Some(ui) = weak.upgrade() else { return };
+            delete_template(&ui, &mut state.borrow_mut(), name.as_str());
+        }
+    });
+    ui.on_save_template({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            save_template(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_template_name_edited({
+        let state = state.clone();
+        move |text| {
+            state.borrow_mut().template_name = text.to_string();
+        }
+    });
+    ui.on_daily_note({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            daily_note(&ui, &mut state.borrow_mut());
         }
     });
     ui.on_open_note_graph({

@@ -564,8 +564,15 @@ were withdrawn.
 - Slint edition: settings for autosave delay, reading aid, high contrast and
   reduced transparency; a note properties inspector for frontmatter and page
   size; a clickable note graph drawn from the core layout; and image blocks
-  and image cards rendered from the vault. The egui edition remains the
-  packaged build while the Slint port reaches parity.
+  and image cards rendered from the vault.
+- Slint edition: a small software rasteriser draws function graphs (grid,
+  axes, parameters, derivatives), all fourteen chart kinds and ink shapes into
+  the canvas cards, so mathematical objects show as drawings instead of only
+  labels.
+- Slint edition: inline and display mathematics typeset through the core
+  TeX-to-Unicode conversion, templates with save/open/delete, daily notes,
+  page zoom, and command-line opening of a note or vault. The egui edition
+  remains the packaged build while the Slint port reaches parity.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard
