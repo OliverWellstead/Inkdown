@@ -1,0 +1,19 @@
+[package]
+name = "inkdown-backend"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT"
+description = "Rust vault backend for the SwiftUI Inkdown app"
+
+[lib]
+name = "inkdown_backend"
+crate-type = ["staticlib", "cdylib"]
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+
+[profile.release]
+panic = "unwind"

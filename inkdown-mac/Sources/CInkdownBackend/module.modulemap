@@ -1,0 +1,5 @@
+module CInkdownBackend {
+    header "inkdown_backend.h"
+    link "inkdown_backend"
+    export *
+}

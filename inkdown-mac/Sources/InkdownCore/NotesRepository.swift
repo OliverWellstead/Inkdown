@@ -1,4 +1,7 @@
 import Foundation
+#if os(macOS)
+import AppKit
+#endif
 
 public struct StoredDocument: Sendable {
     public var document: CanvasDocument
@@ -24,6 +27,10 @@ public struct LoadReport: Sendable {
 }
 
 /// Reads and writes `.inkdown` documents in one dedicated, user-visible folder.
+///
+/// The vault engine itself lives in Rust (`Backend/`). This type keeps the
+/// Swift-facing API, folder-path helpers, sandbox bookmarks and recovery
+/// decoding; every file operation goes through the C ABI in `RustBackend`.
 public struct NotesRepository: Sendable {
     public static let fileExtension = "inkdown"
     public static let imagesFolderName = "images"
@@ -39,6 +46,10 @@ public struct NotesRepository: Sendable {
 
     public init(folderURL: URL) {
         self.folderURL = folderURL
+    }
+
+    private var backend: RustBackend {
+        RustBackend(vaultURL: folderURL)
     }
 
     /// Pasted images live in a sibling folder so the note files stay small.
@@ -246,10 +257,7 @@ public struct NotesRepository: Sendable {
     }
 
     public func prepare() throws {
-        let fileManager = FileManager.default
-        try fileManager.createDirectory(at: folderURL, withIntermediateDirectories: true)
-        try fileManager.createDirectory(at: imagesURL, withIntermediateDirectories: true)
-        _ = vaultIdentifier
+        _ = try backend.call("prepare")
     }
 
     /// Folder path relative to the notes root. Empty means the top level.
@@ -275,53 +283,14 @@ public struct NotesRepository: Sendable {
     }
 
     public func listFoldersThrowing() throws -> [String] {
-        try prepare()
-        let fileManager = FileManager.default
-        guard let enumerator = fileManager.enumerator(
-            at: folderURL,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
-        ) else {
-            throw CocoaError(.fileReadUnknown, userInfo: [
-                NSLocalizedDescriptionKey: "Couldn’t read the notes folder.",
-            ])
-        }
-
-        var paths: Set<String> = []
-        for case let url as URL in enumerator {
-            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
-                continue
-            }
-            if url.lastPathComponent == Self.imagesFolderName,
-               url.deletingLastPathComponent().standardizedFileURL == folderURL.standardizedFileURL {
-                enumerator.skipDescendants()
-                continue
-            }
-            let relative = folderPath(forDirectory: url)
-            if !relative.isEmpty { paths.insert(relative) }
-        }
-        return paths.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let payload = try backend.call("list_folders")
+        return try backend.decode(BackendFolderList.self, from: payload).folders
     }
 
     @discardableResult
     public func createFolder(named name: String, in parent: String = "") throws -> String {
-        try prepare()
-        let component = Self.sanitizedFilename(name)
-        guard component != "Untitled" || !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw CocoaError(.fileWriteInvalidFileName)
-        }
-        let parentPath = Self.normalizedFolderPath(parent)
-        let parentURL = folderURL(for: parentPath)
-        // Creating “Archive” twice should make two distinct folders, not
-        // silently reopen the first one.
-        var url = parentURL.appendingPathComponent(component, isDirectory: true)
-        var counter = 2
-        while FileManager.default.fileExists(atPath: url.path) {
-            url = parentURL.appendingPathComponent("\(component) \(counter)", isDirectory: true)
-            counter += 1
-        }
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return folderPath(forDirectory: url)
+        let payload = try backend.call("create_folder", ["name": name, "parent": parent])
+        return try backend.decode(BackendPathResult.self, from: payload).path
     }
 
     /// Moves a folder (and its entire subtree) into `parent`, creating the
@@ -329,53 +298,8 @@ public struct NotesRepository: Sendable {
     /// overwriting the existing folder. Returns the new relative folder path.
     @discardableResult
     public func moveFolder(_ path: String, into parent: String) throws -> String {
-        try prepare()
-        let sourcePath = Self.normalizedFolderPath(path)
-        let parentPath = Self.normalizedFolderPath(parent)
-        guard !sourcePath.isEmpty else {
-            throw CocoaError(.fileWriteInvalidFileName, userInfo: [
-                NSLocalizedDescriptionKey: "The notes root can’t be moved.",
-            ])
-        }
-        guard parentPath != sourcePath,
-              !parentPath.hasPrefix(sourcePath + "/") else {
-            throw CocoaError(.fileWriteInvalidFileName, userInfo: [
-                NSLocalizedDescriptionKey: "A folder can’t be moved inside itself.",
-            ])
-        }
-
-        let fileManager = FileManager.default
-        let sourceURL = folderURL(for: sourcePath)
-        var isDirectory: ObjCBool = false
-        guard fileManager.fileExists(atPath: sourceURL.path, isDirectory: &isDirectory),
-              isDirectory.boolValue else {
-            throw CocoaError(.fileNoSuchFile, userInfo: [
-                NSLocalizedDescriptionKey: "The folder no longer exists.",
-            ])
-        }
-
-        let currentParent = sourceURL.deletingLastPathComponent().standardizedFileURL
-        let destinationParent = folderURL(for: parentPath)
-        if currentParent == destinationParent.standardizedFileURL {
-            return sourcePath
-        }
-        try fileManager.createDirectory(at: destinationParent, withIntermediateDirectories: true)
-
-        let name = sourceURL.lastPathComponent
-        // `images` at the root is the attachment store, not a note folder.
-        // Moving a folder with that name there must not make its notes vanish.
-        let safeName = parentPath.isEmpty && name == Self.imagesFolderName
-            ? "\(name) 2"
-            : name
-        var destination = destinationParent.appendingPathComponent(safeName, isDirectory: true)
-        var counter = 2
-        while fileManager.fileExists(atPath: destination.path) {
-            destination = destinationParent
-                .appendingPathComponent("\(safeName) \(counter)", isDirectory: true)
-            counter += 1
-        }
-        try fileManager.moveItem(at: sourceURL, to: destination)
-        return folderPath(forDirectory: destination)
+        let payload = try backend.call("move_folder", ["path": path, "parent": parent])
+        return try backend.decode(BackendPathResult.self, from: payload).path
     }
 
     /// Renames a folder in place, keeping its notes and subfolders. A name
@@ -383,149 +307,45 @@ public struct NotesRepository: Sendable {
     /// folder. Returns the new relative folder path.
     @discardableResult
     public func renameFolder(_ path: String, to name: String) throws -> String {
-        try prepare()
-        let sourcePath = Self.normalizedFolderPath(path)
-        guard !sourcePath.isEmpty else {
-            throw CocoaError(.fileWriteInvalidFileName, userInfo: [
-                NSLocalizedDescriptionKey: "The notes root can’t be renamed.",
-            ])
-        }
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            throw CocoaError(.fileWriteInvalidFileName, userInfo: [
-                NSLocalizedDescriptionKey: "A folder needs a name.",
-            ])
-        }
-
-        let fileManager = FileManager.default
-        let sourceURL = folderURL(for: sourcePath)
-        var isDirectory: ObjCBool = false
-        guard fileManager.fileExists(atPath: sourceURL.path, isDirectory: &isDirectory),
-              isDirectory.boolValue else {
-            throw CocoaError(.fileNoSuchFile, userInfo: [
-                NSLocalizedDescriptionKey: "The folder no longer exists.",
-            ])
-        }
-
-        let component = Self.sanitizedFilename(trimmed)
-        if component == sourceURL.lastPathComponent {
-            return sourcePath
-        }
-        let parentPath = Self.normalizedFolderPath((sourcePath as NSString).deletingLastPathComponent)
-        let destinationParent = folderURL(for: parentPath)
-        var destination = destinationParent.appendingPathComponent(component, isDirectory: true)
-
-        // A case-insensitive volume reports the case-only destination as
-        // existing because it is the same directory. Rename through a
-        // temporary name so changing “Archive” to “archive” actually works.
-        if sourceURL.lastPathComponent.caseInsensitiveCompare(component) == .orderedSame {
-            let temporary = destinationParent.appendingPathComponent(
-                ".rename-\(UUID().uuidString)",
-                isDirectory: true
-            )
-            try fileManager.moveItem(at: sourceURL, to: temporary)
-            do {
-                try fileManager.moveItem(at: temporary, to: destination)
-                return folderPath(forDirectory: destination)
-            } catch {
-                // Another folder really does own that name on a case-sensitive
-                // volume. Put the source back and fall through to a suffix.
-                try? fileManager.moveItem(at: temporary, to: sourceURL)
-            }
-        }
-
-        var counter = 2
-        while fileManager.fileExists(atPath: destination.path) {
-            destination = destinationParent
-                .appendingPathComponent("\(component) \(counter)", isDirectory: true)
-            counter += 1
-        }
-        try fileManager.moveItem(at: sourceURL, to: destination)
-        return folderPath(forDirectory: destination)
+        let payload = try backend.call("rename_folder", ["path": path, "name": name])
+        return try backend.decode(BackendPathResult.self, from: payload).path
     }
 
     /// Removes a folder only when it is empty. Deleting a folder that still
     /// contains notes would destroy them, so that case is rejected.
     public func removeEmptyFolder(_ path: String) throws {
-        try prepare()
-        let clean = Self.normalizedFolderPath(path)
-        guard !clean.isEmpty else {
-            throw CocoaError(.fileWriteInvalidFileName, userInfo: [
-                NSLocalizedDescriptionKey: "The notes root can’t be deleted.",
-            ])
-        }
-        let url = folderURL(for: clean)
-        let contents = try FileManager.default.contentsOfDirectory(
-            at: url,
-            includingPropertiesForKeys: nil
-        )
-        guard contents.isEmpty else {
-            throw NSError(
-                domain: "Inkdown",
-                code: 1,
-                userInfo: [
-                    NSLocalizedDescriptionKey: "The folder still contains notes or folders. Move them out first.",
-                ]
-            )
-        }
-        try FileManager.default.removeItem(at: url)
+        _ = try backend.call("remove_empty_folder", ["path": path])
     }
 
     public func loadAll() -> LoadReport {
         var report = LoadReport()
-        let fileManager = FileManager.default
-
         do {
-            try prepare()
-            let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey]
-            guard let enumerator = fileManager.enumerator(
-                at: folderURL,
-                includingPropertiesForKeys: keys,
-                options: [.skipsHiddenFiles, .skipsPackageDescendants]
-            ) else {
-                return report
-            }
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-
-            for case let url as URL in enumerator {
-                // One unreadable entry should never hide the rest of the library.
-                guard let values = try? url.resourceValues(forKeys: Set(keys)) else { continue }
-                if values.isDirectory == true {
-                    if [Self.imagesFolderName, Self.trashFolderName, Self.backupsFolderName, Self.templatesFolderName].contains(url.lastPathComponent),
-                       url.deletingLastPathComponent().standardizedFileURL == folderURL.standardizedFileURL {
-                        enumerator.skipDescendants()
-                    }
+            let payload = try backend.call("load_all")
+            let wire = try backend.decode(BackendLoadReport.self, from: payload)
+            let decoder = Self.makeDecoder()
+            report.errors.append(contentsOf: wire.errors)
+            for entry in wire.documents {
+                let url = URL(fileURLWithPath: entry.url)
+                let result = Self.decodeDocument(entry, decoder: decoder)
+                guard let document = result.document else {
+                    report.errors.append(
+                        "Couldn’t read \(url.lastPathComponent): the document is not valid JSON."
+                    )
                     continue
                 }
-                guard url.pathExtension.lowercased() == Self.fileExtension else { continue }
-                do {
-                    let data = try Data(contentsOf: url)
-                    if let document = try? decoder.decode(CanvasDocument.self, from: data) {
-                        report.documents.append(StoredDocument(
-                            document: document,
-                            url: url,
-                            folder: folderPath(for: url)
-                        ))
-                    } else if let recovered = CanvasDocumentRecovery.decode(data) {
-                        report.documents.append(StoredDocument(
-                            document: recovered,
-                            url: url,
-                            folder: folderPath(for: url)
-                        ))
-                        report.errors.append("Recovered readable parts of \(url.lastPathComponent).")
-                    } else {
-                        report.errors.append("Couldn’t read \(url.lastPathComponent): the document is not valid JSON.")
-                    }
-                } catch {
-                    report.errors.append("Couldn’t read \(url.lastPathComponent): \(error.localizedDescription)")
+                report.documents.append(StoredDocument(
+                    document: document,
+                    url: url,
+                    folder: entry.folder
+                ))
+                if result.recovered {
+                    report.errors.append("Recovered readable parts of \(url.lastPathComponent).")
                 }
             }
             report.documents.sort { $0.document.updatedAt > $1.document.updatedAt }
         } catch {
             report.errors.append("Couldn’t open \(folderURL.path): \(error.localizedDescription)")
         }
-
         return report
     }
 
@@ -546,89 +366,34 @@ public struct NotesRepository: Sendable {
         folder: String,
         renameFile: Bool = true
     ) throws -> URL {
-        try prepare()
-        let fileManager = FileManager.default
-        let directory = folderURL(for: folder)
-        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let desiredBase = Self.sanitizedFilename(document.title)
-        let targetURL: URL
-
+        var parameters: [String: Any] = [
+            "document": try Self.encode(document),
+            "folder": folder,
+            "renameFile": renameFile,
+        ]
         if let existingURL {
-            let existingBase = existingURL.deletingPathExtension().lastPathComponent
-            let sameFolder = existingURL.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL
-            if sameFolder && (existingBase == desiredBase || existingBase.hasPrefix(desiredBase + " (")) {
-                targetURL = existingURL
-            } else if sameFolder && !renameFile {
-                // Automatic-title notes update the in-memory title on every
-                // keystroke; keep the existing file name until the rename is
-                // deliberately committed instead of churning the disk.
-                targetURL = existingURL
-            } else {
-                targetURL = uniqueURL(base: desiredBase, id: document.id, in: directory)
-            }
-        } else {
-            targetURL = uniqueURL(base: desiredBase, id: document.id, in: directory)
+            parameters["existingURL"] = existingURL.path
         }
-
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(document)
-
-        if fileManager.fileExists(atPath: targetURL.path) {
-            try backupFile(at: targetURL)
-        }
-        try data.write(to: targetURL, options: .atomic)
-
-        if let existingURL, existingURL != targetURL {
-            try? fileManager.removeItem(at: existingURL)
-        }
-        return targetURL
+        let payload = try backend.call("save", parameters)
+        let result = try backend.decode(BackendSaveResult.self, from: payload)
+        return URL(fileURLWithPath: result.url)
     }
 
     /// Deletes move into a hidden trash folder so a mistaken deletion can be
     /// undone from the File menu.
     public func delete(at url: URL) throws {
-        let fileManager = FileManager.default
-        try fileManager.createDirectory(at: trashURL, withIntermediateDirectories: true)
-        let base = url.deletingPathExtension().lastPathComponent
-        var destination = trashURL.appendingPathComponent(base).appendingPathExtension(Self.fileExtension)
-        var counter = 2
-        while fileManager.fileExists(atPath: destination.path) {
-            destination = trashURL
-                .appendingPathComponent("\(base)-\(counter)")
-                .appendingPathExtension(Self.fileExtension)
-            counter += 1
-        }
-        try fileManager.moveItem(at: url, to: destination)
+        _ = try backend.call("delete", ["url": url.path])
     }
 
     public func deletePermanently(at url: URL) throws {
-        let documentID = trashedDocuments()
-            .first { $0.url.standardizedFileURL == url.standardizedFileURL }?
-            .document.id
-        try FileManager.default.removeItem(at: url)
-        if let documentID { deleteBackups(for: documentID) }
+        _ = try backend.call("delete_permanently", ["url": url.path])
     }
 
     /// A note the user permanently deleted must not survive in its recovery
     /// copies. Backups carry the document UUID, so match on content rather
     /// than on the (possibly disambiguated) file name.
     public func deleteBackups(for documentID: UUID) {
-        let fileManager = FileManager.default
-        guard let urls = try? fileManager.contentsOfDirectory(
-            at: backupsURL,
-            includingPropertiesForKeys: nil
-        ) else { return }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        for url in urls where url.pathExtension.lowercased() == Self.fileExtension {
-            guard let data = try? Data(contentsOf: url),
-                  let document = (try? decoder.decode(CanvasDocument.self, from: data))
-                    ?? CanvasDocumentRecovery.decode(data),
-                  document.id == documentID else { continue }
-            try? fileManager.removeItem(at: url)
-        }
+        _ = try? backend.call("delete_backups", ["documentID": documentID.uuidString])
     }
 
     public func trashedDocuments() -> [StoredDocument] {
@@ -636,7 +401,9 @@ public struct NotesRepository: Sendable {
     }
 
     public func trashedDocumentsThrowing() throws -> [StoredDocument] {
-        try documentsThrowing(in: trashURL)
+        let payload = try backend.call("trashed_documents")
+        let wire = try backend.decode(BackendDocumentList.self, from: payload)
+        return Self.decodeDocuments(wire.documents)
     }
 
     /// Restore points can still reference images after the live note changes.
@@ -646,76 +413,29 @@ public struct NotesRepository: Sendable {
     }
 
     public func backedUpDocumentsThrowing() throws -> [StoredDocument] {
-        try documentsThrowing(in: backupsURL)
-    }
-
-    private func documentsThrowing(in directory: URL) throws -> [StoredDocument] {
-        let fileManager = FileManager.default
-        guard fileManager.fileExists(atPath: directory.path) else { return [] }
-        let urls = try fileManager.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: nil
-        )
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return urls.compactMap { url in
-            guard url.pathExtension.lowercased() == Self.fileExtension,
-                  let data = try? Data(contentsOf: url),
-                  let document = (try? decoder.decode(CanvasDocument.self, from: data)) ?? CanvasDocumentRecovery.decode(data) else {
-                return nil
-            }
-            return StoredDocument(document: document, url: url, folder: "")
-        }
-        .sorted { $0.document.updatedAt > $1.document.updatedAt }
+        let payload = try backend.call("backed_up_documents")
+        let wire = try backend.decode(BackendDocumentList.self, from: payload)
+        return Self.decodeDocuments(wire.documents)
     }
 
     /// Restores one trashed note to the top level and returns its new URL.
     @discardableResult
     public func restoreTrash(at url: URL) throws -> URL {
-        let fileManager = FileManager.default
-        guard url.standardizedFileURL.deletingLastPathComponent()
-            == trashURL.standardizedFileURL else {
-            throw CocoaError(.fileNoSuchFile)
-        }
-        let base = url.deletingPathExtension().lastPathComponent
-        var destination = folderURL
-            .appendingPathComponent(base)
-            .appendingPathExtension(Self.fileExtension)
-        var counter = 2
-        while fileManager.fileExists(atPath: destination.path) {
-            destination = folderURL
-                .appendingPathComponent("\(base)-\(counter)")
-                .appendingPathExtension(Self.fileExtension)
-            counter += 1
-        }
-        try fileManager.moveItem(at: url, to: destination)
-        return destination
+        let payload = try backend.call("restore_trash", ["url": url.path])
+        let result = try backend.decode(BackendURLResult.self, from: payload)
+        return URL(fileURLWithPath: result.url)
     }
 
     /// Restores every trashed note to the top level. Returns the restored URLs.
     @discardableResult
     public func restoreTrash() throws -> [URL] {
-        let fileManager = FileManager.default
-        guard fileManager.fileExists(atPath: trashURL.path) else { return [] }
-        let files = try fileManager.contentsOfDirectory(at: trashURL, includingPropertiesForKeys: nil)
-        var restored: [URL] = []
-        for file in files where file.pathExtension.lowercased() == Self.fileExtension {
-            restored.append(try restoreTrash(at: file))
-        }
-        return restored
+        let payload = try backend.call("restore_trash")
+        let result = try backend.decode(BackendURLList.self, from: payload)
+        return result.urls.map { URL(fileURLWithPath: $0) }
     }
 
     public func emptyTrash() throws {
-        let fileManager = FileManager.default
-        guard fileManager.fileExists(atPath: trashURL.path) else { return }
-        let deletedIDs = trashedDocuments().map(\.document.id)
-        for file in try fileManager.contentsOfDirectory(
-            at: trashURL,
-            includingPropertiesForKeys: nil
-        ) where file.pathExtension.lowercased() == Self.fileExtension {
-            try fileManager.removeItem(at: file)
-        }
-        for id in deletedIDs { deleteBackups(for: id) }
+        _ = try backend.call("empty_trash")
     }
 
     /// Backups for a title, optionally including the name of the file a note
@@ -726,72 +446,25 @@ public struct NotesRepository: Sendable {
     }
 
     public func backupFilesThrowing(for documentTitle: String, currentURL: URL? = nil) throws -> [URL] {
-        var bases = [Self.sanitizedFilename(documentTitle)]
+        var parameters: [String: Any] = ["title": documentTitle]
         if let currentURL {
-            let currentBase = currentURL.deletingPathExtension().lastPathComponent
-            if !bases.contains(currentBase) { bases.append(currentBase) }
+            parameters["currentURL"] = currentURL.path
         }
-        guard FileManager.default.fileExists(atPath: backupsURL.path) else { return [] }
-        let files = try FileManager.default.contentsOfDirectory(
-            at: backupsURL,
-            includingPropertiesForKeys: [.contentModificationDateKey]
-        )
-        return files
-            .filter { url in
-                guard url.pathExtension == Self.fileExtension else { return false }
-                let stem = url.deletingPathExtension().lastPathComponent
-                // Only accept our timestamp suffix. Without this, the note
-                // “Note” would also claim backups belonging to “Note-2”.
-                return bases.contains { base in
-                    let prefix = base + "-"
-                    guard stem.hasPrefix(prefix) else { return false }
-                    let stamp = stem.dropFirst(prefix.count)
-                    return stamp.range(
-                        of: "^\\d{8}-\\d{6}-\\d{3}$",
-                        options: .regularExpression
-                    ) != nil
-                }
-            }
-            .sorted { lhs, rhs in
-                let left = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-                let right = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-                return left > right
-            }
+        let payload = try backend.call("backup_files", parameters)
+        let result = try backend.decode(BackendURLList.self, from: payload)
+        return result.urls.map { URL(fileURLWithPath: $0) }
     }
 
     public func saveTemplate(_ document: CanvasDocument, name: String) throws {
-        let fileManager = FileManager.default
-        try fileManager.createDirectory(at: templatesURL, withIntermediateDirectories: true)
         var copy = document
         copy.templateName = name
         copy.isFavorite = nil
         copy.isPinned = nil
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(copy)
-        let base = Self.sanitizedFilename(name)
-        var url = templatesURL.appendingPathComponent(base).appendingPathExtension(Self.fileExtension)
-
-        // Two display names can sanitise to the same file name. Only overwrite
-        // when this is genuinely the same template; otherwise keep both.
-        if fileManager.fileExists(atPath: url.path) {
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            let existingName = (try? Data(contentsOf: url)).flatMap { data in
-                (try? decoder.decode(CanvasDocument.self, from: data))?.templateName
-            }
-            if existingName != name {
-                var counter = 2
-                repeat {
-                    url = templatesURL
-                        .appendingPathComponent("\(base) \(counter)")
-                        .appendingPathExtension(Self.fileExtension)
-                    counter += 1
-                } while fileManager.fileExists(atPath: url.path)
-            }
-        }
-        try data.write(to: url, options: .atomic)
+        let payload = try backend.call("save_template", [
+            "document": try Self.encode(copy),
+            "name": name,
+        ])
+        _ = payload
     }
 
     public func templates() -> [(name: String, document: CanvasDocument)] {
@@ -799,99 +472,33 @@ public struct NotesRepository: Sendable {
     }
 
     public func templateList() throws -> [(name: String, document: CanvasDocument)] {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard FileManager.default.fileExists(atPath: templatesURL.path) else { return [] }
-        let files = try FileManager.default.contentsOfDirectory(
-            at: templatesURL,
-            includingPropertiesForKeys: nil
-        )
-        return files.compactMap { url in
-            guard url.pathExtension.lowercased() == Self.fileExtension,
-                  let data = try? Data(contentsOf: url),
-                  let document = try? decoder.decode(CanvasDocument.self, from: data) else { return nil }
-            return (document.templateName ?? url.deletingPathExtension().lastPathComponent, document)
+        let payload = try backend.call("templates")
+        let wire = try backend.decode(BackendTemplateList.self, from: payload)
+        let decoder = Self.makeDecoder()
+        return wire.templates.compactMap { entry in
+            guard let document = try? decoder.decode(
+                CanvasDocument.self,
+                from: Data(entry.text.utf8)
+            ) else { return nil }
+            return (entry.name, document)
         }
-        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     public func imageFiles() -> [URL] {
-        (try? FileManager.default.contentsOfDirectory(
-            at: imagesURL,
-            includingPropertiesForKeys: nil
-        )) ?? []
+        guard let payload = try? backend.call("image_files"),
+              let result = try? backend.decode(BackendURLList.self, from: payload) else {
+            return []
+        }
+        return result.urls.map { URL(fileURLWithPath: $0) }
     }
 
     /// Removes image files no document references. Returns the deleted names.
     @discardableResult
     public func removeUnreferencedImages(referenced: Set<String>) throws -> [String] {
-        let files = imageFiles().filter {
-            Self.imageExtensions.contains($0.pathExtension.lowercased())
-        }
-        var removed: [String] = []
-        for file in files {
-            let base = file.deletingPathExtension().lastPathComponent
-            let full = file.lastPathComponent
-            guard !referenced.contains(base), !referenced.contains(full) else { continue }
-            try FileManager.default.removeItem(at: file)
-            removed.append(full)
-        }
-        return removed
-    }
-
-    /// Autosave runs often; copying the previous file on every keystroke pause
-    /// would churn the disk and crowd real history out of the five slots. One
-    /// backup every five minutes keeps a useful trail without the overhead.
-    private static let backupInterval: TimeInterval = 5 * 60
-    /// Seeded from disk the first time a base name is saved, then kept in
-    /// memory so the usual no-backup-due autosave never scans `.backups/`.
-    private final class BackupClock: @unchecked Sendable {
-        private let lock = NSLock()
-        private var lastBackupAt: [String: Date] = [:]
-
-        func last(_ key: String) -> Date? {
-            lock.lock()
-            defer { lock.unlock() }
-            return lastBackupAt[key]
-        }
-
-        func set(_ date: Date, for key: String) {
-            lock.lock()
-            lastBackupAt[key] = date
-            lock.unlock()
-        }
-    }
-    private let backupClock = BackupClock()
-
-    private func backupFile(at url: URL) throws {
-        let fileManager = FileManager.default
-        let base = url.deletingPathExtension().lastPathComponent
-        let now = Date()
-        if let last = backupClock.last(base) {
-            if now.timeIntervalSince(last) < Self.backupInterval { return }
-        } else if let newest = backupFiles(for: base).first,
-                  let modified = try? newest.resourceValues(
-                      forKeys: [.contentModificationDateKey]
-                  ).contentModificationDate {
-            backupClock.set(modified, for: base)
-            if now.timeIntervalSince(modified) < Self.backupInterval { return }
-        }
-        try fileManager.createDirectory(at: backupsURL, withIntermediateDirectories: true)
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
-        let destination = backupsURL
-            .appendingPathComponent("\(base)-\(formatter.string(from: now))")
-            .appendingPathExtension(Self.fileExtension)
-        // A silently failed backup leaves the writer believing there is a
-        // recovery copy when there is none. Let the save surface the error.
-        try fileManager.copyItem(at: url, to: destination)
-        backupClock.set(now, for: base)
-
-        let files = backupFiles(for: base)
-        for old in files.dropFirst(5) {
-            try? fileManager.removeItem(at: old)
-        }
+        let payload = try backend.call("remove_unreferenced_images", [
+            "referenced": referenced.sorted(),
+        ])
+        return try backend.decode(BackendRemovedResult.self, from: payload).removed
     }
 
     /// Writes image data into `images/` and returns the generated name
@@ -902,23 +509,7 @@ public struct NotesRepository: Sendable {
         fileExtension: String = "png",
         date: Date = Date()
     ) throws -> String {
-        try prepare()
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        let cleaned = fileExtension.lowercased().filter { $0.isLetter || $0.isNumber }
-        let ext = cleaned.isEmpty ? "png" : cleaned
-        let base = "image-\(formatter.string(from: date))"
-        var name = base
-        var counter = 2
-        var url = imagesURL.appendingPathComponent(name).appendingPathExtension(ext)
-        while FileManager.default.fileExists(atPath: url.path) {
-            name = "\(base)-\(counter)"
-            counter += 1
-            url = imagesURL.appendingPathComponent(name).appendingPathExtension(ext)
-        }
-        try data.write(to: url, options: .atomic)
-        return name
+        try backend.storeImage(data, fileExtension: fileExtension, date: date)
     }
 
     public func revealInFinder() {
@@ -927,34 +518,46 @@ public struct NotesRepository: Sendable {
         #endif
     }
 
-    private func uniqueURL(base: String, id: UUID, in directory: URL) -> URL {
-        let fileManager = FileManager.default
-        let plain = directory.appendingPathComponent(base).appendingPathExtension(Self.fileExtension)
-        if !fileManager.fileExists(atPath: plain.path) {
-            return plain
-        }
-        // Short UUID prefixes make filenames readable, but two notes can share
-        // one. Keep probing until the name is genuinely free so a duplicate or
-        // a move can never overwrite an unrelated note.
-        let suffix = id.uuidString.prefix(4)
-        var candidate = directory
-            .appendingPathComponent("\(base) (\(suffix))")
-            .appendingPathExtension(Self.fileExtension)
-        var counter = 2
-        while fileManager.fileExists(atPath: candidate.path) {
-            candidate = directory
-                .appendingPathComponent("\(base) (\(suffix)) \(counter)")
-                .appendingPathExtension(Self.fileExtension)
-            counter += 1
-        }
-        return candidate
+    static func makeDecoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
     }
 
-    private func folderPath(forDirectory url: URL) -> String {
-        let root = folderURL.standardizedFileURL.path
-        let path = url.standardizedFileURL.path
-        guard path != root, path.hasPrefix(root + "/") else { return "" }
-        return String(path.dropFirst(root.count + 1))
+    private static func encode(_ document: CanvasDocument) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return String(decoding: try encoder.encode(document), as: UTF8.self)
+    }
+
+    private static func decodeDocument(
+        _ entry: BackendDocument,
+        decoder: JSONDecoder
+    ) -> (document: CanvasDocument?, recovered: Bool) {
+        let data = Data(entry.text.utf8)
+        if let document = try? decoder.decode(CanvasDocument.self, from: data) {
+            return (document, false)
+        }
+        if let recovered = CanvasDocumentRecovery.decode(data) {
+            return (recovered, true)
+        }
+        return (nil, false)
+    }
+
+    private static func decodeDocuments(_ entries: [BackendDocument]) -> [StoredDocument] {
+        let decoder = makeDecoder()
+        return entries.compactMap { entry in
+            guard let document = decodeDocument(entry, decoder: decoder).document else {
+                return nil
+            }
+            return StoredDocument(
+                document: document,
+                url: URL(fileURLWithPath: entry.url),
+                folder: entry.folder
+            )
+        }
+        .sorted { $0.document.updatedAt > $1.document.updatedAt }
     }
 
     private static func normalizedFolderPath(_ path: String) -> String {
@@ -983,7 +586,3 @@ public struct NotesRepository: Sendable {
         return cleaned.isEmpty ? "Untitled" : cleaned
     }
 }
-
-#if os(macOS)
-import AppKit
-#endif
