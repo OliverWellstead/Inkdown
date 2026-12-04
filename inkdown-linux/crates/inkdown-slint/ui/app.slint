@@ -55,6 +55,25 @@ export struct VersionRow {
     created: string,
 }
 
+export struct SearchRow {
+    id: string,
+    title: string,
+    snippet: string,
+    field: string,
+}
+
+export struct OutlineRow {
+    level: int,
+    text: string,
+}
+
+export struct BacklinkRow {
+    id: string,
+    title: string,
+    snippet: string,
+    linked: bool,
+}
+
 component RenderLine inherits VerticalLayout {
     in property <RenderRow> entry;
     in property <bool> dark: false;
@@ -207,6 +226,14 @@ export component AppWindow inherits Window {
     in-out property <[VersionRow]> version-rows;
     in-out property <bool> show-versions: false;
     in-out property <string> version-label;
+    in-out property <[SearchRow]> search-rows;
+    in-out property <bool> show-search: false;
+    in-out property <string> search-text;
+    in-out property <string> replace-text;
+    in-out property <[OutlineRow]> outline-rows;
+    in-out property <bool> show-outline: false;
+    in-out property <[BacklinkRow]> backlink-rows;
+    in-out property <bool> show-backlinks: false;
 
     callback open-note(string);
     callback close-tab(string);
@@ -245,6 +272,17 @@ export component AppWindow inherits Window {
     callback close-versions();
     callback capture-version(string);
     callback restore-version(string);
+    callback open-search();
+    callback close-search();
+    callback search-text-edited(string);
+    callback replace-text-edited(string);
+    callback open-search-hit(string);
+    callback replace-all();
+    callback open-outline();
+    callback close-outline();
+    callback open-backlinks();
+    callback close-backlinks();
+    callback open-backlink(string);
 
     VerticalLayout {
         // Top bar
@@ -267,6 +305,7 @@ export component AppWindow inherits Window {
                 Button { text: "New"; clicked => { root.new-note(); } }
                 Button { text: "Import MD"; clicked => { root.import-markdown(); } }
                 Button { text: "Save"; clicked => { root.save-now(); } }
+                Button { text: "Search"; clicked => { root.open-search(); } }
                 Button { text: "Trash"; clicked => { root.open-trash(); } }
                 Rectangle { horizontal-stretch: 1; }
                 Button { text: root.dark ? "Light" : "Dark"; clicked => { root.toggle-theme(); } }
@@ -445,6 +484,8 @@ export component AppWindow inherits Window {
                         Button { text: root.active-pinned ? "Unpin" : "Pin"; clicked => { root.toggle-pin(); } }
                         Button { text: "Duplicate"; clicked => { root.duplicate-note(); } }
                         Button { text: "Versions"; clicked => { root.open-versions(); } }
+                        Button { text: "Outline"; clicked => { root.open-outline(); } }
+                        Button { text: "Links"; clicked => { root.open-backlinks(); } }
                         Button { text: root.preview-mode ? "Edit" : "Read"; clicked => { root.toggle-preview(); } }
                         Button { text: "MD"; clicked => { root.export-markdown(); } }
                         Button { text: "HTML"; clicked => { root.export-html(); } }
@@ -536,6 +577,223 @@ export component AppWindow inherits Window {
                     vertical-alignment: center;
                     horizontal-alignment: right;
                     overflow: elide;
+                }
+            }
+        }
+    }
+
+    // Outline overlay
+    if root.show-outline : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000066;
+
+        Rectangle {
+            width: 460px;
+            height: 430px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Outline";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 2px;
+                        for row in root.outline-rows : HorizontalLayout {
+                            padding-left: (row.level - 1) * 14px;
+                            height: 26px;
+                            Text {
+                                text: row.text;
+                                font-size: row.level <= 1 ? 13px : 12px;
+                                font-weight: row.level <= 1 ? 600 : 400;
+                                color: root.dark ? #d8d4c8 : #3c3a34;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Close"; clicked => { root.close-outline(); } }
+                }
+            }
+        }
+    }
+
+    // Backlinks overlay
+    if root.show-backlinks : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000066;
+
+        Rectangle {
+            width: 540px;
+            height: 430px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Backlinks";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 3px;
+                        for row in root.backlink-rows : Rectangle {
+                            height: 48px;
+                            border-radius: 6px;
+                            background: link-touch.has-hover ? (root.dark ? #2c2a25 : #efeade) : (root.dark ? #211f1b : #f2eee4);
+                            VerticalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                padding-top: 4px;
+                                padding-bottom: 4px;
+                                spacing: 2px;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        text: row.title;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        color: root.dark ? #d8d4c8 : #3c3a34;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: row.linked ? "link" : "mention";
+                                        font-size: 9px;
+                                        color: #2f6b4f;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Text {
+                                    text: row.snippet;
+                                    font-size: 10px;
+                                    color: root.dark ? #9b9688 : #6d685c;
+                                    overflow: elide;
+                                }
+                            }
+                            link-touch := TouchArea {
+                                clicked => { root.open-backlink(row.id); }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Close"; clicked => { root.close-backlinks(); } }
+                }
+            }
+        }
+    }
+
+    // Search and replace overlay
+    if root.show-search : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000066;
+
+        Rectangle {
+            width: 620px;
+            height: 480px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Search and replace";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                LineEdit {
+                    text: root.search-text;
+                    placeholder-text: "Search the vault";
+                    edited(text) => { root.search-text-edited(text); }
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 3px;
+                        for hit in root.search-rows : Rectangle {
+                            height: 54px;
+                            border-radius: 6px;
+                            background: hit-touch.has-hover ? (root.dark ? #2c2a25 : #efeade) : (root.dark ? #211f1b : #f2eee4);
+                            VerticalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                padding-top: 5px;
+                                padding-bottom: 5px;
+                                spacing: 2px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        text: hit.title;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        color: root.dark ? #d8d4c8 : #3c3a34;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: hit.field;
+                                        font-size: 9px;
+                                        color: root.dark ? #8f8a7c : #8a8578;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Text {
+                                    text: hit.snippet;
+                                    font-size: 10px;
+                                    color: root.dark ? #9b9688 : #6d685c;
+                                    overflow: elide;
+                                }
+                            }
+                            hit-touch := TouchArea {
+                                clicked => { root.open-search-hit(hit.id); }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    LineEdit {
+                        text: root.replace-text;
+                        placeholder-text: "Replace with";
+                        edited(text) => { root.replace-text-edited(text); }
+                    }
+                    Button { text: "Replace all"; clicked => { root.replace-all(); } }
+                    Button { text: "Close"; clicked => { root.close-search(); } }
                 }
             }
         }

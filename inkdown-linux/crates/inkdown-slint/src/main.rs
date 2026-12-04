@@ -9,10 +9,13 @@ slint::include_modules!();
 use inkdown_core::markdown::{self, Block};
 use inkdown_core::models::{CanvasDocument, CanvasItem, ItemKind};
 use inkdown_core::repository::{NotesRepository, StoredDocument};
+use inkdown_core::search::{self, SearchHit};
 use inkdown_core::versions::{VersionSnapshot, VersionStore};
 use slint::{ModelRc, VecModel};
 use std::cell::RefCell;
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -53,6 +56,11 @@ struct AppState {
     confirm_delete: Option<Uuid>,
     trash: Vec<StoredDocument>,
     versions: Vec<VersionSnapshot>,
+    signature: u64,
+    last_scan: Instant,
+    search_text: String,
+    replace_text: String,
+    search_hits: Vec<SearchHit>,
 }
 
 impl AppState {
@@ -102,6 +110,7 @@ impl AppState {
             }
         }
         let (dark, show_sidebar) = load_prefs();
+        let signature = vault_signature(&repo.folder);
 
         Self {
             repo,
@@ -122,6 +131,11 @@ impl AppState {
             confirm_delete: None,
             trash: Vec::new(),
             versions: Vec::new(),
+            signature,
+            last_scan: Instant::now(),
+            search_text: String::new(),
+            replace_text: String::new(),
+            search_hits: Vec::new(),
         }
     }
 
@@ -228,6 +242,8 @@ impl AppState {
             }
         }
         self.save_deadline = None;
+        self.signature = vault_signature(&self.repo.folder);
+        self.last_scan = Instant::now();
         if saved > 0 {
             self.set_status("Saved");
         }
@@ -246,6 +262,40 @@ impl AppState {
     fn vault_label(&self) -> String {
         self.repo.folder.display().to_string()
     }
+}
+
+/// A cheap fingerprint of the vault's note files: paths, sizes and mtimes.
+/// Hidden folders (`.trash`, `.backups`, `.versions`) are skipped.
+fn vault_signature(root: &Path) -> u64 {
+    fn walk(dir: &Path, hasher: &mut DefaultHasher) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let mut entries: Vec<_> = entries.flatten().collect();
+        entries.sort_by_key(|entry| entry.path());
+        for entry in entries {
+            let path = entry.path();
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            if path.is_dir() {
+                walk(&path, hasher);
+            } else if path.extension().and_then(|extension| extension.to_str()) == Some("inkdown") {
+                path.hash(hasher);
+                if let Ok(metadata) = entry.metadata() {
+                    metadata.len().hash(hasher);
+                    if let Ok(modified) = metadata.modified() {
+                        if let Ok(elapsed) = modified.duration_since(std::time::UNIX_EPOCH) {
+                            elapsed.as_nanos().hash(hasher);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut hasher = DefaultHasher::new();
+    walk(root, &mut hasher);
+    hasher.finish()
 }
 
 fn document_text(document: &CanvasDocument) -> String {
@@ -915,6 +965,8 @@ fn change_vault(ui: &AppWindow, state: &mut AppState, folder: PathBuf) {
         settings.recent_folders.push(settings.folder.clone());
     }
     let _ = NotesRepository::write_settings(&settings);
+    state.signature = vault_signature(&state.repo.folder);
+    state.last_scan = Instant::now();
     state.set_status("Vault changed");
     refresh_all(ui, state);
 }
@@ -1011,6 +1063,113 @@ fn empty_trash(ui: &AppWindow, state: &mut AppState) {
     state.trash = state.repo.trashed_documents();
     refresh_trash(ui, state);
     refresh_chrome(ui, state);
+}
+
+fn run_search(state: &mut AppState) {
+    let documents: Vec<CanvasDocument> = state
+        .notes
+        .iter()
+        .map(|note| note.document.clone())
+        .collect();
+    state.search_hits = search::search(&documents, &state.search_text);
+}
+
+fn refresh_search(ui: &AppWindow, state: &AppState) {
+    let rows: Vec<SearchRow> = state
+        .search_hits
+        .iter()
+        .map(|hit| SearchRow {
+            id: hit.document_id.to_string().into(),
+            title: hit.title.clone().into(),
+            snippet: hit.snippet.clone().into(),
+            field: hit.field.clone().into(),
+        })
+        .collect();
+    ui.set_search_rows(ModelRc::new(VecModel::from(rows)));
+}
+
+fn outline_rows(document: &CanvasDocument) -> Vec<OutlineRow> {
+    let mut rows = Vec::new();
+    for item in document.paragraphs_sorted() {
+        let Some(paragraph) = item.paragraph_data() else {
+            continue;
+        };
+        for block in markdown::parse(&paragraph.markdown) {
+            if let Block::Heading { level, text } = block {
+                rows.push(OutlineRow {
+                    level: level as i32,
+                    text: markdown::inline_plain_text(&text).into(),
+                });
+            }
+        }
+    }
+    rows
+}
+
+fn open_outline(ui: &AppWindow, state: &AppState) {
+    let Some(note) = state.active_note() else {
+        return;
+    };
+    let rows = outline_rows(&note.document);
+    ui.set_outline_rows(ModelRc::new(VecModel::from(rows)));
+    ui.set_show_outline(true);
+}
+
+fn open_backlinks(ui: &AppWindow, state: &AppState) {
+    let Some(active) = state.active else { return };
+    let documents: Vec<CanvasDocument> = state
+        .notes
+        .iter()
+        .map(|note| note.document.clone())
+        .collect();
+    let rows: Vec<BacklinkRow> = search::backlinks(&documents, active)
+        .into_iter()
+        .map(|backlink| BacklinkRow {
+            id: backlink.document_id.to_string().into(),
+            title: backlink.title.into(),
+            snippet: backlink.snippet.into(),
+            linked: backlink.linked,
+        })
+        .collect();
+    ui.set_backlink_rows(ModelRc::new(VecModel::from(rows)));
+    ui.set_show_backlinks(true);
+}
+
+fn open_search(ui: &AppWindow, state: &mut AppState) {
+    run_search(state);
+    refresh_search(ui, state);
+    ui.set_search_text(state.search_text.clone().into());
+    ui.set_replace_text(state.replace_text.clone().into());
+    ui.set_show_search(true);
+}
+
+fn replace_all(ui: &AppWindow, state: &mut AppState) {
+    let query = state.search_text.clone();
+    let replacement = state.replace_text.clone();
+    if query.is_empty() {
+        return;
+    }
+    let mut changed = 0;
+    let mut touched = Vec::new();
+    for note in &mut state.notes {
+        let count = search::replace_all(&mut note.document, &query, &replacement);
+        if count > 0 {
+            changed += count;
+            touched.push(note.document.id);
+        }
+    }
+    for id in touched {
+        state.mark_dirty(id);
+    }
+    if changed > 0 {
+        state.save_dirty();
+        state.set_status(format!("Replaced {changed} occurrence(s)"));
+    } else {
+        state.set_status("No matches to replace");
+    }
+    run_search(state);
+    refresh_search(ui, state);
+    refresh_all(ui, state);
 }
 
 fn version_store(state: &AppState) -> VersionStore {
@@ -1327,6 +1486,99 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
             }
         }
     });
+    ui.on_open_outline({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            open_outline(&ui, &state.borrow());
+        }
+    });
+    ui.on_close_outline({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_outline(false);
+            }
+        }
+    });
+    ui.on_open_backlinks({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            open_backlinks(&ui, &state.borrow());
+        }
+    });
+    ui.on_close_backlinks({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_backlinks(false);
+            }
+        }
+    });
+    ui.on_open_backlink({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Ok(id) = Uuid::parse_str(&id) else { return };
+            open_note(&ui, &mut state.borrow_mut(), id);
+            ui.set_show_backlinks(false);
+        }
+    });
+    ui.on_open_search({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            open_search(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_close_search({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_search(false);
+            }
+        }
+    });
+    ui.on_search_text_edited({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |text| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut guard = state.borrow_mut();
+            guard.search_text = text.to_string();
+            run_search(&mut guard);
+            refresh_search(&ui, &guard);
+        }
+    });
+    ui.on_replace_text_edited({
+        let state = state.clone();
+        move |text| {
+            state.borrow_mut().replace_text = text.to_string();
+        }
+    });
+    ui.on_open_search_hit({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Ok(id) = Uuid::parse_str(&id) else { return };
+            open_note(&ui, &mut state.borrow_mut(), id);
+            ui.set_show_search(false);
+        }
+    });
+    ui.on_replace_all({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            replace_all(&ui, &mut state.borrow_mut());
+        }
+    });
     ui.on_open_trash({
         let state = state.clone();
         let weak = weak.clone();
@@ -1532,6 +1784,19 @@ fn main() -> Result<(), slint::PlatformError> {
                 {
                     changed = state.save_dirty();
                 }
+                let mut reloaded = false;
+                if state.last_scan.elapsed() >= Duration::from_secs(2) {
+                    state.last_scan = Instant::now();
+                    let signature = vault_signature(&state.repo.folder);
+                    if signature != state.signature {
+                        state.signature = signature;
+                        if state.dirty.is_empty() {
+                            reload_notes(&mut state);
+                            state.set_status("Vault reloaded from disk");
+                            reloaded = true;
+                        }
+                    }
+                }
                 if state
                     .status_until
                     .is_some_and(|deadline| Instant::now() >= deadline)
@@ -1540,7 +1805,9 @@ fn main() -> Result<(), slint::PlatformError> {
                     state.status_until = None;
                     changed = true;
                 }
-                if changed {
+                if reloaded {
+                    refresh_all(&ui, &state);
+                } else if changed {
                     refresh_chrome(&ui, &state);
                     refresh_notes(&ui, &state);
                 }
