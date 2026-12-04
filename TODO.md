@@ -2679,7 +2679,10 @@ Slint app covers the list below.
 - [x] Trash browser with restore, permanent delete and empty.
 - [x] Version history with labelled snapshots and restore.
 - [x] Search and replace, outline and backlinks panels.
-- [ ] Note graph.
+- [x] Note graph with wiki-link edges and clickable nodes.
+- [x] Settings for autosave, reading aid, high contrast and reduced
+      transparency, plus a frontmatter and page-size properties inspector.
+- [x] Image blocks and image cards rendered from the vault.
 - [ ] Chart, graph, ink and text-box editors with selection, snapping and
       undo.
 - [ ] Image markup editor (layers, blend modes, adjustments, brushes, text,
