@@ -11,6 +11,73 @@ add built in file converters to as many document types as possible, with the abi
 
 add a pull request and issue template, and a code of conduct to github repository
 
+## macOS Rust/Slint edition
+
+`inkdown-mac-rs/` is an experimental Rust + Slint rewrite of the Swift macOS
+app. It builds and launches, and its window, page renderer, note storage,
+sidebar, search, outline, backlinks, trash, version history, chart/graph
+editors, ink tools, image import, and Markdown/HTML/PDF export are wired. The
+gaps below are relative to the reference Swift edition.
+
+### RS-01 — Image Markup is not ported
+- **Category:** Feature
+- **Priority:** High
+- **Description:** The Slint edition cannot open the layer-based Image Markup
+  editor. Images can be inserted, replaced, and rendered, but not annotated.
+- **Expected outcome:** Right-clicking an image offers Markup with the same
+  layer, adjustment, brush, shape, text, transform, crop, and undo behaviour as
+  the Swift app, and saves the result into the vault.
+
+### RS-02 — Code workspace is not ported
+- **Category:** Feature
+- **Priority:** High
+- **Description:** `inkdown-mac-rs` has no project browser, syntax-coloured
+  editor, file runner, project commands, or Source Control sheet.
+- **Expected outcome:** The code workspace and its keyboard shortcuts match the
+  Swift edition, or the gap is explicitly accepted for the experimental port.
+
+### RS-03 — Library management is incomplete
+- **Category:** Feature
+- **Priority:** Medium
+- **Description:** Folders and tags are listed and filter the notes, but folders
+  cannot be created, renamed, moved, or deleted; notes cannot be moved between
+  folders; pins cannot be toggled. Templates, daily notes, the note graph, and
+  replace-all are absent.
+- **Expected outcome:** The library actions available in the Swift sidebar are
+  available here, with the same `.inkdown` and folder layout.
+
+### RS-04 — Display settings are stored but not applied
+- **Category:** Feature
+- **Priority:** Medium
+- **Description:** The Settings sheet stores the reading aid and dark mode. Dark
+  mode recolours the app and page, but the dyslexia reading aids are not used by
+  the page renderer, and colour-vision palettes are not implemented.
+- **Expected outcome:** Reading aids reflow and restyle typeset prose without
+  rewriting notes, and colour-vision palettes recolour interface, links, charts,
+  graphs, and ink swatches as in the Swift app.
+
+### RS-05 — Chart and graph editors cover a subset
+- **Category:** Feature
+- **Priority:** Medium
+- **Description:** The chart editor supports kind, title, labels, series names
+  and values, legend, add/remove, and live preview, but not CSV import, log
+  axes, secondary axes, error bars, annotations, trend lines, or axis ranges.
+  The graph editor supports functions, parameters, visibility, derivatives,
+  viewport entry, and reset, but not implicit, parametric, or polar editors,
+  grid/key-point toggles, or pan/zoom.
+- **Expected outcome:** Both editors reach parity with the macOS canvases while
+  preserving the current live preview and Apply/Cancel flow.
+
+### RS-06 — No packaging, signing, CI, or automated tests
+- **Category:** Testing
+- **Priority:** Low
+- **Description:** The crate builds with `cargo build` and was smoke-tested by
+  launching the window against a temporary vault, but there are no automated
+  tests, app bundle, DMG, signing, notarisation, or CI job.
+- **Expected outcome:** A macOS `.app`/DMG build, a CI build check, and tests for
+  the renderer and backend (note load/save, search, versions, chart/graph
+  mutation, export) before the edition is presented as a release.
+
 ## macOS edition
 
 Independent audit of the full macOS app (Swift package, ~40k lines). Every item below was

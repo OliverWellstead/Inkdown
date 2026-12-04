@@ -264,6 +264,30 @@ behaviour so the Windows and Linux ports can implement the same feature.
 - [macOS] A styled DMG installer, an app-bundle ZIP, and SHA-256 checksums for
   release builds, with optional Developer ID signing and notarisation.
 
+## macOS Rust/Slint edition (experimental)
+
+### [Unreleased]
+
+#### Added
+
+- [macOS] Added `inkdown-mac-rs`, a Rust and Slint rewrite of the macOS
+  application. It reuses `inkdown-core` for `.inkdown` storage and adds a Slint
+  shell with a bitmap page renderer for Markdown, tables, callouts, code,
+  charts, function graphs, images, text boxes, and vector ink. The sidebar,
+  vault picker, search, outline, backlinks, trash, version history, image
+  import, page zoom, light/dark paper, and Markdown/HTML/PDF export are wired.
+- [macOS] The Slint edition includes chart and graph editors for kind, labels,
+  series, functions, parameters, and viewport, plus pen, highlighter, line,
+  arrow, rectangle, ellipse, diamond, eraser, and lasso tools.
+
+#### Known limits
+
+- [macOS] This is a development build, not a replacement for the Swift app.
+  Image Markup, the code workspace, templates, daily notes, the note graph,
+  replace-all, colour-vision palettes, and full reading-aid typography are not
+  implemented; chart and graph editing covers a subset of macOS; there is no
+  app bundle, signing, or notarisation. See `TODO.md` (`RS-01`–`RS-06`).
+
 ## Windows edition
 
 ### [0.1.2] — 2026-12-03
