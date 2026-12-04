@@ -2331,6 +2331,32 @@ fn apply_markup(ui: &AppWindow, state: &mut AppState, op: MarkupOp) {
     ui.set_markup_image(to_slint_image(&markup.current));
 }
 
+fn markup_crop(
+    ui: &AppWindow,
+    state: &mut AppState,
+    left: &str,
+    top: &str,
+    right: &str,
+    bottom: &str,
+) {
+    let Some(markup) = state.markup.as_mut() else {
+        return;
+    };
+    let left = left.parse::<u32>().unwrap_or(0);
+    let top = top.parse::<u32>().unwrap_or(0);
+    let right = right.parse::<u32>().unwrap_or(0);
+    let bottom = bottom.parse::<u32>().unwrap_or(0);
+    let width = markup.current.width();
+    let height = markup.current.height();
+    if left + right < width && top + bottom < height {
+        markup.current =
+            markup
+                .current
+                .crop_imm(left, top, width - left - right, height - top - bottom);
+        ui.set_markup_image(to_slint_image(&markup.current));
+    }
+}
+
 fn markup_reset(ui: &AppWindow, state: &mut AppState) {
     let Some(markup) = state.markup.as_mut() else {
         return;
@@ -3448,6 +3474,21 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
     markup_handler!(on_markup_darker, MarkupOp::Darker);
     markup_handler!(on_markup_more_contrast, MarkupOp::MoreContrast);
     markup_handler!(on_markup_less_contrast, MarkupOp::LessContrast);
+    ui.on_markup_crop({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |left, top, right, bottom| {
+            let Some(ui) = weak.upgrade() else { return };
+            markup_crop(
+                &ui,
+                &mut state.borrow_mut(),
+                left.as_str(),
+                top.as_str(),
+                right.as_str(),
+                bottom.as_str(),
+            );
+        }
+    });
     ui.on_markup_reset({
         let state = state.clone();
         let weak = weak.clone();

@@ -2712,8 +2712,9 @@ Slint app covers the list below.
       selection.
 - [ ] Native XDG portal file dialogs. `rfd`'s portal dependency is
       unavailable in the offline build.
-- [ ] Replace the egui crate, rename the Slint binary to `inkdown`, and update
-      the AppImage and installer packaging.
+- [x] AppImage and install scripts accept `INKDOWN_PACKAGE=inkdown-slint`.
+- [ ] Replace the egui crate, rename the Slint binary to `inkdown`, and make
+      it the default package.
 
 ### Verification still required on Linux
 

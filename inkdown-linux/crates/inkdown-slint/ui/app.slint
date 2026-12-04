@@ -451,6 +451,10 @@ export component AppWindow inherits Window {
     in-out property <image> markup-image;
     in-out property <string> markup-title;
     in-out property <bool> show-markup: false;
+    in-out property <string> markup-crop-left: "0";
+    in-out property <string> markup-crop-top: "0";
+    in-out property <string> markup-crop-right: "0";
+    in-out property <string> markup-crop-bottom: "0";
     in-out property <bool> show-math-tools: false;
     in-out property <string> math-expression;
     in-out property <string> math-x;
@@ -574,6 +578,7 @@ export component AppWindow inherits Window {
     callback markup-reset();
     callback markup-save();
     callback markup-cancel();
+    callback markup-crop(string, string, string, string);
     callback open-math-tools();
     callback close-math-tools();
     callback math-expression-edited(string);
@@ -1252,6 +1257,15 @@ export component AppWindow inherits Window {
                     Button { text: "Darker"; clicked => { root.markup-darker(); } }
                     Button { text: "More contrast"; clicked => { root.markup-more-contrast(); } }
                     Button { text: "Less contrast"; clicked => { root.markup-less-contrast(); } }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    Text { text: "Crop"; font-size: 11px; color: root.dark ? #9b9688 : #6d685c; vertical-alignment: center; }
+                    LineEdit { text: root.markup-crop-left; edited(text) => { root.markup-crop-left = text; } }
+                    LineEdit { text: root.markup-crop-top; edited(text) => { root.markup-crop-top = text; } }
+                    LineEdit { text: root.markup-crop-right; edited(text) => { root.markup-crop-right = text; } }
+                    LineEdit { text: root.markup-crop-bottom; edited(text) => { root.markup-crop-bottom = text; } }
+                    Button { text: "Apply"; clicked => { root.markup-crop(root.markup-crop-left, root.markup-crop-top, root.markup-crop-right, root.markup-crop-bottom); } }
                 }
                 HorizontalLayout {
                     spacing: 4px;
