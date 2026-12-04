@@ -1971,6 +1971,42 @@ fn refresh_canvas(ui: &AppWindow, state: &AppState) {
         })
         .unwrap_or_else(|| "No selection".into());
     ui.set_canvas_info(info.into());
+    let (label, value) = state
+        .canvas_selected
+        .and_then(|id| note.document.item(id))
+        .map(|item| match &item.kind {
+            ItemKind::chart(data) => ("Chart title", data.title.clone()),
+            ItemKind::graph(data) => ("Graph title", data.title.clone()),
+            ItemKind::textBox(data) => ("Text", data.text.clone()),
+            ItemKind::drawing(data) => ("Ink colour", data.color_hex.clone()),
+            ItemKind::image(data) => ("Alt text", data.alt_text.clone()),
+            ItemKind::paragraph(data) => ("Markdown", data.markdown.clone()),
+        })
+        .unwrap_or_else(|| ("Property", String::new()));
+    ui.set_canvas_property_label(label.into());
+    ui.set_canvas_property_value(value.into());
+}
+
+fn canvas_property_edited(ui: &AppWindow, state: &mut AppState, value: &str) {
+    let Some(id) = state.canvas_selected else {
+        return;
+    };
+    let Some(active) = state.active else { return };
+    if let Some(note) = state.note_by_id_mut(active) {
+        if let Some(item) = note.document.item_mut(id) {
+            match &mut item.kind {
+                ItemKind::chart(data) => data.title = value.to_string(),
+                ItemKind::graph(data) => data.title = value.to_string(),
+                ItemKind::textBox(data) => data.text = value.to_string(),
+                ItemKind::drawing(data) => data.color_hex = value.to_string(),
+                ItemKind::image(data) => data.alt_text = value.to_string(),
+                ItemKind::paragraph(data) => data.markdown = value.to_string(),
+            }
+        }
+    }
+    state.mark_dirty(active);
+    refresh_canvas(ui, state);
+    refresh_editor(ui, state);
 }
 
 fn open_canvas(ui: &AppWindow, state: &mut AppState) {
@@ -3380,6 +3416,14 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
         move || {
             let Some(ui) = weak.upgrade() else { return };
             canvas_layer(&ui, &mut state.borrow_mut(), -1);
+        }
+    });
+    ui.on_canvas_property_edited({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |value| {
+            let Some(ui) = weak.upgrade() else { return };
+            canvas_property_edited(&ui, &mut state.borrow_mut(), value.as_str());
         }
     });
     ui.on_canvas_undo({
