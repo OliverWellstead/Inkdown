@@ -2013,7 +2013,6 @@ fn canvas_scale(state: &AppState) -> f64 {
         .filter(|item| item.is_floating())
         .map(|item| item.max_y())
         .fold(0.0_f64, f64::max)
-        .max(page.height())
         .max(1.0);
     (CANVAS_WIDTH / page_width)
         .min(CANVAS_HEIGHT / content_height)
@@ -4613,6 +4612,8 @@ fn apply_screenshot_view(ui: &AppWindow, state: &Rc<RefCell<AppState>>) {
         }
         "browser" => {
             let start = state.repo.folder.clone();
+            let sample = start.join("example.md");
+            let _ = std::fs::write(&sample, "# Example\n\nA file to import.\n");
             open_browser(
                 ui,
                 &mut state,
@@ -4621,6 +4622,8 @@ fn apply_screenshot_view(ui: &AppWindow, state: &Rc<RefCell<AppState>>) {
                 "Import a Markdown file",
                 false,
             );
+            state.browser_selected = Some(sample);
+            refresh_browser(ui, &mut state);
         }
         "table" => {
             let paragraph = state.active_note().and_then(|note| {
@@ -4640,7 +4643,7 @@ fn apply_screenshot_view(ui: &AppWindow, state: &Rc<RefCell<AppState>>) {
         "delete" => delete_note(ui, &mut state),
         "path" => {
             ui.set_path_mode("import".into());
-            ui.set_path_prompt_title("Import a Markdown file".into());
+            ui.set_path_prompt_title("Type a path".into());
             ui.set_path_value(state.repo.folder.display().to_string().into());
             ui.set_show_path_prompt(true);
         }

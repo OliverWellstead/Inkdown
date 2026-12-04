@@ -56,8 +56,8 @@ component InkButton inherits Rectangle {
     min-width: label.preferred-width + 20px;
     border-radius: 5px;
     border-width: root.primary ? 0 : 1px;
-    border-color: root.danger ? Palette.danger : Palette.hairline;
-    background: !root.enabled ? Palette.chrome : (root.primary ? (root.danger ? Palette.danger : Palette.accent) : (touch.has-hover ? Palette.hover : Palette.chrome));
+    border-color: !root.enabled ? Palette.hairline : (root.danger ? Palette.danger : Palette.hairline);
+    background: !root.enabled ? transparent : (root.primary ? (root.danger ? Palette.danger : Palette.accent) : (touch.has-hover ? Palette.hover : Palette.chrome));
 
     label := Text {
         text: root.text;
@@ -455,7 +455,7 @@ component BodyText inherits Text {
     wrap: word-wrap;
     font-size: ((entry.kind == "heading" ? (entry.level <= 1 ? 28px : (entry.level == 2 ? 22px : 18px)) : (entry.kind == "code" ? 12px : (entry.kind == "table" ? 12px : (entry.kind == "math" ? 19px : 15px)))) + (reading-aid == 2 ? 2px : (reading-aid == 1 ? 1px : 0px))) * zoom;
     font-weight: entry.kind == "heading" ? 700 : (entry.kind == "quote" || entry.kind == "callout" ? 500 : 400);
-    font-family: entry.kind == "code" || entry.kind == "table" ? "monospace" : "serif";
+    font-family: entry.kind == "code" || entry.kind == "table" ? "IBM Plex Mono" : "DejaVu Serif";
     horizontal-alignment: entry.kind == "math" ? center : left;
     color: high-contrast ? (Palette.dark ? #ffffff : #000000) : (entry.kind == "quote" || entry.kind == "callout" ? Palette.secondary : (entry.kind == "code" ? Palette.accent : Palette.ink));
 }
@@ -970,7 +970,7 @@ export component AppWindow inherits Window {
 
                 Text {
                     text: "Inkdown";
-                    font-family: "serif";
+                    font-family: "DejaVu Serif";
                     font-size: 16px;
                     font-weight: 700;
                     color: Palette.accent;
@@ -993,7 +993,7 @@ export component AppWindow inherits Window {
 
             // Sidebar
             if root.show-sidebar : Rectangle {
-                width: 206px;
+                width: 230px;
                 background: Palette.sidebar;
                 border-width: 1px;
                 border-color: Palette.hairline;
@@ -1044,10 +1044,6 @@ export component AppWindow inherits Window {
                         spacing: 2px;
                         ToolButton { text: "Search"; clicked => { root.open-search(); } }
                         ToolButton { text: "Trash"; clicked => { root.open-trash(); } }
-                        Rectangle { horizontal-stretch: 1; }
-                    }
-                    HorizontalLayout {
-                        spacing: 2px;
                         ToolButton { text: "Settings"; clicked => { root.open-settings(); } }
                         ToolButton { text: "Vault"; clicked => { root.change-vault(); } }
                         Rectangle { horizontal-stretch: 1; }
@@ -1080,6 +1076,13 @@ export component AppWindow inherits Window {
                         edited(text) => { root.search-edited(text); }
                     }
                     Text { text: root.filter-label; font-size: 10px; color: Palette.faint; height: 16px; }
+                    if root.filter-label == "Favorites" && root.notes.length == 0 : Text {
+                        text: "No favorites yet";
+                        font-size: 11px;
+                        color: Palette.faint;
+                        height: 24px;
+                        vertical-alignment: center;
+                    }
 
                     ScrollView {
                         VerticalLayout {
@@ -1102,9 +1105,9 @@ export component AppWindow inherits Window {
 
                 // Paper page
                 Rectangle {
-                    x: max(32px, (parent.width - self.width) / 2);
+                    x: max(44px, (parent.width - self.width) / 2);
                     y: 0;
-                    width: min(720px, parent.width - 64px);
+                    width: min(680px, parent.width - 88px);
                     height: parent.height;
                     background: Palette.page;
                     border-width: 1px;
@@ -1146,20 +1149,10 @@ export component AppWindow inherits Window {
                                 padding-bottom: 60px;
                                 spacing: 8px;
 
-                                if root.preview-mode : Text {
-                                    text: root.active-title;
-                                    font-size: 20px;
-                                    font-family: "serif";
-                                    font-weight: 600;
-                                    color: Palette.ink;
-                                    vertical-alignment: center;
-                                    height: 30px;
-                                    overflow: elide;
-                                }
                                 if !root.preview-mode : InkLineEdit {
                                     text: root.active-title;
                                     font-size: 18px;
-                                    font-family: "serif";
+                                    font-family: "DejaVu Serif";
                                     font-weight: 600;
                                     foreground: Palette.secondary;
                                     editor-height: 30px;
@@ -1269,7 +1262,7 @@ export component AppWindow inherits Window {
                                     for paragraph in root.paragraphs : InkTextEdit {
                                         text: paragraph.text;
                                         font-size: 15px * root.zoom;
-                                        font-family: "serif";
+                                        font-family: "DejaVu Serif";
                                         editor-height: paragraph.height * root.zoom;
                                         edited(text) => { root.paragraph-edited(paragraph.id, text); }
                                     }
@@ -1369,7 +1362,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: parent.width;
         height: 340px;
-        background: #00000066;
+        background: #00000088;
 
         Rectangle {
             width: 640px;
@@ -1443,7 +1436,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: parent.width;
         height: 380px;
-        background: #00000066;
+        background: #00000088;
 
         Rectangle {
             width: 620px;
@@ -1470,7 +1463,7 @@ export component AppWindow inherits Window {
                 Text {
                     text: root.browser-dir;
                     font-size: 10px;
-                    font-family: "monospace";
+                    font-family: "IBM Plex Mono";
                     color: root.dark ? #9b9688 : #6d685c;
                     overflow: elide;
                 }
@@ -1535,7 +1528,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: parent.width;
         height: 320px;
-        background: #00000066;
+        background: #00000088;
 
         Rectangle {
             width: 520px;
@@ -1583,13 +1576,13 @@ export component AppWindow inherits Window {
                 Rectangle {
                     vertical-stretch: 1;
                     border-radius: 6px;
-                    background: root.dark ? #211f1b : #f2eee4;
+                    background: Palette.chrome;
                     VerticalLayout {
                         padding: 8px;
                         Text {
                             text: root.math-result;
                             font-size: 12px;
-                            font-family: "monospace";
+                            font-family: "IBM Plex Mono";
                             color: root.dark ? #d8d4c8 : #3c3a34;
                             wrap: word-wrap;
                         }
@@ -1609,7 +1602,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: parent.width;
         height: 540px;
-        background: #00000066;
+        background: #00000088;
 
         Rectangle {
             width: 660px;
@@ -1686,7 +1679,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: parent.width;
         height: parent.height;
-        background: #00000066;
+        background: #00000088;
 
         Rectangle {
             width: 820px;
@@ -1791,7 +1784,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: parent.width;
         height: 320px;
-        background: #00000066;
+        background: #00000088;
 
         Rectangle {
             width: 480px;
@@ -1828,7 +1821,7 @@ export component AppWindow inherits Window {
                         for row in root.template-rows : Rectangle {
                             height: 36px;
                             border-radius: 6px;
-                            background: root.dark ? #211f1b : #f2eee4;
+                            background: Palette.chrome;
                             HorizontalLayout {
                                 padding-left: 10px;
                                 padding-right: 6px;
@@ -1870,7 +1863,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: parent.width;
         height: parent.height;
-        background: #00000066;
+        background: #00000088;
 
         Rectangle {
             width: 760px;
@@ -2047,7 +2040,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: parent.width;
         height: 340px;
-        background: #00000066;
+        background: #00000088;
 
         Rectangle {
             width: 560px;
@@ -2142,7 +2135,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: parent.width;
         height: 300px;
-        background: #00000066;
+        background: #00000088;
 
         Rectangle {
             width: 460px;
@@ -2197,7 +2190,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: parent.width;
         height: 320px;
-        background: #00000066;
+        background: #00000088;
 
         Rectangle {
             width: 540px;
@@ -2287,7 +2280,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: parent.width;
         height: 380px;
-        background: #00000066;
+        background: #00000088;
 
         Rectangle {
             width: 620px;
@@ -2374,7 +2367,7 @@ export component AppWindow inherits Window {
                         placeholder: "Replace with";
                         edited(text) => { root.replace-text-edited(text); }
                     }
-                    InkButton { text: "Replace all"; clicked => { root.replace-all(); } }
+                    InkButton { text: "Replace all"; primary: true; clicked => { root.replace-all(); } }
                     InkButton { text: "Close"; clicked => { root.close-search(); } }
                 }
             }
@@ -2387,7 +2380,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: parent.width;
         height: 340px;
-        background: #00000066;
+        background: #00000088;
 
         Rectangle {
             width: 580px;
@@ -2424,7 +2417,7 @@ export component AppWindow inherits Window {
                         for row in root.trash-rows : Rectangle {
                             height: 42px;
                             border-radius: 6px;
-                            background: root.dark ? #211f1b : #f2eee4;
+                            background: Palette.chrome;
                             HorizontalLayout {
                                 padding-left: 10px;
                                 padding-right: 6px;
@@ -2465,7 +2458,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: parent.width;
         height: 340px;
-        background: #00000066;
+        background: #00000088;
 
         Rectangle {
             width: 560px;
@@ -2502,7 +2495,7 @@ export component AppWindow inherits Window {
                         for row in root.version-rows : Rectangle {
                             height: 42px;
                             border-radius: 6px;
-                            background: root.dark ? #211f1b : #f2eee4;
+                            background: Palette.chrome;
                             HorizontalLayout {
                                 padding-left: 10px;
                                 padding-right: 6px;
@@ -2546,7 +2539,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: parent.width;
         height: parent.height;
-        background: #00000066;
+        background: #00000088;
 
         Rectangle {
             width: 480px;
@@ -2579,7 +2572,7 @@ export component AppWindow inherits Window {
                     spacing: 8px;
                     Rectangle { horizontal-stretch: 1; }
                     InkButton { text: "Cancel"; clicked => { root.path-cancelled(); } }
-                    InkButton { text: "Open"; clicked => { root.path-submitted(root.path-value); } }
+                    InkButton { text: "Open"; primary: true; clicked => { root.path-submitted(root.path-value); } }
                 }
             }
         }
@@ -2591,7 +2584,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: parent.width;
         height: parent.height;
-        background: #00000066;
+        background: #00000088;
 
         Rectangle {
             width: 360px;
@@ -2617,8 +2610,8 @@ export component AppWindow inherits Window {
                 }
                 Text {
                     text: root.confirm-title;
-                    font-size: 13px;
-                    color: Palette.secondary;
+                    font-size: 14px;
+                    color: Palette.ink;
                     wrap: word-wrap;
                 }
                 Rectangle { vertical-stretch: 1; }
