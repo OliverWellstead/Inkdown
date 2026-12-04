@@ -592,6 +592,10 @@ were withdrawn.
   for chart and graph titles, text-box text, ink colour and image alt text.
 - Slint edition: accessible roles, labels and default actions on the custom
   navigation, note, tab, canvas, graph, search, backlink and browser rows.
+- Slint edition: the interface now follows Inkdown's design language: a
+  chrome toolbar and sidebar, a note list, a centred paper page on a grey
+  canvas, serif prose, green accents, compact text tools, and matching light
+  and dark palettes.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard
