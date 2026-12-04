@@ -2671,8 +2671,9 @@ Slint app covers the list below.
       trash, favourite and pin.
 - [x] Markdown import, vault switching, Markdown/HTML/PDF export, and
       persisted theme and sidebar preferences.
-- [ ] Rendered page view: headings, lists, tables, callouts, code, images,
-      inline and display mathematics, and floating canvas objects.
+- [ ] Rendered page view: headings, lists, callouts, code, images, maths and
+      floating canvas objects render; tables still show their Markdown source
+      and complex TeX falls back to Unicode approximations.
 - [ ] Rich editor: inline styling, task toggles, table cell editing, and
       image replacement.
 - [x] Tabs and per-vault session restoration, sharing the egui session shape.
@@ -2683,6 +2684,12 @@ Slint app covers the list below.
 - [x] Settings for autosave, reading aid, high contrast and reduced
       transparency, plus a frontmatter and page-size properties inspector.
 - [x] Image blocks and image cards rendered from the vault.
+- [x] Graph, chart and ink previews drawn by a software rasteriser into the
+      canvas cards.
+- [x] Inline and display mathematics typeset through the core TeX-to-Unicode
+      conversion.
+- [x] Templates (save, open, delete), daily notes, page zoom and
+      command-line opening of a note or vault.
 - [ ] Chart, graph, ink and text-box editors with selection, snapping and
       undo.
 - [ ] Image markup editor (layers, blend modes, adjustments, brushes, text,

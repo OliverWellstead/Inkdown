@@ -83,6 +83,10 @@ export struct PropertyRow {
     value: string,
 }
 
+export struct TemplateRow {
+    name: string,
+}
+
 export struct GraphNodeRow {
     id: string,
     title: string,
@@ -96,6 +100,7 @@ component RenderLine inherits VerticalLayout {
     in property <bool> dark: false;
     in property <int> reading-aid: 0;
     in property <bool> high-contrast: false;
+    in property <float> zoom: 1.0;
 
     padding-top: (entry.kind == "heading" ? 10px : 1px) + (reading-aid == 2 ? 4px : (reading-aid == 1 ? 2px : 0px));
     padding-bottom: (entry.kind == "heading" ? 4px : 1px) + (reading-aid == 2 ? 4px : (reading-aid == 1 ? 2px : 0px));
@@ -108,9 +113,10 @@ component RenderLine inherits VerticalLayout {
     if !entry.has-image : Text {
         text: entry.text;
         wrap: word-wrap;
-        font-size: (entry.kind == "heading" ? (entry.level <= 1 ? 25px : (entry.level == 2 ? 21px : 17px)) : (entry.kind == "code" ? 12px : (entry.kind == "table" ? 12px : 15px))) + (reading-aid == 2 ? 2px : (reading-aid == 1 ? 1px : 0px));
+        font-size: ((entry.kind == "heading" ? (entry.level <= 1 ? 25px : (entry.level == 2 ? 21px : 17px)) : (entry.kind == "code" ? 12px : (entry.kind == "table" ? 12px : (entry.kind == "math" ? 18px : 15px)))) + (reading-aid == 2 ? 2px : (reading-aid == 1 ? 1px : 0px))) * zoom;
         font-weight: entry.kind == "heading" ? 700 : (entry.kind == "quote" || entry.kind == "callout" ? 500 : 400);
-        font-family: entry.kind == "code" || entry.kind == "table" ? "monospace" : "";
+        font-family: entry.kind == "math" ? "serif" : (entry.kind == "code" || entry.kind == "table" ? "monospace" : "");
+        horizontal-alignment: entry.kind == "math" ? center : left;
         color: high-contrast ? (root.dark ? #ffffff : #000000) : (entry.kind == "quote" || entry.kind == "callout" ? (root.dark ? #b9b4a6 : #6d685c) : (entry.kind == "code" ? #2f6b4f : (root.dark ? #e4e0d4 : #2f2d28)));
     }
 }
@@ -271,6 +277,10 @@ export component AppWindow inherits Window {
     in-out property <[GraphNodeRow]> graph-nodes;
     in-out property <string> graph-edges;
     in-out property <bool> show-note-graph: false;
+    in-out property <[TemplateRow]> template-rows;
+    in-out property <bool> show-templates: false;
+    in-out property <string> template-name;
+    in-out property <float> zoom: 1.0;
 
     callback open-note(string);
     callback close-tab(string);
@@ -337,6 +347,16 @@ export component AppWindow inherits Window {
     callback open-note-graph();
     callback close-note-graph();
     callback open-graph-note(string);
+    callback open-templates();
+    callback close-templates();
+    callback open-template(string);
+    callback delete-template(string);
+    callback save-template();
+    callback template-name-edited(string);
+    callback daily-note();
+    callback zoom-in();
+    callback zoom-out();
+    callback zoom-reset();
 
     VerticalLayout {
         // Top bar
@@ -359,6 +379,11 @@ export component AppWindow inherits Window {
                 Button { text: "New"; clicked => { root.new-note(); } }
                 Button { text: "Import MD"; clicked => { root.import-markdown(); } }
                 Button { text: "Save"; clicked => { root.save-now(); } }
+                Button { text: "-"; clicked => { root.zoom-out(); } }
+                Button { text: "100%"; clicked => { root.zoom-reset(); } }
+                Button { text: "+"; clicked => { root.zoom-in(); } }
+                Button { text: "Daily"; clicked => { root.daily-note(); } }
+                Button { text: "Templates"; clicked => { root.open-templates(); } }
                 Button { text: "Graph"; clicked => { root.open-note-graph(); } }
                 Button { text: "Search"; clicked => { root.open-search(); } }
                 Button { text: "Trash"; clicked => { root.open-trash(); } }
@@ -523,7 +548,7 @@ export component AppWindow inherits Window {
 
                     LineEdit {
                         text: root.active-title;
-                        font-size: 24px;
+                        font-size: 24px * root.zoom;
                         edited(text) => { root.title-edited(text); }
                     }
 
@@ -560,6 +585,7 @@ export component AppWindow inherits Window {
                                     dark: root.dark;
                                     reading-aid: root.setting-reading-aid;
                                     high-contrast: root.setting-high-contrast;
+                                    zoom: root.zoom;
                                 }
                             }
                             if !root.preview-mode : VerticalLayout {
@@ -567,8 +593,8 @@ export component AppWindow inherits Window {
                                 for paragraph in root.paragraphs : TextEdit {
                                     text: paragraph.text;
                                     wrap: word-wrap;
-                                    font-size: 15px;
-                                    min-height: 52px;
+                                    font-size: 15px * root.zoom;
+                                    min-height: 52px * root.zoom;
                                     edited(text) => { root.paragraph-edited(paragraph.id, text); }
                                 }
                                 Button {
@@ -646,6 +672,75 @@ export component AppWindow inherits Window {
                     vertical-alignment: center;
                     horizontal-alignment: right;
                     overflow: elide;
+                }
+            }
+        }
+    }
+
+    // Templates overlay
+    if root.show-templates : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000066;
+
+        Rectangle {
+            width: 480px;
+            height: 420px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Templates";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 4px;
+                        for row in root.template-rows : Rectangle {
+                            height: 36px;
+                            border-radius: 6px;
+                            background: root.dark ? #211f1b : #f2eee4;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 6px;
+                                spacing: 6px;
+                                Text {
+                                    text: row.name;
+                                    font-size: 12px;
+                                    color: root.dark ? #d8d4c8 : #3c3a34;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                Button { text: "Open"; clicked => { root.open-template(row.name); } }
+                                Button { text: "Delete"; clicked => { root.delete-template(row.name); } }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    LineEdit {
+                        text: root.template-name;
+                        placeholder-text: "Template name";
+                        edited(text) => { root.template-name-edited(text); }
+                    }
+                    Button { text: "Save current"; clicked => { root.save-template(); } }
+                }
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Close"; clicked => { root.close-templates(); } }
                 }
             }
         }
