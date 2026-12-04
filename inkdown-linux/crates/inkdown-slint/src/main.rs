@@ -122,6 +122,7 @@ struct AppState {
     browser_mode: String,
     browser_dir: PathBuf,
     browser_entries: Vec<(String, PathBuf, bool)>,
+    browser_selected: Option<PathBuf>,
     table_draft: Option<TableDraft>,
 }
 
@@ -274,6 +275,7 @@ impl AppState {
             browser_mode: String::new(),
             browser_dir: PathBuf::new(),
             browser_entries: Vec::new(),
+            browser_selected: None,
             table_draft: None,
         }
     }
@@ -517,13 +519,13 @@ fn paragraph_rows(document: &CanvasDocument) -> Vec<ParagraphRow> {
             let lines: usize = data
                 .markdown
                 .lines()
-                .map(|line| line.chars().count().div_ceil(70))
+                .map(|line| line.chars().count().div_ceil(60))
                 .sum::<usize>()
                 .max(1);
             Some(ParagraphRow {
                 id: item.id.to_string().into(),
                 text: data.markdown.clone().into(),
-                height: (lines as f32 * 22.0 + 18.0).max(72.0),
+                height: (lines as f32 * 24.0 + 26.0).max(84.0),
             })
         })
         .collect()
@@ -583,6 +585,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     checked: false,
                     image_source: "".into(),
                     table: false,
+                    cell0: "".into(),
+                    cell1: "".into(),
+                    cell2: "".into(),
+                    cell3: "".into(),
+                    cell4: "".into(),
+                    cell5: "".into(),
+                    columns: 0,
+                    header: false,
                 }),
                 Block::Paragraph(text) => rows.push(RenderRow {
                     kind: "text".into(),
@@ -596,6 +606,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     checked: false,
                     image_source: "".into(),
                     table: false,
+                    cell0: "".into(),
+                    cell1: "".into(),
+                    cell2: "".into(),
+                    cell3: "".into(),
+                    cell4: "".into(),
+                    cell5: "".into(),
+                    columns: 0,
+                    header: false,
                 }),
                 Block::BulletList(items) => {
                     for item in items {
@@ -618,6 +636,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                             checked: false,
                             image_source: "".into(),
                             table: false,
+                            cell0: "".into(),
+                            cell1: "".into(),
+                            cell2: "".into(),
+                            cell3: "".into(),
+                            cell4: "".into(),
+                            cell5: "".into(),
+                            columns: 0,
+                            header: false,
                         });
                         if let Some(is_checked) = checked {
                             if let Some(row) = rows.last_mut() {
@@ -653,6 +679,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                             checked: false,
                             image_source: "".into(),
                             table: false,
+                            cell0: "".into(),
+                            cell1: "".into(),
+                            cell2: "".into(),
+                            cell3: "".into(),
+                            cell4: "".into(),
+                            cell5: "".into(),
+                            columns: 0,
+                            header: false,
                         });
                         if let Some(is_checked) = checked {
                             if let Some(row) = rows.last_mut() {
@@ -675,6 +709,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     checked: false,
                     image_source: "".into(),
                     table: false,
+                    cell0: "".into(),
+                    cell1: "".into(),
+                    cell2: "".into(),
+                    cell3: "".into(),
+                    cell4: "".into(),
+                    cell5: "".into(),
+                    columns: 0,
+                    header: false,
                 }),
                 Block::Callout {
                     kind, title, text, ..
@@ -700,6 +742,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     checked: false,
                     image_source: "".into(),
                     table: false,
+                    cell0: "".into(),
+                    cell1: "".into(),
+                    cell2: "".into(),
+                    cell3: "".into(),
+                    cell4: "".into(),
+                    cell5: "".into(),
+                    columns: 0,
+                    header: false,
                 }),
                 Block::Code { language, content } => rows.push(RenderRow {
                     kind: "code".into(),
@@ -719,6 +769,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     checked: false,
                     image_source: "".into(),
                     table: false,
+                    cell0: "".into(),
+                    cell1: "".into(),
+                    cell2: "".into(),
+                    cell3: "".into(),
+                    cell4: "".into(),
+                    cell5: "".into(),
+                    columns: 0,
+                    header: false,
                 }),
                 Block::Rule => rows.push(RenderRow {
                     kind: "text".into(),
@@ -732,6 +790,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     checked: false,
                     image_source: "".into(),
                     table: false,
+                    cell0: "".into(),
+                    cell1: "".into(),
+                    cell2: "".into(),
+                    cell3: "".into(),
+                    cell4: "".into(),
+                    cell5: "".into(),
+                    columns: 0,
+                    header: false,
                 }),
                 Block::Math(text) => rows.push(RenderRow {
                     kind: "math".into(),
@@ -745,6 +811,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     checked: false,
                     image_source: "".into(),
                     table: false,
+                    cell0: "".into(),
+                    cell1: "".into(),
+                    cell2: "".into(),
+                    cell3: "".into(),
+                    cell4: "".into(),
+                    cell5: "".into(),
+                    columns: 0,
+                    header: false,
                 }),
                 Block::Table {
                     headers,
@@ -754,74 +828,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     let columns = headers
                         .len()
                         .max(table_rows.iter().map(Vec::len).max().unwrap_or(0));
-                    let mut widths = vec![0usize; columns];
-                    for (index, header) in headers.iter().enumerate() {
-                        widths[index] = widths[index].max(inline_source(header).chars().count());
-                    }
-                    for row in &table_rows {
-                        for (index, cell) in row.iter().enumerate() {
-                            widths[index] = widths[index].max(inline_source(cell).chars().count());
+                    if columns > 6 {
+                        let mut lines = vec![headers.join(" | ")];
+                        for row in &table_rows {
+                            lines.push(row.join(" | "));
                         }
-                    }
-                    for width in &mut widths {
-                        *width = (*width).clamp(3, 40);
-                    }
-                    let format_row = |cells: &[String]| -> String {
-                        (0..columns)
-                            .map(|index| {
-                                let width = widths[index];
-                                let text = cells.get(index).cloned().unwrap_or_default();
-                                if text.chars().count() > width {
-                                    let mut clipped: String =
-                                        text.chars().take(width.saturating_sub(3)).collect();
-                                    clipped.push_str("...");
-                                    clipped
-                                } else {
-                                    format!("{text:<width$}")
-                                }
-                            })
-                            .collect::<Vec<_>>()
-                            .join(" | ")
-                    };
-                    let header_cells: Vec<String> =
-                        headers.iter().map(|header| inline_source(header)).collect();
-                    rows.push(RenderRow {
-                        kind: "table".into(),
-                        text: format_row(&header_cells).into(),
-                        level: 0,
-                        has_image: false,
-                        image: slint::Image::default(),
-                        paragraph_id: "".into(),
-                        first: false,
-                        task_index: -1,
-                        checked: false,
-                        image_source: "".into(),
-                        table: true,
-                    });
-                    rows.push(RenderRow {
-                        kind: "table".into(),
-                        text: widths
-                            .iter()
-                            .map(|width| "-".repeat(*width))
-                            .collect::<Vec<_>>()
-                            .join("-+-")
-                            .into(),
-                        level: 0,
-                        has_image: false,
-                        image: slint::Image::default(),
-                        paragraph_id: "".into(),
-                        first: false,
-                        task_index: -1,
-                        checked: false,
-                        image_source: "".into(),
-                        table: false,
-                    });
-                    for row in table_rows {
-                        let cells: Vec<String> =
-                            row.iter().map(|cell| inline_source(cell)).collect();
                         rows.push(RenderRow {
                             kind: "table".into(),
-                            text: format_row(&cells).into(),
+                            text: lines.join("\n").into(),
                             level: 0,
                             has_image: false,
                             image: slint::Image::default(),
@@ -830,8 +844,46 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                             task_index: -1,
                             checked: false,
                             image_source: "".into(),
-                            table: false,
+                            table: true,
+                            cell0: "".into(),
+                            cell1: "".into(),
+                            cell2: "".into(),
+                            cell3: "".into(),
+                            cell4: "".into(),
+                            cell5: "".into(),
+                            columns: 0,
+                            header: false,
                         });
+                    } else {
+                        let table_row = |cells: &[String], header: bool| RenderRow {
+                            kind: "table-row".into(),
+                            text: "".into(),
+                            level: 0,
+                            has_image: false,
+                            image: slint::Image::default(),
+                            paragraph_id: "".into(),
+                            first: false,
+                            task_index: -1,
+                            checked: false,
+                            image_source: "".into(),
+                            table: header,
+                            cell0: cells.first().cloned().unwrap_or_default().into(),
+                            cell1: cells.get(1).cloned().unwrap_or_default().into(),
+                            cell2: cells.get(2).cloned().unwrap_or_default().into(),
+                            cell3: cells.get(3).cloned().unwrap_or_default().into(),
+                            cell4: cells.get(4).cloned().unwrap_or_default().into(),
+                            cell5: cells.get(5).cloned().unwrap_or_default().into(),
+                            columns: columns as i32,
+                            header,
+                        };
+                        let header_cells: Vec<String> =
+                            headers.iter().map(|header| inline_source(header)).collect();
+                        rows.push(table_row(&header_cells, true));
+                        for row in &table_rows {
+                            let cells: Vec<String> =
+                                row.iter().map(|cell| inline_source(cell)).collect();
+                            rows.push(table_row(&cells, false));
+                        }
                     }
                 }
                 Block::Image { alt, source } => {
@@ -848,6 +900,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                         checked: false,
                         image_source: source.into(),
                         table: false,
+                        cell0: "".into(),
+                        cell1: "".into(),
+                        cell2: "".into(),
+                        cell3: "".into(),
+                        cell4: "".into(),
+                        cell5: "".into(),
+                        columns: 0,
+                        header: false,
                     });
                 }
                 Block::Embed(source) => rows.push(RenderRow {
@@ -862,6 +922,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     checked: false,
                     image_source: "".into(),
                     table: false,
+                    cell0: "".into(),
+                    cell1: "".into(),
+                    cell2: "".into(),
+                    cell3: "".into(),
+                    cell4: "".into(),
+                    cell5: "".into(),
+                    columns: 0,
+                    header: false,
                 }),
                 Block::Mermaid(source) => rows.push(RenderRow {
                     kind: "code".into(),
@@ -875,6 +943,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     checked: false,
                     image_source: "".into(),
                     table: false,
+                    cell0: "".into(),
+                    cell1: "".into(),
+                    cell2: "".into(),
+                    cell3: "".into(),
+                    cell4: "".into(),
+                    cell5: "".into(),
+                    columns: 0,
+                    header: false,
                 }),
                 Block::Html(source) => rows.push(RenderRow {
                     kind: "code".into(),
@@ -888,6 +964,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     checked: false,
                     image_source: "".into(),
                     table: false,
+                    cell0: "".into(),
+                    cell1: "".into(),
+                    cell2: "".into(),
+                    cell3: "".into(),
+                    cell4: "".into(),
+                    cell5: "".into(),
+                    columns: 0,
+                    header: false,
                 }),
                 Block::Footnote { id, text } => rows.push(RenderRow {
                     kind: "text".into(),
@@ -901,6 +985,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     checked: false,
                     image_source: "".into(),
                     table: false,
+                    cell0: "".into(),
+                    cell1: "".into(),
+                    cell2: "".into(),
+                    cell3: "".into(),
+                    cell4: "".into(),
+                    cell5: "".into(),
+                    columns: 0,
+                    header: false,
                 }),
             }
         }
@@ -917,6 +1009,14 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                 checked: false,
                 image_source: "".into(),
                 table: false,
+                cell0: "".into(),
+                cell1: "".into(),
+                cell2: "".into(),
+                cell3: "".into(),
+                cell4: "".into(),
+                cell5: "".into(),
+                columns: 0,
+                header: false,
             });
         }
         for (offset, row) in rows[start..].iter_mut().enumerate() {
@@ -1152,6 +1252,14 @@ fn refresh_chrome(ui: &AppWindow, state: &AppState) {
     ui.set_dark(state.dark);
     ui.set_show_sidebar(state.show_sidebar);
     ui.set_status(state.status.clone().into());
+    ui.set_save_state(
+        if state.dirty.is_empty() {
+            "Saved"
+        } else {
+            "Unsaved changes"
+        }
+        .into(),
+    );
     ui.set_vault_path(state.vault_label().into());
     ui.set_zoom(state.zoom);
     refresh_settings(ui, state);
@@ -1558,6 +1666,7 @@ fn refresh_search(ui: &AppWindow, state: &AppState) {
         })
         .collect();
     ui.set_search_rows(ModelRc::new(VecModel::from(rows)));
+    ui.set_search_info(format!("{} matches", state.search_hits.len()).into());
 }
 
 fn refresh_settings(ui: &AppWindow, state: &AppState) {
@@ -1814,6 +1923,7 @@ fn open_note_graph(ui: &AppWindow, state: &AppState) {
         })
         .collect();
     ui.set_graph_edges(commands.into());
+    ui.set_graph_info(format!("{} notes · {} links", graph.nodes.len(), graph.edges.len()).into());
     ui.set_graph_nodes(ModelRc::new(VecModel::from(rows)));
     ui.set_show_note_graph(true);
 }
@@ -1875,16 +1985,39 @@ fn finish_editing(ui: &AppWindow, state: &mut AppState) {
     refresh_editor(ui, state);
 }
 
+fn canvas_grid() -> String {
+    let mut commands = String::new();
+    let mut x = 0.0;
+    while x <= CANVAS_WIDTH {
+        commands.push_str(&format!("M {x} 0 L {x} {CANVAS_HEIGHT} "));
+        x += 40.0;
+    }
+    let mut y = 0.0;
+    while y <= CANVAS_HEIGHT {
+        commands.push_str(&format!("M 0 {y} L {CANVAS_WIDTH} {y} "));
+        y += 40.0;
+    }
+    commands
+}
+
 fn canvas_scale(state: &AppState) -> f64 {
     let Some(note) = state.active_note() else {
         return 1.0;
     };
     let page = note.document.resolved_page_size();
     let page_width = page.width().max(1.0);
-    let content_height = note.document.max_content_y().max(page.height()).max(1.0);
+    let content_height = note
+        .document
+        .items
+        .iter()
+        .filter(|item| item.is_floating())
+        .map(|item| item.max_y())
+        .fold(0.0_f64, f64::max)
+        .max(page.height())
+        .max(1.0);
     (CANVAS_WIDTH / page_width)
         .min(CANVAS_HEIGHT / content_height)
-        .clamp(0.05, 1.0)
+        .clamp(0.2, 1.0)
 }
 
 fn canvas_label(item: &CanvasItem) -> String {
@@ -1982,6 +2115,9 @@ fn refresh_canvas(ui: &AppWindow, state: &AppState) {
         })
         .unwrap_or_else(|| "No selection".into());
     ui.set_canvas_info(info.into());
+    ui.set_canvas_can_undo(!state.undo_stack.is_empty());
+    ui.set_canvas_can_redo(!state.redo_stack.is_empty());
+    ui.set_canvas_grid(canvas_grid().into());
     let (label, value) = state
         .canvas_selected
         .and_then(|id| note.document.item(id))
@@ -2486,7 +2622,8 @@ fn parse_math(state: &AppState) -> Result<CompiledExpr, String> {
 
 fn math_number(value: f64) -> String {
     if value.is_finite() {
-        inkdown_core::math::format_number(value)
+        let rounded = (value * 10_000.0).round() / 10_000.0;
+        inkdown_core::math::format_number(rounded)
     } else {
         "not a finite number".into()
     }
@@ -2501,6 +2638,7 @@ fn math_evaluate(ui: &AppWindow, state: &mut AppState) {
         Err(error) => error,
     };
     state.math_result = result;
+    ui.set_math_operation("evaluate".into());
     ui.set_math_result(state.math_result.clone().into());
 }
 
@@ -2565,6 +2703,7 @@ fn math_derivative(ui: &AppWindow, state: &mut AppState) {
         Err(error) => error,
     };
     state.math_result = result;
+    ui.set_math_operation("derivative".into());
     ui.set_math_result(state.math_result.clone().into());
 }
 
@@ -2585,6 +2724,7 @@ fn math_integral(ui: &AppWindow, state: &mut AppState) {
         Err(error) => error,
     };
     state.math_result = result;
+    ui.set_math_operation("integral".into());
     ui.set_math_result(state.math_result.clone().into());
 }
 
@@ -2666,6 +2806,14 @@ fn refresh_browser(ui: &AppWindow, state: &mut AppState) {
     state.browser_entries = entries;
     ui.set_browser_entries(ModelRc::new(VecModel::from(rows)));
     ui.set_browser_dir(state.browser_dir.display().to_string().into());
+    ui.set_browser_selected(
+        state
+            .browser_selected
+            .as_ref()
+            .map(|path| path.display().to_string())
+            .unwrap_or_default()
+            .into(),
+    );
 }
 
 fn open_browser(
@@ -2678,16 +2826,30 @@ fn open_browser(
 ) {
     state.browser_mode = mode.into();
     state.browser_dir = start;
+    state.browser_selected = None;
     ui.set_browser_folder_mode(folder_mode);
     ui.set_browser_title(title.into());
     refresh_browser(ui, state);
     ui.set_show_browser(true);
 }
 
+fn browser_select(ui: &AppWindow, state: &mut AppState, path: &str) {
+    state.browser_selected = Some(PathBuf::from(path));
+    ui.set_browser_selected(path.into());
+}
+
+fn browser_open_selected(ui: &AppWindow, state: &mut AppState) {
+    let Some(path) = state.browser_selected.clone() else {
+        return;
+    };
+    browser_open(ui, state, &path.display().to_string());
+}
+
 fn browser_open(ui: &AppWindow, state: &mut AppState, path: &str) {
     let path = PathBuf::from(path);
     if path.is_dir() {
         state.browser_dir = path;
+        state.browser_selected = None;
         refresh_browser(ui, state);
         return;
     }
@@ -2743,15 +2905,22 @@ fn refresh_table(ui: &AppWindow, state: &AppState) {
     let Some(draft) = state.table_draft.as_ref() else {
         return;
     };
-    let rows: Vec<TableRowRow> = draft
-        .rows
-        .iter()
-        .enumerate()
-        .map(|(index, row)| TableRowRow {
-            index: index as i32,
-            text: row.join(" | ").into(),
-        })
-        .collect();
+    let columns = draft.headers.len() as i32;
+    let make_row = |index: i32, header: bool, cells: &[String]| TableRowRow {
+        index,
+        header,
+        cell0: cells.first().cloned().unwrap_or_default().into(),
+        cell1: cells.get(1).cloned().unwrap_or_default().into(),
+        cell2: cells.get(2).cloned().unwrap_or_default().into(),
+        cell3: cells.get(3).cloned().unwrap_or_default().into(),
+        cell4: cells.get(4).cloned().unwrap_or_default().into(),
+        cell5: cells.get(5).cloned().unwrap_or_default().into(),
+        columns,
+    };
+    let mut rows = vec![make_row(-1, true, &draft.headers)];
+    for (index, row) in draft.rows.iter().enumerate() {
+        rows.push(make_row(index as i32, false, row));
+    }
     ui.set_table_rows(ModelRc::new(VecModel::from(rows)));
     ui.set_table_header(draft.headers.join(" | ").into());
     ui.set_table_info(format!("{} columns, {} rows", draft.headers.len(), draft.rows.len()).into());
@@ -2816,6 +2985,36 @@ fn table_row_edited(ui: &AppWindow, state: &mut AppState, index: i32, text: &str
     let columns = draft.headers.len();
     if let Some(row) = draft.rows.get_mut(index.max(0) as usize) {
         *row = resize_cells(split_cells(text), columns);
+    }
+    refresh_table(ui, state);
+}
+
+fn table_cell_edited(ui: &AppWindow, state: &mut AppState, index: i32, column: i32, text: &str) {
+    let Some(draft) = state.table_draft.as_mut() else {
+        return;
+    };
+    let column = column.max(0) as usize;
+    if index < 0 {
+        if let Some(cell) = draft.headers.get_mut(column) {
+            *cell = text.to_string();
+        }
+    } else if let Some(row) = draft.rows.get_mut(index as usize) {
+        if let Some(cell) = row.get_mut(column) {
+            *cell = text.to_string();
+        }
+    }
+    refresh_table(ui, state);
+}
+
+fn table_remove_row_at(ui: &AppWindow, state: &mut AppState, index: i32) {
+    if index < 0 {
+        return;
+    }
+    let Some(draft) = state.table_draft.as_mut() else {
+        return;
+    };
+    if (index as usize) < draft.rows.len() {
+        draft.rows.remove(index as usize);
     }
     refresh_table(ui, state);
 }
@@ -3679,6 +3878,22 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
             table_row_edited(&ui, &mut state.borrow_mut(), index, text.as_str());
         }
     });
+    ui.on_table_cell_edited({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |index, column, text| {
+            let Some(ui) = weak.upgrade() else { return };
+            table_cell_edited(&ui, &mut state.borrow_mut(), index, column, text.as_str());
+        }
+    });
+    ui.on_table_remove_row_at({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |index| {
+            let Some(ui) = weak.upgrade() else { return };
+            table_remove_row_at(&ui, &mut state.borrow_mut(), index);
+        }
+    });
     ui.on_table_add_row({
         let state = state.clone();
         let weak = weak.clone();
@@ -3832,7 +4047,9 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
         let weak = weak.clone();
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            refresh_settings(&ui, &state.borrow());
+            let guard = state.borrow();
+            refresh_settings(&ui, &guard);
+            refresh_properties(&ui, &guard);
             ui.set_show_settings(true);
         }
     });
@@ -4209,6 +4426,22 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
             browser_open(&ui, &mut state.borrow_mut(), path.as_str());
         }
     });
+    ui.on_browser_select({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |path| {
+            let Some(ui) = weak.upgrade() else { return };
+            browser_select(&ui, &mut state.borrow_mut(), path.as_str());
+        }
+    });
+    ui.on_browser_open_selected({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            browser_open_selected(&ui, &mut state.borrow_mut());
+        }
+    });
     ui.on_browser_up({
         let state = state.clone();
         let weak = weak.clone();
@@ -4350,13 +4583,11 @@ fn apply_screenshot_view(ui: &AppWindow, state: &Rc<RefCell<AppState>>) {
         "canvas" => {
             if let Some(active) = state.active {
                 if let Some(note) = state.note_by_id_mut(active) {
-                    note.document.items.push(CanvasItem::chart(
-                        ChartData::starter(ChartKind::Bar),
-                        80.0,
-                        300.0,
-                        360.0,
-                        220.0,
-                    ));
+                    let mut chart = ChartData::starter(ChartKind::Bar);
+                    chart.title = "Quarterly results".into();
+                    note.document
+                        .items
+                        .push(CanvasItem::chart(chart, 80.0, 300.0, 360.0, 220.0));
                     note.document.items.push(CanvasItem::graph(
                         GraphData::default(),
                         80.0,
