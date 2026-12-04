@@ -72,7 +72,16 @@ struct AppState {
     templates: Vec<(String, CanvasDocument)>,
     template_name: String,
     zoom: f32,
+    editing_paragraph: Option<Uuid>,
+    editing_text: String,
+    canvas_selected: Option<Uuid>,
+    undo_stack: Vec<CanvasDocument>,
+    redo_stack: Vec<CanvasDocument>,
 }
+
+const CANVAS_WIDTH: f64 = 788.0;
+const CANVAS_HEIGHT: f64 = 470.0;
+const CANVAS_GRID: f64 = 8.0;
 
 impl AppState {
     fn new() -> Self {
@@ -204,6 +213,11 @@ impl AppState {
             templates: Vec::new(),
             template_name: String::new(),
             zoom,
+            editing_paragraph: None,
+            editing_text: String::new(),
+            canvas_selected: None,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
         }
     }
 
@@ -488,6 +502,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
         let Some(paragraph) = item.paragraph_data() else {
             continue;
         };
+        let start = rows.len();
+        let paragraph_id = item.id.to_string();
         for block in markdown::parse(&paragraph.markdown) {
             match block {
                 Block::Heading { level, text } => rows.push(RenderRow {
@@ -496,6 +512,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     level: level as i32,
                     has_image: false,
                     image: slint::Image::default(),
+                    paragraph_id: "".into(),
+                    first: false,
                 }),
                 Block::Paragraph(text) => rows.push(RenderRow {
                     kind: "text".into(),
@@ -503,6 +521,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     level: 0,
                     has_image: false,
                     image: slint::Image::default(),
+                    paragraph_id: "".into(),
+                    first: false,
                 }),
                 Block::BulletList(items) => {
                     for item in items {
@@ -518,6 +538,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                             level: 0,
                             has_image: false,
                             image: slint::Image::default(),
+                            paragraph_id: "".into(),
+                            first: false,
                         });
                     }
                 }
@@ -534,6 +556,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                             level: 0,
                             has_image: false,
                             image: slint::Image::default(),
+                            paragraph_id: "".into(),
+                            first: false,
                         });
                     }
                 }
@@ -543,6 +567,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     level: 0,
                     has_image: false,
                     image: slint::Image::default(),
+                    paragraph_id: "".into(),
+                    first: false,
                 }),
                 Block::Callout {
                     kind, title, text, ..
@@ -562,6 +588,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     level: 0,
                     has_image: false,
                     image: slint::Image::default(),
+                    paragraph_id: "".into(),
+                    first: false,
                 }),
                 Block::Code { language, content } => rows.push(RenderRow {
                     kind: "code".into(),
@@ -575,6 +603,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     level: 0,
                     has_image: false,
                     image: slint::Image::default(),
+                    paragraph_id: "".into(),
+                    first: false,
                 }),
                 Block::Rule => rows.push(RenderRow {
                     kind: "text".into(),
@@ -582,6 +612,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     level: 0,
                     has_image: false,
                     image: slint::Image::default(),
+                    paragraph_id: "".into(),
+                    first: false,
                 }),
                 Block::Math(text) => rows.push(RenderRow {
                     kind: "math".into(),
@@ -589,6 +621,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     level: 0,
                     has_image: false,
                     image: slint::Image::default(),
+                    paragraph_id: "".into(),
+                    first: false,
                 }),
                 Block::Table {
                     headers,
@@ -635,6 +669,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                         level: 0,
                         has_image: false,
                         image: slint::Image::default(),
+                        paragraph_id: "".into(),
+                        first: false,
                     });
                     rows.push(RenderRow {
                         kind: "table".into(),
@@ -647,6 +683,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                         level: 0,
                         has_image: false,
                         image: slint::Image::default(),
+                        paragraph_id: "".into(),
+                        first: false,
                     });
                     for row in table_rows {
                         let cells: Vec<String> =
@@ -657,6 +695,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                             level: 0,
                             has_image: false,
                             image: slint::Image::default(),
+                            paragraph_id: "".into(),
+                            first: false,
                         });
                     }
                 }
@@ -668,6 +708,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                         level: 0,
                         has_image: image.is_some(),
                         image: image.unwrap_or_default(),
+                        paragraph_id: "".into(),
+                        first: false,
                     });
                 }
                 Block::Embed(source) => rows.push(RenderRow {
@@ -676,6 +718,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     level: 0,
                     has_image: false,
                     image: slint::Image::default(),
+                    paragraph_id: "".into(),
+                    first: false,
                 }),
                 Block::Mermaid(source) => rows.push(RenderRow {
                     kind: "code".into(),
@@ -683,6 +727,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     level: 0,
                     has_image: false,
                     image: slint::Image::default(),
+                    paragraph_id: "".into(),
+                    first: false,
                 }),
                 Block::Html(source) => rows.push(RenderRow {
                     kind: "code".into(),
@@ -690,6 +736,8 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     level: 0,
                     has_image: false,
                     image: slint::Image::default(),
+                    paragraph_id: "".into(),
+                    first: false,
                 }),
                 Block::Footnote { id, text } => rows.push(RenderRow {
                     kind: "text".into(),
@@ -697,8 +745,25 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     level: 0,
                     has_image: false,
                     image: slint::Image::default(),
+                    paragraph_id: "".into(),
+                    first: false,
                 }),
             }
+        }
+        if rows.len() == start {
+            rows.push(RenderRow {
+                kind: "text".into(),
+                text: "".into(),
+                level: 0,
+                has_image: false,
+                image: slint::Image::default(),
+                paragraph_id: "".into(),
+                first: false,
+            });
+        }
+        for (offset, row) in rows[start..].iter_mut().enumerate() {
+            row.paragraph_id = paragraph_id.clone().into();
+            row.first = offset == 0;
         }
     }
     rows
@@ -887,6 +952,14 @@ fn refresh_editor(ui: &AppWindow, state: &AppState) {
         })
         .collect();
     ui.set_tabs(ModelRc::new(VecModel::from(tab_rows)));
+    ui.set_editing_paragraph(
+        state
+            .editing_paragraph
+            .map(|id| id.to_string())
+            .unwrap_or_default()
+            .into(),
+    );
+    ui.set_editing_text(state.editing_text.clone().into());
 
     if let Some(note) = state.active_note() {
         ui.set_active_id(note.document.id.to_string().into());
@@ -941,6 +1014,11 @@ fn open_note(ui: &AppWindow, state: &mut AppState, id: Uuid) {
     if let Some(note) = state.note_by_id_mut(id) {
         note.document.last_opened_at = Some(chrono::Utc::now());
     }
+    state.editing_paragraph = None;
+    state.editing_text.clear();
+    state.canvas_selected = None;
+    state.undo_stack.clear();
+    state.redo_stack.clear();
     state.active = Some(id);
     if !state.tabs.contains(&id) {
         state.tabs.push(id);
@@ -1581,6 +1659,336 @@ fn open_note_graph(ui: &AppWindow, state: &AppState) {
     ui.set_show_note_graph(true);
 }
 
+fn begin_edit_paragraph(ui: &AppWindow, state: &mut AppState, id: Uuid) {
+    let Some(active) = state.active else { return };
+    let markdown = state
+        .note_by_id(active)
+        .and_then(|note| note.document.item(id))
+        .and_then(|item| item.paragraph_data())
+        .map(|paragraph| paragraph.markdown.clone());
+    let Some(markdown) = markdown else { return };
+    state.editing_paragraph = Some(id);
+    state.editing_text = markdown;
+    ui.set_editing_paragraph(id.to_string().into());
+    ui.set_editing_text(state.editing_text.clone().into());
+}
+
+fn editing_text_edited(state: &mut AppState, text: &str) {
+    let Some(id) = state.editing_paragraph else {
+        return;
+    };
+    let Some(active) = state.active else { return };
+    if let Some(note) = state.note_by_id_mut(active) {
+        if let Some(item) = note.document.item_mut(id) {
+            if let Some(paragraph) = item.paragraph_data_mut() {
+                paragraph.markdown = text.to_string();
+            }
+        }
+    }
+    state.editing_text = text.to_string();
+    state.mark_dirty(active);
+}
+
+fn finish_editing(ui: &AppWindow, state: &mut AppState) {
+    state.editing_paragraph = None;
+    state.editing_text.clear();
+    refresh_editor(ui, state);
+}
+
+fn canvas_scale(state: &AppState) -> f64 {
+    let Some(note) = state.active_note() else {
+        return 1.0;
+    };
+    let page = note.document.resolved_page_size();
+    let page_width = page.width().max(1.0);
+    let content_height = note.document.max_content_y().max(page.height()).max(1.0);
+    (CANVAS_WIDTH / page_width)
+        .min(CANVAS_HEIGHT / content_height)
+        .clamp(0.05, 1.0)
+}
+
+fn canvas_label(item: &CanvasItem) -> String {
+    match &item.kind {
+        ItemKind::chart(data) => {
+            if data.title.trim().is_empty() {
+                format!("{:?}", data.kind)
+            } else {
+                data.title.clone()
+            }
+        }
+        ItemKind::graph(data) => {
+            if data.title.trim().is_empty() {
+                "Graph".into()
+            } else {
+                data.title.clone()
+            }
+        }
+        ItemKind::image(data) => {
+            if data.alt_text.trim().is_empty() {
+                data.file_name.clone()
+            } else {
+                data.alt_text.clone()
+            }
+        }
+        ItemKind::drawing(data) => format!("{:?}", data.tool),
+        ItemKind::textBox(data) => data.text.lines().next().unwrap_or("").to_string(),
+        ItemKind::paragraph(data) => data.markdown.lines().next().unwrap_or("").to_string(),
+    }
+}
+
+fn canvas_image(item: &CanvasItem, scale: f64, repo: &NotesRepository) -> Option<slint::Image> {
+    let width = ((item.width * scale) as u32).clamp(40, 320);
+    let height = ((item.height * scale) as u32).clamp(30, 200);
+    match &item.kind {
+        ItemKind::image(data) => load_image(repo, &data.file_name),
+        ItemKind::graph(data) => Some(render::graph_image(data, width, height)),
+        ItemKind::chart(data) => Some(render::chart_image(data, width, height)),
+        ItemKind::drawing(data) => Some(render::ink_image(data, width, height)),
+        _ => None,
+    }
+}
+
+fn refresh_canvas(ui: &AppWindow, state: &AppState) {
+    let Some(note) = state.active_note() else {
+        return;
+    };
+    let scale = canvas_scale(state);
+    let mut items: Vec<&CanvasItem> = note
+        .document
+        .items
+        .iter()
+        .filter(|item| item.is_floating())
+        .collect();
+    items.sort_by_key(|item| item.layer.unwrap_or(0));
+    let rows: Vec<CanvasItemRow> = items
+        .into_iter()
+        .map(|item| {
+            let image = canvas_image(item, scale, &state.repo);
+            CanvasItemRow {
+                id: item.id.to_string().into(),
+                kind: item.kind_name().into(),
+                label: canvas_label(item).into(),
+                x: (item.x * scale) as f32,
+                y: (item.y * scale) as f32,
+                width: (item.width * scale).max(16.0) as f32,
+                height: (item.height * scale).max(12.0) as f32,
+                selected: state.canvas_selected == Some(item.id),
+                locked: item.is_locked(),
+                has_image: image.is_some(),
+                image: image.unwrap_or_default(),
+            }
+        })
+        .collect();
+    ui.set_canvas_items(ModelRc::new(VecModel::from(rows)));
+    ui.set_canvas_selected(
+        state
+            .canvas_selected
+            .map(|id| id.to_string())
+            .unwrap_or_default()
+            .into(),
+    );
+    let info = state
+        .canvas_selected
+        .and_then(|id| note.document.item(id))
+        .map(|item| {
+            format!(
+                "{} at ({:.0}, {:.0}) {:.0} x {:.0}",
+                item.kind_name(),
+                item.x,
+                item.y,
+                item.width,
+                item.height
+            )
+        })
+        .unwrap_or_else(|| "No selection".into());
+    ui.set_canvas_info(info.into());
+}
+
+fn open_canvas(ui: &AppWindow, state: &mut AppState) {
+    state.canvas_selected = None;
+    refresh_canvas(ui, state);
+    ui.set_show_canvas(true);
+}
+
+fn push_undo(state: &mut AppState) {
+    let Some(active) = state.active else { return };
+    let Some(note) = state.note_by_id(active) else {
+        return;
+    };
+    if state.undo_stack.last() == Some(&note.document) {
+        return;
+    }
+    state.undo_stack.push(note.document.clone());
+    if state.undo_stack.len() > 50 {
+        state.undo_stack.remove(0);
+    }
+    state.redo_stack.clear();
+}
+
+fn select_canvas_item(ui: &AppWindow, state: &mut AppState, id: Uuid) {
+    state.canvas_selected = Some(id);
+    refresh_canvas(ui, state);
+}
+
+fn begin_canvas_drag(ui: &AppWindow, state: &mut AppState, id: Uuid) {
+    push_undo(state);
+    state.canvas_selected = Some(id);
+    refresh_canvas(ui, state);
+}
+
+fn snap(value: f64) -> f64 {
+    (value / CANVAS_GRID).round() * CANVAS_GRID
+}
+
+fn drag_canvas_item(ui: &AppWindow, state: &mut AppState, id: Uuid, dx: f32, dy: f32) {
+    let scale = canvas_scale(state);
+    let Some(active) = state.active else { return };
+    let mut changed = false;
+    if let Some(note) = state.note_by_id_mut(active) {
+        if let Some(item) = note.document.item_mut(id) {
+            if !item.is_locked() {
+                let x = snap(item.x + dx as f64 / scale);
+                let y = snap(item.y + dy as f64 / scale);
+                if x != item.x || y != item.y {
+                    item.x = x;
+                    item.y = y;
+                    changed = true;
+                }
+            }
+        }
+    }
+    if changed {
+        state.mark_dirty(active);
+        refresh_canvas(ui, state);
+    }
+}
+
+fn resize_canvas_item(ui: &AppWindow, state: &mut AppState, id: Uuid, dx: f32, dy: f32) {
+    let scale = canvas_scale(state);
+    let Some(active) = state.active else { return };
+    let mut changed = false;
+    if let Some(note) = state.note_by_id_mut(active) {
+        if let Some(item) = note.document.item_mut(id) {
+            if !item.is_locked() {
+                let width = snap((item.width + dx as f64 / scale).max(40.0));
+                let height = snap((item.height + dy as f64 / scale).max(30.0));
+                if width != item.width || height != item.height {
+                    item.width = width;
+                    item.height = height;
+                    changed = true;
+                }
+            }
+        }
+    }
+    if changed {
+        state.mark_dirty(active);
+        refresh_canvas(ui, state);
+    }
+}
+
+fn delete_canvas_item(ui: &AppWindow, state: &mut AppState) {
+    let Some(id) = state.canvas_selected else {
+        return;
+    };
+    push_undo(state);
+    let Some(active) = state.active else { return };
+    if let Some(note) = state.note_by_id_mut(active) {
+        note.document.items.retain(|item| item.id != id);
+    }
+    state.canvas_selected = None;
+    state.mark_dirty(active);
+    refresh_all(ui, state);
+    refresh_canvas(ui, state);
+}
+
+fn duplicate_canvas_item(ui: &AppWindow, state: &mut AppState) {
+    let Some(id) = state.canvas_selected else {
+        return;
+    };
+    push_undo(state);
+    let Some(active) = state.active else { return };
+    let mut copy_id = None;
+    if let Some(note) = state.note_by_id_mut(active) {
+        if let Some(item) = note.document.item(id).cloned() {
+            let mut copy = item;
+            copy.id = inkdown_core::models::new_id();
+            copy.x += 16.0;
+            copy.y += 16.0;
+            copy_id = Some(copy.id);
+            note.document.items.push(copy);
+        }
+    }
+    state.canvas_selected = copy_id;
+    state.mark_dirty(active);
+    refresh_all(ui, state);
+    refresh_canvas(ui, state);
+}
+
+fn toggle_canvas_lock(ui: &AppWindow, state: &mut AppState) {
+    let Some(id) = state.canvas_selected else {
+        return;
+    };
+    push_undo(state);
+    let Some(active) = state.active else { return };
+    if let Some(note) = state.note_by_id_mut(active) {
+        if let Some(item) = note.document.item_mut(id) {
+            item.locked = if item.is_locked() { None } else { Some(true) };
+        }
+    }
+    state.mark_dirty(active);
+    refresh_all(ui, state);
+    refresh_canvas(ui, state);
+}
+
+fn canvas_layer(ui: &AppWindow, state: &mut AppState, delta: i32) {
+    let Some(id) = state.canvas_selected else {
+        return;
+    };
+    push_undo(state);
+    let Some(active) = state.active else { return };
+    if let Some(note) = state.note_by_id_mut(active) {
+        if let Some(item) = note.document.item_mut(id) {
+            item.layer = Some(item.layer.unwrap_or(0) + delta);
+        }
+    }
+    state.mark_dirty(active);
+    refresh_canvas(ui, state);
+}
+
+fn canvas_undo(ui: &AppWindow, state: &mut AppState) {
+    let Some(previous) = state.undo_stack.pop() else {
+        return;
+    };
+    let Some(active) = state.active else { return };
+    if let Some(note) = state.note_by_id(active) {
+        state.redo_stack.push(note.document.clone());
+    }
+    if let Some(note) = state.note_by_id_mut(active) {
+        note.document = previous;
+    }
+    state.canvas_selected = None;
+    state.mark_dirty(active);
+    refresh_all(ui, state);
+    refresh_canvas(ui, state);
+}
+
+fn canvas_redo(ui: &AppWindow, state: &mut AppState) {
+    let Some(next) = state.redo_stack.pop() else {
+        return;
+    };
+    let Some(active) = state.active else { return };
+    if let Some(note) = state.note_by_id(active) {
+        state.undo_stack.push(note.document.clone());
+    }
+    if let Some(note) = state.note_by_id_mut(active) {
+        note.document = next;
+    }
+    state.canvas_selected = None;
+    state.mark_dirty(active);
+    refresh_all(ui, state);
+    refresh_canvas(ui, state);
+}
+
 fn outline_rows(document: &CanvasDocument) -> Vec<OutlineRow> {
     let mut rows = Vec::new();
     for item in document.paragraphs_sorted() {
@@ -1977,6 +2385,137 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
                 refresh_chrome(&ui, &state.borrow());
                 refresh_notes(&ui, &state.borrow());
             }
+        }
+    });
+    ui.on_edit_paragraph({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Ok(id) = Uuid::parse_str(&id) else { return };
+            begin_edit_paragraph(&ui, &mut state.borrow_mut(), id);
+        }
+    });
+    ui.on_editing_text_edited({
+        let state = state.clone();
+        move |text| {
+            editing_text_edited(&mut state.borrow_mut(), text.as_str());
+        }
+    });
+    ui.on_finish_editing({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            finish_editing(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_open_canvas({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            open_canvas(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_close_canvas({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_canvas(false);
+            }
+        }
+    });
+    ui.on_select_canvas_item({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Ok(id) = Uuid::parse_str(&id) else { return };
+            select_canvas_item(&ui, &mut state.borrow_mut(), id);
+        }
+    });
+    ui.on_begin_canvas_drag({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Ok(id) = Uuid::parse_str(&id) else { return };
+            begin_canvas_drag(&ui, &mut state.borrow_mut(), id);
+        }
+    });
+    ui.on_drag_canvas_item({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |id, dx, dy| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Ok(id) = Uuid::parse_str(&id) else { return };
+            drag_canvas_item(&ui, &mut state.borrow_mut(), id, dx, dy);
+        }
+    });
+    ui.on_resize_canvas_item({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |id, dx, dy| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Ok(id) = Uuid::parse_str(&id) else { return };
+            resize_canvas_item(&ui, &mut state.borrow_mut(), id, dx, dy);
+        }
+    });
+    ui.on_delete_canvas_item({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            delete_canvas_item(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_duplicate_canvas_item({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            duplicate_canvas_item(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_toggle_canvas_lock({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            toggle_canvas_lock(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_canvas_layer_up({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            canvas_layer(&ui, &mut state.borrow_mut(), 1);
+        }
+    });
+    ui.on_canvas_layer_down({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            canvas_layer(&ui, &mut state.borrow_mut(), -1);
+        }
+    });
+    ui.on_canvas_undo({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            canvas_undo(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_canvas_redo({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            canvas_redo(&ui, &mut state.borrow_mut());
         }
     });
     ui.on_zoom_in({
@@ -2599,6 +3138,14 @@ mod tests {
         let edited = vault_signature(&folder);
         assert_ne!(created, edited);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn canvas_positions_snap_to_the_design_grid() {
+        assert_eq!(snap(0.0), 0.0);
+        assert_eq!(snap(3.0), 0.0);
+        assert_eq!(snap(13.0), 16.0);
+        assert_eq!(snap(-10.0), -8.0);
     }
 
     #[test]
