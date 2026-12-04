@@ -19,7 +19,7 @@ docs/               signing policy, SignPath checklist, release notes
 
 ## The document model
 
-Every edition stores the same JSON shape. A note is a `CanvasDocument`:
+Every edition stores the same JSON shape; [Document Format](Document-Format.md) specifies the on-disk fields, item payloads and compatibility rules. A note is a `CanvasDocument`:
 
 | Field | Meaning |
 | --- | --- |

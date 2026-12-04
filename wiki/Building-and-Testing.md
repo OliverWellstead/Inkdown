@@ -75,5 +75,5 @@ macOS and web builds are not currently automated in CI; their checks run from th
 ## Before you push
 
 1. Run the checks for the edition you changed (see above).
-2. Run `python3 wiki/scripts/refresh-status.py --check` so the wiki version table is current.
+2. Run `bash wiki/scripts/check.sh` so the wiki version table is current and its links, anchors and Home navigation validate.
 3. Update `CHANGELOG.md`, `TODO.md` and any affected wiki page (see [Wiki Maintenance](Maintenance.md)).

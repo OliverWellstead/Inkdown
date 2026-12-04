@@ -29,6 +29,9 @@ history because version numbers differ. Entries follow
   macOS code workspace, editions, architecture, builds, releases and measured
   performance, with a script that regenerates the version table from each
   edition's manifest.
+- [All] Expanded the wiki with a `.inkdown` format reference, a macOS keyboard
+  shortcut reference, and `wiki/scripts/check.sh`, which verifies the generated
+  version table, relative links, heading anchors and Home navigation.
 
 #### Changed
 

@@ -2,7 +2,7 @@
 
 Inkdown is one continuous, zoomable paper page rather than a stack of blocks. Headings, prose, tables, callouts, code, images, graphs and ink all sit on the same page and can be dragged, anchored and layered.
 
-The macOS app is the reference implementation. Windows, Linux and the web edition implement subsets of these features; their gaps are tracked in [TODO.md](../TODO.md).
+The macOS app is the reference implementation. Windows, Linux and the web edition implement subsets of these features; their gaps are tracked in [TODO.md](../TODO.md). Menu keys are on [Keyboard Shortcuts](Keyboard-Shortcuts.md).
 
 ## Writing
 
