@@ -2695,10 +2695,9 @@ Slint app covers the list below.
 - [x] Canvas editor: selection, drag with 8-point snapping, resize, lock,
       layer order, duplicate, delete, undo/redo, and image add/replace.
 - [ ] Chart, graph, ink and text-box property editors.
-- [x] Image markup: rotate, flip, brightness, contrast, reset and save for
-      canvas and inline images.
-- [ ] Image markup: layers, blend modes, brushes, text, crop and transform
-      handles.
+- [x] Image markup: rotate, flip, brightness, contrast, numeric crop, reset
+      and save for canvas and inline images.
+- [ ] Image markup: layers, blend modes, brushes, text and transform handles.
 - [x] Math tools: numeric evaluation, derivative, definite integral and root
       finding.
 - [ ] Math tools: symbolic calculus, equation references, snippets and units.

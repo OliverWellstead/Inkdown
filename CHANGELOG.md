@@ -579,7 +579,8 @@ were withdrawn.
   resize, lock, layer order, duplicate, delete, undo/redo, and image
   add/replace for floating objects.
 - Slint edition: image markup for canvas and inline images with rotate,
-  flip, brightness, contrast, reset and save back into the vault.
+  flip, brightness, contrast, numeric crop, reset and save back into the
+  vault.
 - Slint edition: math tools for numeric evaluation, derivatives, definite
   integrals and root finding over an interval.
 - Slint edition: an in-app file browser replaces typed paths for Markdown
