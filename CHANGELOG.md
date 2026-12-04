@@ -23,6 +23,13 @@ history because version numbers differ. Entries follow
 
 ### [Unreleased]
 
+#### Added
+
+- [All] Added an in-repo wiki in `wiki/` covering getting started, features, the
+  macOS code workspace, editions, architecture, builds, releases and measured
+  performance, with a script that regenerates the version table from each
+  edition's manifest.
+
 #### Changed
 
 - [Windows] Large notes stay responsive while editing: page rebuilds keep the

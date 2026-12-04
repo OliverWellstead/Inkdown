@@ -185,6 +185,7 @@ Windows builds are produced by this repository's CI and signed there, never by h
 ## Documentation
 
 - [demo/](demo/) — a self-contained vault whose feature tour exercises every object type.
+- [wiki/](wiki/) — a guided wiki covering setup, features, architecture, builds, releases and measured performance.
 - [docs/code-signing.md](docs/code-signing.md) — how to get a code-signing certificate and sign a release.
 - [docs/code-signing-policy.md](docs/code-signing-policy.md) — signing roles, build process, and privacy statement.
 - [docs/signpath-checklist.md](docs/signpath-checklist.md) — owner steps to apply, configure, release and verify free SignPath signing.
