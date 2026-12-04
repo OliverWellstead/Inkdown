@@ -2708,8 +2708,10 @@ Slint app covers the list below.
       offline with `accesskit` and `atspi`.
 - [ ] Accessibility review: names, roles and keyboard traversal for the
       custom rows, overlays and editor.
-- [ ] Native file dialogs. `rfd`'s XDG portal dependency is unavailable
-      offline, so import and vault switching use a path prompt for now.
+- [x] In-app file browser for Markdown import, vault switching and image
+      selection.
+- [ ] Native XDG portal file dialogs. `rfd`'s portal dependency is
+      unavailable in the offline build.
 - [ ] Replace the egui crate, rename the Slint binary to `inkdown`, and update
       the AppImage and installer packaging.
 

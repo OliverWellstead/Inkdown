@@ -44,6 +44,12 @@ export struct RenderRow {
     task-index: int,
     checked: bool,
     image-source: string,
+    table: bool,
+}
+
+export struct TableRowRow {
+    index: int,
+    text: string,
 }
 
 export struct TabRow {
@@ -236,6 +242,7 @@ component RenderLine inherits VerticalLayout {
     in property <float> zoom: 1.0;
     callback toggle-task(string, int);
     callback markup-paragraph(string, string);
+    callback edit-table(string);
 
     padding-top: (entry.kind == "heading" ? 10px : 1px) + (reading-aid == 2 ? 4px : (reading-aid == 1 ? 2px : 0px));
     padding-bottom: (entry.kind == "heading" ? 4px : 1px) + (reading-aid == 2 ? 4px : (reading-aid == 1 ? 2px : 0px));
@@ -455,6 +462,10 @@ export component AppWindow inherits Window {
     in-out property <string> browser-dir;
     in-out property <string> browser-title;
     in-out property <bool> browser-folder-mode: false;
+    in-out property <[TableRowRow]> table-rows;
+    in-out property <bool> show-table-editor: false;
+    in-out property <string> table-header;
+    in-out property <string> table-info;
 
     callback open-note(string);
     callback close-tab(string);
@@ -578,6 +589,15 @@ export component AppWindow inherits Window {
     callback browser-use-folder();
     callback browser-cancel();
     callback browser-type-path();
+    callback edit-table(string);
+    callback close-table-editor();
+    callback table-header-edited(string);
+    callback table-row-edited(int, string);
+    callback table-add-row();
+    callback table-remove-row();
+    callback table-add-column();
+    callback table-remove-column();
+    callback table-save();
 
     VerticalLayout {
         // Top bar
@@ -827,8 +847,9 @@ export component AppWindow inherits Window {
                                             zoom: root.zoom;
                                             toggle-task(id, index) => { root.toggle-task(id, index); }
                                             markup-paragraph(id, source) => { root.markup-paragraph(id, source); }
+                                            edit-table(id) => { root.edit-table(id); }
                                         }
-                                        if line.first : Rectangle {
+                                        if line.first && !line.table : Rectangle {
                                             width: 36px;
                                             height: 18px;
                                             border-radius: 4px;
@@ -842,6 +863,22 @@ export component AppWindow inherits Window {
                                             }
                                             edit-touch := TouchArea {
                                                 clicked => { root.edit-paragraph(line.paragraph-id); }
+                                            }
+                                        }
+                                        if line.table : Rectangle {
+                                            width: 40px;
+                                            height: 18px;
+                                            border-radius: 4px;
+                                            background: table-touch.has-hover ? (root.dark ? #3a3830 : #e8e2d4) : transparent;
+                                            Text {
+                                                text: "table";
+                                                font-size: 9px;
+                                                color: #2f6b4f;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            table-touch := TouchArea {
+                                                clicked => { root.edit-table(line.paragraph-id); }
                                             }
                                         }
                                     }
@@ -931,6 +968,87 @@ export component AppWindow inherits Window {
                     vertical-alignment: center;
                     horizontal-alignment: right;
                     overflow: elide;
+                }
+            }
+        }
+    }
+
+    // Table editor overlay
+    if root.show-table-editor : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000066;
+
+        Rectangle {
+            width: 640px;
+            height: 520px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 6px;
+                Text {
+                    text: "Table editor";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                Text {
+                    text: root.table-info;
+                    font-size: 10px;
+                    color: root.dark ? #9b9688 : #6d685c;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "Header";
+                        font-size: 11px;
+                        color: root.dark ? #9b9688 : #6d685c;
+                        vertical-alignment: center;
+                        width: 50px;
+                    }
+                    LineEdit {
+                        text: root.table-header;
+                        edited(text) => { root.table-header-edited(text); }
+                    }
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 3px;
+                        for row in root.table-rows : HorizontalLayout {
+                            spacing: 6px;
+                            Text {
+                                text: "\{row.index}";
+                                font-size: 10px;
+                                color: root.dark ? #8f8a7c : #8a8578;
+                                vertical-alignment: center;
+                                width: 22px;
+                            }
+                            LineEdit {
+                                text: row.text;
+                                edited(text) => { root.table-row-edited(row.index, text); }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    Button { text: "Add row"; clicked => { root.table-add-row(); } }
+                    Button { text: "Remove row"; clicked => { root.table-remove-row(); } }
+                    Button { text: "Add column"; clicked => { root.table-add-column(); } }
+                    Button { text: "Remove column"; clicked => { root.table-remove-column(); } }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    Button { text: "Save"; clicked => { root.table-save(); } }
+                    Button { text: "Cancel"; clicked => { root.close-table-editor(); } }
                 }
             }
         }
