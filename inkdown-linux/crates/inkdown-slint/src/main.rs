@@ -9,6 +9,7 @@ slint::include_modules!();
 mod render;
 
 use inkdown_core::markdown::{self, Block};
+use inkdown_core::math::CompiledExpr;
 use inkdown_core::models::{CanvasDocument, CanvasItem, CanvasPageSize, ImageData, ItemKind};
 use inkdown_core::note_graph;
 use inkdown_core::repository::{NotesRepository, StoredDocument};
@@ -102,6 +103,11 @@ struct AppState {
     undo_stack: Vec<CanvasDocument>,
     redo_stack: Vec<CanvasDocument>,
     markup: Option<MarkupState>,
+    math_expression: String,
+    math_x: String,
+    math_a: String,
+    math_b: String,
+    math_result: String,
 }
 
 const CANVAS_WIDTH: f64 = 788.0;
@@ -245,6 +251,11 @@ impl AppState {
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             markup: None,
+            math_expression: "x^2".into(),
+            math_x: "1".into(),
+            math_a: "0".into(),
+            math_b: "1".into(),
+            math_result: String::new(),
         }
     }
 
@@ -2356,6 +2367,149 @@ fn markup_save(ui: &AppWindow, state: &mut AppState) {
     }
 }
 
+fn eval_at(expr: &CompiledExpr, x: f64) -> f64 {
+    let mut variables = BTreeMap::new();
+    variables.insert("x".to_string(), x);
+    expr.eval(&variables)
+}
+
+fn parse_math(state: &AppState) -> Result<CompiledExpr, String> {
+    CompiledExpr::parse(&state.math_expression).map_err(|error| format!("Parse error: {error}"))
+}
+
+fn math_number(value: f64) -> String {
+    if value.is_finite() {
+        inkdown_core::math::format_number(value)
+    } else {
+        "not a finite number".into()
+    }
+}
+
+fn math_evaluate(ui: &AppWindow, state: &mut AppState) {
+    let result = match parse_math(state) {
+        Ok(expr) => {
+            let x = state.math_x.parse::<f64>().unwrap_or(0.0);
+            format!("f({x}) = {}", math_number(eval_at(&expr, x)))
+        }
+        Err(error) => error,
+    };
+    state.math_result = result;
+    ui.set_math_result(state.math_result.clone().into());
+}
+
+fn derivative_at(expr: &CompiledExpr, x: f64) -> f64 {
+    let h = 1e-5 * x.abs().max(1.0);
+    (eval_at(expr, x + h) - eval_at(expr, x - h)) / (2.0 * h)
+}
+
+fn simpson(expr: &CompiledExpr, a: f64, b: f64) -> f64 {
+    let steps = 512;
+    let h = (b - a) / steps as f64;
+    let mut sum = eval_at(expr, a) + eval_at(expr, b);
+    for index in 1..steps {
+        let x = a + index as f64 * h;
+        sum += if index % 2 == 0 { 2.0 } else { 4.0 } * eval_at(expr, x);
+    }
+    sum * h / 3.0
+}
+
+fn find_roots(expr: &CompiledExpr, a: f64, b: f64) -> Vec<f64> {
+    let samples = 512;
+    let mut roots = Vec::new();
+    let mut previous_x = a;
+    let mut previous_y = eval_at(expr, a);
+    for index in 1..=samples {
+        let x = a + (b - a) * index as f64 / samples as f64;
+        let y = eval_at(expr, x);
+        if previous_y.is_finite() && y.is_finite() && previous_y * y <= 0.0 {
+            let mut low = previous_x;
+            let mut high = x;
+            let mut low_value = previous_y;
+            for _ in 0..60 {
+                let middle = (low + high) / 2.0;
+                let middle_value = eval_at(expr, middle);
+                if low_value * middle_value <= 0.0 {
+                    high = middle;
+                } else {
+                    low = middle;
+                    low_value = middle_value;
+                }
+            }
+            let root = (low + high) / 2.0;
+            if roots
+                .last()
+                .map_or(true, |last: &f64| (root - last).abs() > 1e-6)
+            {
+                roots.push(root);
+            }
+        }
+        previous_x = x;
+        previous_y = y;
+    }
+    roots
+}
+
+fn math_derivative(ui: &AppWindow, state: &mut AppState) {
+    let result = match parse_math(state) {
+        Ok(expr) => {
+            let x = state.math_x.parse::<f64>().unwrap_or(0.0);
+            format!("f'({x}) = {}", math_number(derivative_at(&expr, x)))
+        }
+        Err(error) => error,
+    };
+    state.math_result = result;
+    ui.set_math_result(state.math_result.clone().into());
+}
+
+fn math_integral(ui: &AppWindow, state: &mut AppState) {
+    let result = match parse_math(state) {
+        Ok(expr) => {
+            let a = state.math_a.parse::<f64>().unwrap_or(0.0);
+            let b = state.math_b.parse::<f64>().unwrap_or(1.0);
+            if b <= a {
+                "b must be greater than a".into()
+            } else {
+                format!(
+                    "integral from {a} to {b} = {}",
+                    math_number(simpson(&expr, a, b))
+                )
+            }
+        }
+        Err(error) => error,
+    };
+    state.math_result = result;
+    ui.set_math_result(state.math_result.clone().into());
+}
+
+fn math_roots(ui: &AppWindow, state: &mut AppState) {
+    let result = match parse_math(state) {
+        Ok(expr) => {
+            let a = state.math_a.parse::<f64>().unwrap_or(-10.0);
+            let b = state.math_b.parse::<f64>().unwrap_or(10.0);
+            if b <= a {
+                "b must be greater than a".into()
+            } else {
+                let roots = find_roots(&expr, a, b);
+                if roots.is_empty() {
+                    format!("No roots found in [{a}, {b}]")
+                } else {
+                    format!(
+                        "Roots in [{a}, {b}]: {}",
+                        roots
+                            .iter()
+                            .map(|root| math_number(*root))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                }
+            }
+        }
+        Err(error) => error,
+    };
+    state.math_result = result;
+    ui.set_math_result(state.math_result.clone().into());
+}
+
 fn outline_rows(document: &CanvasDocument) -> Vec<OutlineRow> {
     let mut rows = Vec::new();
     for item in document.paragraphs_sorted() {
@@ -2981,6 +3135,84 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
         move || {
             let Some(ui) = weak.upgrade() else { return };
             markup_cancel(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_open_math_tools({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let guard = state.borrow();
+            ui.set_math_expression(guard.math_expression.clone().into());
+            ui.set_math_x(guard.math_x.clone().into());
+            ui.set_math_a(guard.math_a.clone().into());
+            ui.set_math_b(guard.math_b.clone().into());
+            ui.set_math_result(guard.math_result.clone().into());
+            ui.set_show_math_tools(true);
+        }
+    });
+    ui.on_close_math_tools({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_math_tools(false);
+            }
+        }
+    });
+    ui.on_math_expression_edited({
+        let state = state.clone();
+        move |text| {
+            state.borrow_mut().math_expression = text.to_string();
+        }
+    });
+    ui.on_math_x_edited({
+        let state = state.clone();
+        move |text| {
+            state.borrow_mut().math_x = text.to_string();
+        }
+    });
+    ui.on_math_a_edited({
+        let state = state.clone();
+        move |text| {
+            state.borrow_mut().math_a = text.to_string();
+        }
+    });
+    ui.on_math_b_edited({
+        let state = state.clone();
+        move |text| {
+            state.borrow_mut().math_b = text.to_string();
+        }
+    });
+    ui.on_math_evaluate({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            math_evaluate(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_math_derivative({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            math_derivative(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_math_integral({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            math_integral(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_math_roots({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            math_roots(&ui, &mut state.borrow_mut());
         }
     });
     ui.on_zoom_in({
@@ -3624,6 +3856,17 @@ mod tests {
         let edited = vault_signature(&folder);
         assert_ne!(created, edited);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn numeric_math_helpers_agree_with_known_values() {
+        let expr = CompiledExpr::parse("x^2").unwrap();
+        assert!((eval_at(&expr, 3.0) - 9.0).abs() < 1e-9);
+        assert!((derivative_at(&expr, 3.0) - 6.0).abs() < 1e-3);
+        assert!((simpson(&expr, 0.0, 1.0) - 1.0 / 3.0).abs() < 1e-6);
+        let roots = find_roots(&expr, -2.0, 2.0);
+        assert_eq!(roots.len(), 1);
+        assert!(roots[0].abs() < 1e-6);
     }
 
     #[test]
