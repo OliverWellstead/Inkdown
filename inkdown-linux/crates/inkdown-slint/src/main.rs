@@ -8,7 +8,7 @@ slint::include_modules!();
 
 mod render;
 
-use inkdown_core::markdown::{self, Block};
+use inkdown_core::markdown::{self, Alignment, Block};
 use inkdown_core::math::CompiledExpr;
 use inkdown_core::models::{CanvasDocument, CanvasItem, CanvasPageSize, ImageData, ItemKind};
 use inkdown_core::note_graph;
@@ -43,6 +43,14 @@ struct SessionState {
 enum MarkupTarget {
     CanvasImage(Uuid),
     ParagraphImage { paragraph: Uuid, source: String },
+}
+
+struct TableDraft {
+    paragraph: Uuid,
+    raw: String,
+    headers: Vec<String>,
+    rows: Vec<Vec<String>>,
+    alignments: Vec<Alignment>,
 }
 
 struct MarkupState {
@@ -111,6 +119,7 @@ struct AppState {
     browser_mode: String,
     browser_dir: PathBuf,
     browser_entries: Vec<(String, PathBuf, bool)>,
+    table_draft: Option<TableDraft>,
 }
 
 const CANVAS_WIDTH: f64 = 788.0;
@@ -262,6 +271,7 @@ impl AppState {
             browser_mode: String::new(),
             browser_dir: PathBuf::new(),
             browser_entries: Vec::new(),
+            table_draft: None,
         }
     }
 
@@ -562,6 +572,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     task_index: -1,
                     checked: false,
                     image_source: "".into(),
+                    table: false,
                 }),
                 Block::Paragraph(text) => rows.push(RenderRow {
                     kind: "text".into(),
@@ -574,6 +585,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     task_index: -1,
                     checked: false,
                     image_source: "".into(),
+                    table: false,
                 }),
                 Block::BulletList(items) => {
                     for item in items {
@@ -595,6 +607,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                             task_index: -1,
                             checked: false,
                             image_source: "".into(),
+                            table: false,
                         });
                         if let Some(is_checked) = checked {
                             if let Some(row) = rows.last_mut() {
@@ -629,6 +642,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                             task_index: -1,
                             checked: false,
                             image_source: "".into(),
+                            table: false,
                         });
                         if let Some(is_checked) = checked {
                             if let Some(row) = rows.last_mut() {
@@ -650,6 +664,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     task_index: -1,
                     checked: false,
                     image_source: "".into(),
+                    table: false,
                 }),
                 Block::Callout {
                     kind, title, text, ..
@@ -674,6 +689,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     task_index: -1,
                     checked: false,
                     image_source: "".into(),
+                    table: false,
                 }),
                 Block::Code { language, content } => rows.push(RenderRow {
                     kind: "code".into(),
@@ -692,6 +708,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     task_index: -1,
                     checked: false,
                     image_source: "".into(),
+                    table: false,
                 }),
                 Block::Rule => rows.push(RenderRow {
                     kind: "text".into(),
@@ -704,6 +721,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     task_index: -1,
                     checked: false,
                     image_source: "".into(),
+                    table: false,
                 }),
                 Block::Math(text) => rows.push(RenderRow {
                     kind: "math".into(),
@@ -716,6 +734,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     task_index: -1,
                     checked: false,
                     image_source: "".into(),
+                    table: false,
                 }),
                 Block::Table {
                     headers,
@@ -767,6 +786,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                         task_index: -1,
                         checked: false,
                         image_source: "".into(),
+                        table: true,
                     });
                     rows.push(RenderRow {
                         kind: "table".into(),
@@ -784,6 +804,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                         task_index: -1,
                         checked: false,
                         image_source: "".into(),
+                        table: false,
                     });
                     for row in table_rows {
                         let cells: Vec<String> =
@@ -799,6 +820,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                             task_index: -1,
                             checked: false,
                             image_source: "".into(),
+                            table: false,
                         });
                     }
                 }
@@ -815,6 +837,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                         task_index: -1,
                         checked: false,
                         image_source: source.into(),
+                        table: false,
                     });
                 }
                 Block::Embed(source) => rows.push(RenderRow {
@@ -828,6 +851,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     task_index: -1,
                     checked: false,
                     image_source: "".into(),
+                    table: false,
                 }),
                 Block::Mermaid(source) => rows.push(RenderRow {
                     kind: "code".into(),
@@ -840,6 +864,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     task_index: -1,
                     checked: false,
                     image_source: "".into(),
+                    table: false,
                 }),
                 Block::Html(source) => rows.push(RenderRow {
                     kind: "code".into(),
@@ -852,6 +877,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     task_index: -1,
                     checked: false,
                     image_source: "".into(),
+                    table: false,
                 }),
                 Block::Footnote { id, text } => rows.push(RenderRow {
                     kind: "text".into(),
@@ -864,6 +890,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                     task_index: -1,
                     checked: false,
                     image_source: "".into(),
+                    table: false,
                 }),
             }
         }
@@ -879,6 +906,7 @@ fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderR
                 task_index: -1,
                 checked: false,
                 image_source: "".into(),
+                table: false,
             });
         }
         for (offset, row) in rows[start..].iter_mut().enumerate() {
@@ -2624,6 +2652,188 @@ fn browser_type_path(ui: &AppWindow, state: &mut AppState) {
     ui.set_show_path_prompt(true);
 }
 
+fn split_cells(text: &str) -> Vec<String> {
+    text.split('|')
+        .map(|cell| cell.trim().to_string())
+        .collect()
+}
+
+fn resize_cells(mut cells: Vec<String>, columns: usize) -> Vec<String> {
+    cells.truncate(columns);
+    while cells.len() < columns {
+        cells.push(String::new());
+    }
+    cells
+}
+
+fn refresh_table(ui: &AppWindow, state: &AppState) {
+    let Some(draft) = state.table_draft.as_ref() else {
+        return;
+    };
+    let rows: Vec<TableRowRow> = draft
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| TableRowRow {
+            index: index as i32,
+            text: row.join(" | ").into(),
+        })
+        .collect();
+    ui.set_table_rows(ModelRc::new(VecModel::from(rows)));
+    ui.set_table_header(draft.headers.join(" | ").into());
+    ui.set_table_info(format!("{} columns, {} rows", draft.headers.len(), draft.rows.len()).into());
+}
+
+fn open_table_editor(ui: &AppWindow, state: &mut AppState, paragraph: Uuid) {
+    let Some(active) = state.active else { return };
+    let draft = {
+        let Some(note) = state.note_by_id(active) else {
+            return;
+        };
+        let Some(item) = note.document.item(paragraph) else {
+            return;
+        };
+        let Some(data) = item.paragraph_data() else {
+            return;
+        };
+        markdown::parse(&data.markdown)
+            .into_iter()
+            .find_map(|block| match block {
+                Block::Table {
+                    headers,
+                    alignments,
+                    rows,
+                    raw,
+                } => Some(TableDraft {
+                    paragraph,
+                    raw,
+                    headers,
+                    rows,
+                    alignments,
+                }),
+                _ => None,
+            })
+    };
+    let Some(draft) = draft else { return };
+    state.table_draft = Some(draft);
+    refresh_table(ui, state);
+    ui.set_show_table_editor(true);
+}
+
+fn table_header_edited(ui: &AppWindow, state: &mut AppState, text: &str) {
+    let Some(draft) = state.table_draft.as_mut() else {
+        return;
+    };
+    draft.headers = split_cells(text);
+    while draft.alignments.len() < draft.headers.len() {
+        draft.alignments.push(Alignment::Left);
+    }
+    draft.alignments.truncate(draft.headers.len());
+    let columns = draft.headers.len();
+    for row in &mut draft.rows {
+        *row = resize_cells(row.clone(), columns);
+    }
+    refresh_table(ui, state);
+}
+
+fn table_row_edited(ui: &AppWindow, state: &mut AppState, index: i32, text: &str) {
+    let Some(draft) = state.table_draft.as_mut() else {
+        return;
+    };
+    let columns = draft.headers.len();
+    if let Some(row) = draft.rows.get_mut(index.max(0) as usize) {
+        *row = resize_cells(split_cells(text), columns);
+    }
+    refresh_table(ui, state);
+}
+
+fn table_add_row(ui: &AppWindow, state: &mut AppState) {
+    let Some(draft) = state.table_draft.as_mut() else {
+        return;
+    };
+    let columns = draft.headers.len();
+    draft.rows.push(vec![String::new(); columns]);
+    refresh_table(ui, state);
+}
+
+fn table_remove_row(ui: &AppWindow, state: &mut AppState) {
+    let Some(draft) = state.table_draft.as_mut() else {
+        return;
+    };
+    draft.rows.pop();
+    refresh_table(ui, state);
+}
+
+fn table_add_column(ui: &AppWindow, state: &mut AppState) {
+    let Some(draft) = state.table_draft.as_mut() else {
+        return;
+    };
+    draft.headers.push(String::new());
+    draft.alignments.push(Alignment::Left);
+    for row in &mut draft.rows {
+        row.push(String::new());
+    }
+    refresh_table(ui, state);
+}
+
+fn table_remove_column(ui: &AppWindow, state: &mut AppState) {
+    let Some(draft) = state.table_draft.as_mut() else {
+        return;
+    };
+    if draft.headers.len() <= 1 {
+        return;
+    }
+    draft.headers.pop();
+    draft.alignments.pop();
+    for row in &mut draft.rows {
+        row.pop();
+    }
+    refresh_table(ui, state);
+}
+
+fn table_markdown(headers: &[String], alignments: &[Alignment], rows: &[Vec<String>]) -> String {
+    let mut table = String::new();
+    table.push_str("| ");
+    table.push_str(&headers.join(" | "));
+    table.push_str(" |\n| ");
+    table.push_str(
+        &alignments
+            .iter()
+            .map(|alignment| match alignment {
+                Alignment::Left => "---",
+                Alignment::Center => ":---:",
+                Alignment::Right => "---:",
+            })
+            .collect::<Vec<_>>()
+            .join(" | "),
+    );
+    table.push_str(" |\n");
+    for row in rows {
+        table.push_str("| ");
+        table.push_str(&row.join(" | "));
+        table.push_str(" |\n");
+    }
+    table.trim_end().to_string()
+}
+
+fn table_save(ui: &AppWindow, state: &mut AppState) {
+    let Some(draft) = state.table_draft.take() else {
+        return;
+    };
+    let Some(active) = state.active else { return };
+    let table = table_markdown(&draft.headers, &draft.alignments, &draft.rows);
+    if let Some(note) = state.note_by_id_mut(active) {
+        if let Some(item) = note.document.item_mut(draft.paragraph) {
+            if let Some(data) = item.paragraph_data_mut() {
+                data.markdown = data.markdown.replace(&draft.raw, &table);
+            }
+        }
+    }
+    state.mark_dirty(active);
+    ui.set_show_table_editor(false);
+    refresh_editor(ui, state);
+}
+
 fn outline_rows(document: &CanvasDocument) -> Vec<OutlineRow> {
     let mut rows = Vec::new();
     for item in document.paragraphs_sorted() {
@@ -3340,6 +3550,79 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
             math_roots(&ui, &mut state.borrow_mut());
         }
     });
+    ui.on_edit_table({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Ok(id) = Uuid::parse_str(&id) else { return };
+            open_table_editor(&ui, &mut state.borrow_mut(), id);
+        }
+    });
+    ui.on_close_table_editor({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_table_editor(false);
+            }
+        }
+    });
+    ui.on_table_header_edited({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |text| {
+            let Some(ui) = weak.upgrade() else { return };
+            table_header_edited(&ui, &mut state.borrow_mut(), text.as_str());
+        }
+    });
+    ui.on_table_row_edited({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |index, text| {
+            let Some(ui) = weak.upgrade() else { return };
+            table_row_edited(&ui, &mut state.borrow_mut(), index, text.as_str());
+        }
+    });
+    ui.on_table_add_row({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            table_add_row(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_table_remove_row({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            table_remove_row(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_table_add_column({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            table_add_column(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_table_remove_column({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            table_remove_column(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_table_save({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            table_save(&ui, &mut state.borrow_mut());
+        }
+    });
     ui.on_zoom_in({
         let state = state.clone();
         let weak = weak.clone();
@@ -4028,6 +4311,34 @@ mod tests {
         let edited = vault_signature(&folder);
         assert_ne!(created, edited);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn table_cells_split_resize_and_rebuild() {
+        assert_eq!(split_cells("a | b | c"), vec!["a", "b", "c"]);
+        assert_eq!(resize_cells(vec!["a".into()], 3), vec!["a", "", ""]);
+        assert_eq!(
+            resize_cells(vec!["a".into(), "b".into(), "c".into()], 2),
+            vec!["a", "b"]
+        );
+        let markdown = table_markdown(
+            &["Left".into(), "Right".into()],
+            &[Alignment::Left, Alignment::Right],
+            &[vec!["1".into(), "2".into()]],
+        );
+        let parsed = markdown::parse(&markdown);
+        let Block::Table {
+            headers,
+            alignments,
+            rows,
+            ..
+        } = &parsed[0]
+        else {
+            panic!("expected a table");
+        };
+        assert_eq!(headers, &vec!["Left".to_string(), "Right".to_string()]);
+        assert_eq!(alignments, &vec![Alignment::Left, Alignment::Right]);
+        assert_eq!(rows, &vec![vec!["1".to_string(), "2".to_string()]]);
     }
 
     #[test]
