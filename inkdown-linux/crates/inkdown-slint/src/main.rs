@@ -10,7 +10,10 @@ mod render;
 
 use inkdown_core::markdown::{self, Alignment, Block};
 use inkdown_core::math::CompiledExpr;
-use inkdown_core::models::{CanvasDocument, CanvasItem, CanvasPageSize, ImageData, ItemKind};
+use inkdown_core::models::{
+    CanvasDocument, CanvasItem, CanvasPageSize, ChartData, ChartKind, GraphData, ImageData,
+    ItemKind,
+};
 use inkdown_core::note_graph;
 use inkdown_core::repository::{NotesRepository, StoredDocument};
 use inkdown_core::search::{self, SearchHit};
@@ -4270,11 +4273,237 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
     });
 }
 
-fn main() -> Result<(), slint::PlatformError> {
+/// Dev aid used by the screenshot pass: `INKDOWN_SCREENSHOT_VIEW=<view>`
+/// opens one interface state with representative data before the event loop.
+fn apply_screenshot_view(ui: &AppWindow, state: &Rc<RefCell<AppState>>) {
+    let Ok(view) = std::env::var("INKDOWN_SCREENSHOT_VIEW") else {
+        return;
+    };
+    let mut state = state.borrow_mut();
+    match view.as_str() {
+        "edit" => {
+            state.preview = false;
+            refresh_editor(ui, &state);
+        }
+        "dark" => {
+            state.dark = true;
+            refresh_all(ui, &state);
+        }
+        "search" => {
+            state.search_text = "Welcome".into();
+            run_search(&mut state);
+            refresh_search(ui, &state);
+            ui.set_search_text(state.search_text.clone().into());
+            ui.set_show_search(true);
+        }
+        "outline" => open_outline(ui, &state),
+        "backlinks" => {
+            let target = state.active;
+            if let Some(active) = target {
+                if let Some(note) = state.note_by_id(active) {
+                    let mut linked = CanvasDocument::blank();
+                    linked.title = "A note linking back".into();
+                    linked.items[0].paragraph_data_mut().unwrap().markdown =
+                        format!("See [[{}]] for the welcome tour.", note.document.title);
+                    let _ = state.repo.save(&linked, None, "");
+                    reload_notes(&mut state);
+                }
+            }
+            state.active = target;
+            open_backlinks(ui, &state);
+        }
+        "graph" => open_note_graph(ui, &state),
+        "settings" => {
+            refresh_settings(ui, &state);
+            ui.set_show_settings(true);
+        }
+        "properties" => open_properties(ui, &mut state),
+        "templates" => {
+            if let Some(active) = state.active {
+                if let Some(note) = state.note_by_id(active) {
+                    let _ = state.repo.save_template(&note.document, "Math note");
+                }
+            }
+            open_templates(ui, &mut state);
+        }
+        "trash" => {
+            let mut document = state
+                .active_note()
+                .map(|note| note.document.clone())
+                .unwrap_or_else(CanvasDocument::blank);
+            document.id = inkdown_core::models::new_id();
+            document.title = "Old draft".into();
+            if let Ok(url) = state.repo.save(&document, None, "") {
+                let _ = state.repo.delete(&url);
+            }
+            open_trash(ui, &mut state);
+        }
+        "versions" => {
+            if let Some(active) = state.active {
+                if let Some(note) = state.note_by_id(active) {
+                    let store = VersionStore::new(state.repo.versions_dir());
+                    let _ = store.capture(&note.document, Some("Before rewrite"));
+                }
+            }
+            open_versions(ui, &mut state);
+        }
+        "canvas" => {
+            if let Some(active) = state.active {
+                if let Some(note) = state.note_by_id_mut(active) {
+                    note.document.items.push(CanvasItem::chart(
+                        ChartData::starter(ChartKind::Bar),
+                        80.0,
+                        300.0,
+                        360.0,
+                        220.0,
+                    ));
+                    note.document.items.push(CanvasItem::graph(
+                        GraphData::default(),
+                        80.0,
+                        560.0,
+                        360.0,
+                        220.0,
+                    ));
+                }
+            }
+            open_canvas(ui, &mut state);
+        }
+        "math" => {
+            state.math_expression = "x^2 + sin(x)".into();
+            state.math_a = "0".into();
+            state.math_b = "3".into();
+            math_integral(ui, &mut state);
+            ui.set_math_expression(state.math_expression.clone().into());
+            ui.set_math_x(state.math_x.clone().into());
+            ui.set_math_a(state.math_a.clone().into());
+            ui.set_math_b(state.math_b.clone().into());
+            ui.set_math_result(state.math_result.clone().into());
+            ui.set_show_math_tools(true);
+        }
+        "browser" => {
+            let start = state.repo.folder.clone();
+            open_browser(
+                ui,
+                &mut state,
+                "import",
+                start,
+                "Import a Markdown file",
+                false,
+            );
+        }
+        "table" => {
+            let paragraph = state.active_note().and_then(|note| {
+                note.document
+                    .items
+                    .iter()
+                    .find(|item| {
+                        item.paragraph_data()
+                            .is_some_and(|data| data.markdown.contains("| Quantity"))
+                    })
+                    .map(|item| item.id)
+            });
+            if let Some(paragraph) = paragraph {
+                open_table_editor(ui, &mut state, paragraph);
+            }
+        }
+        "delete" => delete_note(ui, &mut state),
+        "path" => {
+            ui.set_path_mode("import".into());
+            ui.set_path_prompt_title("Import a Markdown file".into());
+            ui.set_path_value(state.repo.folder.display().to_string().into());
+            ui.set_show_path_prompt(true);
+        }
+        "markup" => {
+            let mut bytes = Vec::new();
+            let mut source = image::RgbaImage::new(360, 220);
+            for (x, y, pixel) in source.enumerate_pixels_mut() {
+                *pixel = image::Rgba([(x * 255 / 360) as u8, (y * 200 / 220) as u8, 140, 255]);
+            }
+            let mut cursor = std::io::Cursor::new(&mut bytes);
+            let _ = image::DynamicImage::ImageRgba8(source)
+                .write_to(&mut cursor, image::ImageFormat::Png);
+            let stored = state
+                .repo
+                .save_image("screenshot-markup.png", &bytes)
+                .unwrap_or_default();
+            let mut target = None;
+            if let Some(active) = state.active {
+                if let Some(note) = state.note_by_id_mut(active) {
+                    let item = CanvasItem::image(
+                        ImageData {
+                            file_name: stored,
+                            alt_text: "Sample image".into(),
+                        },
+                        100.0,
+                        300.0,
+                        360.0,
+                        220.0,
+                    );
+                    target = Some(item.id);
+                    note.document.items.push(item);
+                }
+            }
+            state.canvas_selected = target;
+            open_markup_canvas(ui, &mut state);
+        }
+        _ => {}
+    }
+}
+
+/// Renders one interface view offscreen with the software renderer. No window
+/// or display is involved; `INKDOWN_SCREENSHOT_OUT` names the PNG to write.
+fn headless_screenshot() -> Result<(), slint::PlatformError> {
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    use slint::platform::{Platform, WindowAdapter};
+
+    struct HeadlessPlatform(Rc<MinimalSoftwareWindow>);
+    impl Platform for HeadlessPlatform {
+        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+            Ok(self.0.clone())
+        }
+    }
+
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(HeadlessPlatform(window.clone())))
+        .map_err(|error| slint::PlatformError::Other(error.to_string()))?;
     let ui = AppWindow::new()?;
     let state = Rc::new(RefCell::new(AppState::new()));
     wire(&ui, state.clone());
     refresh_all(&ui, &state.borrow());
+    apply_screenshot_view(&ui, &state);
+
+    let width = 1220u32;
+    let height = 860u32;
+    window.set_size(slint::WindowSize::Physical(slint::PhysicalSize::new(
+        width, height,
+    )));
+    window.request_redraw();
+    let mut buffer = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(width, height);
+    window.draw_if_needed(|renderer| {
+        renderer.render(buffer.make_mut_slice(), width as usize);
+    });
+    let output =
+        std::env::var("INKDOWN_SCREENSHOT_OUT").unwrap_or_else(|_| "screenshot.png".into());
+    image::save_buffer(
+        &output,
+        buffer.as_bytes(),
+        width,
+        height,
+        image::ColorType::Rgb8,
+    )
+    .map_err(|error| slint::PlatformError::Other(error.to_string()))?;
+    Ok(())
+}
+
+fn main() -> Result<(), slint::PlatformError> {
+    if std::env::var_os("INKDOWN_HEADLESS").is_some() {
+        return headless_screenshot();
+    }
+    let ui = AppWindow::new()?;
+    let state = Rc::new(RefCell::new(AppState::new()));
+    wire(&ui, state.clone());
+    refresh_all(&ui, &state.borrow());
+    apply_screenshot_view(&ui, &state);
 
     let timer = slint::Timer::default();
     {
