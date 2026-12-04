@@ -596,6 +596,10 @@ were withdrawn.
   chrome toolbar and sidebar, a note list, a centred paper page on a grey
   canvas, serif prose, green accents, compact text tools, matching light and
   dark palettes, and Inkdown-styled task checkboxes.
+- Slint edition: a development-only headless screenshot mode
+  (`INKDOWN_HEADLESS`, `INKDOWN_SCREENSHOT_VIEW`, `INKDOWN_SCREENSHOT_OUT`)
+  renders any view with the software renderer and writes a PNG without a
+  display.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard
