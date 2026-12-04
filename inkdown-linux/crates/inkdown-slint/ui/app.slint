@@ -3,13 +3,13 @@ import { CheckBox, ScrollView } from "std-widgets.slint";
 export global Palette {
     in-out property <bool> dark: false;
     out property <color> page: dark ? #000000 : #ffffff;
-    out property <color> canvas: dark ? #1a1a1a : #e9e9eb;
-    out property <color> chrome: dark ? #1f1f1f : #f4f4f5;
-    out property <color> sidebar: dark ? #1b1b1b : #f0f0f1;
-    out property <color> panel: dark ? #151515 : #ffffff;
+    out property <color> canvas: dark ? #202020 : #e9e9eb;
+    out property <color> chrome: dark ? #1c1c1c : #f4f4f5;
+    out property <color> sidebar: dark ? #181818 : #f0f0f1;
+    out property <color> panel: dark ? #111111 : #ffffff;
     out property <color> field: dark ? #101010 : #ffffff;
     out property <color> hover: dark ? #2a2a2a : #e7e7e9;
-    out property <color> selected: dark ? #2f3a33 : #dfe9e2;
+    out property <color> selected: dark ? #35443a : #dfe9e2;
     out property <color> hairline: dark ? #3c4043 : #dadce0;
     out property <color> ink: dark ? #f2f2f2 : #111111;
     out property <color> secondary: dark ? #a8adb3 : #5f6368;
@@ -24,17 +24,18 @@ component ToolButton inherits Rectangle {
     in property <string> text;
     in property <bool> active: false;
     in property <bool> enabled: true;
+    in property <bool> danger: false;
     callback clicked();
 
-    height: 24px;
+    height: 26px;
     min-width: label.preferred-width + 16px;
     border-radius: 5px;
-    background: !enabled ? transparent : (active ? Palette.accent-soft : (touch.has-hover ? Palette.hover : transparent));
+    background: !enabled ? transparent : (active ? Palette.accent : (touch.has-hover ? Palette.hover : transparent));
 
     label := Text {
         text: root.text;
-        font-size: 11px;
-        color: !root.enabled ? Palette.faint : (root.active ? Palette.accent : Palette.secondary);
+        font-size: 12px;
+        color: !root.enabled ? Palette.faint : (root.active ? #ffffff : (root.danger ? Palette.danger : Palette.secondary));
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -47,23 +48,26 @@ component ToolButton inherits Rectangle {
 component InkButton inherits Rectangle {
     in property <string> text;
     in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
     callback clicked();
 
     height: 26px;
     min-width: label.preferred-width + 20px;
     border-radius: 5px;
     border-width: root.primary ? 0 : 1px;
-    border-color: Palette.hairline;
-    background: root.primary ? Palette.accent : (touch.has-hover ? Palette.hover : Palette.chrome);
+    border-color: root.danger ? Palette.danger : Palette.hairline;
+    background: !root.enabled ? Palette.chrome : (root.primary ? (root.danger ? Palette.danger : Palette.accent) : (touch.has-hover ? Palette.hover : Palette.chrome));
 
     label := Text {
         text: root.text;
         font-size: 11px;
-        color: root.primary ? #ffffff : Palette.ink;
+        color: !root.enabled ? Palette.faint : (root.primary ? #ffffff : (root.danger ? Palette.danger : Palette.ink));
         horizontal-alignment: center;
         vertical-alignment: center;
     }
     touch := TouchArea {
+        enabled: root.enabled;
         clicked => { root.clicked(); }
     }
 }
@@ -82,6 +86,7 @@ component InkLineEdit inherits Rectangle {
 
     in property <length> editor-height: 28px;
     height: editor-height;
+    clip: true;
     border-radius: 5px;
     background: root.flat ? transparent : Palette.field;
     border-width: root.flat ? 0 : 1px;
@@ -125,6 +130,7 @@ component InkTextEdit inherits Rectangle {
     callback edited(string);
 
     height: editor-height;
+    clip: true;
     border-radius: 5px;
     background: Palette.field;
     border-width: 1px;
@@ -180,6 +186,12 @@ component SectionLabel inherits Text {
     height: 22px;
 }
 
+component Divider inherits Rectangle {
+    width: 1px;
+    height: 14px;
+    background: Palette.hairline;
+}
+
 export struct NoteRow {
     id: string,
     title: string,
@@ -226,11 +238,26 @@ export struct RenderRow {
     checked: bool,
     image-source: string,
     table: bool,
+    cell0: string,
+    cell1: string,
+    cell2: string,
+    cell3: string,
+    cell4: string,
+    cell5: string,
+    columns: int,
+    header: bool,
 }
 
 export struct TableRowRow {
     index: int,
-    text: string,
+    header: bool,
+    cell0: string,
+    cell1: string,
+    cell2: string,
+    cell3: string,
+    cell4: string,
+    cell5: string,
+    columns: int,
 }
 
 export struct TabRow {
@@ -346,6 +373,22 @@ component CanvasItemView inherits Rectangle {
         x: 3px;
         y: 2px;
     }
+    if item.has-image : Rectangle {
+        x: 0;
+        y: parent.height - 14px;
+        width: parent.width;
+        height: 14px;
+        background: #00000055;
+        Text {
+            text: item.kind + " · " + item.label;
+            font-size: 8px;
+            color: #ffffff;
+            x: 4px;
+            width: parent.width - 8px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
 
     move-touch := TouchArea {
         moved => {
@@ -410,9 +453,9 @@ component BodyText inherits Text {
 
     text: entry.text;
     wrap: word-wrap;
-    font-size: ((entry.kind == "heading" ? (entry.level <= 1 ? 25px : (entry.level == 2 ? 21px : 17px)) : (entry.kind == "code" ? 12px : (entry.kind == "table" ? 12px : (entry.kind == "math" ? 18px : 15px)))) + (reading-aid == 2 ? 2px : (reading-aid == 1 ? 1px : 0px))) * zoom;
+    font-size: ((entry.kind == "heading" ? (entry.level <= 1 ? 28px : (entry.level == 2 ? 22px : 18px)) : (entry.kind == "code" ? 12px : (entry.kind == "table" ? 12px : (entry.kind == "math" ? 19px : 15px)))) + (reading-aid == 2 ? 2px : (reading-aid == 1 ? 1px : 0px))) * zoom;
     font-weight: entry.kind == "heading" ? 700 : (entry.kind == "quote" || entry.kind == "callout" ? 500 : 400);
-    font-family: entry.kind == "math" ? "serif" : (entry.kind == "code" || entry.kind == "table" ? "monospace" : "");
+    font-family: entry.kind == "code" || entry.kind == "table" ? "monospace" : "serif";
     horizontal-alignment: entry.kind == "math" ? center : left;
     color: high-contrast ? (Palette.dark ? #ffffff : #000000) : (entry.kind == "quote" || entry.kind == "callout" ? Palette.secondary : (entry.kind == "code" ? Palette.accent : Palette.ink));
 }
@@ -453,7 +496,72 @@ component RenderLine inherits VerticalLayout {
             zoom: root.zoom;
         }
     }
-    if !entry.has-image && entry.task-index < 0 : BodyText {
+    if entry.kind == "table-row" : Rectangle {
+        height: 26px;
+        background: entry.header ? Palette.chrome : transparent;
+        border-width: 1px;
+        border-color: Palette.hairline;
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 8px;
+            if entry.columns > 0 : Text {
+                text: entry.cell0;
+                horizontal-stretch: 1;
+                font-size: 11px;
+                font-weight: entry.header ? 700 : 400;
+                color: entry.header ? Palette.ink : Palette.secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if entry.columns > 1 : Text {
+                text: entry.cell1;
+                horizontal-stretch: 1;
+                font-size: 11px;
+                font-weight: entry.header ? 700 : 400;
+                color: entry.header ? Palette.ink : Palette.secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if entry.columns > 2 : Text {
+                text: entry.cell2;
+                horizontal-stretch: 1;
+                font-size: 11px;
+                font-weight: entry.header ? 700 : 400;
+                color: entry.header ? Palette.ink : Palette.secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if entry.columns > 3 : Text {
+                text: entry.cell3;
+                horizontal-stretch: 1;
+                font-size: 11px;
+                font-weight: entry.header ? 700 : 400;
+                color: entry.header ? Palette.ink : Palette.secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if entry.columns > 4 : Text {
+                text: entry.cell4;
+                horizontal-stretch: 1;
+                font-size: 11px;
+                font-weight: entry.header ? 700 : 400;
+                color: entry.header ? Palette.ink : Palette.secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if entry.columns > 5 : Text {
+                text: entry.cell5;
+                horizontal-stretch: 1;
+                font-size: 11px;
+                font-weight: entry.header ? 700 : 400;
+                color: entry.header ? Palette.ink : Palette.secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+    if !entry.has-image && entry.task-index < 0 && entry.kind != "table-row" : BodyText {
         entry: entry;
         reading-aid: root.reading-aid;
         high-contrast: root.high-contrast;
@@ -544,13 +652,13 @@ component NoteEntry inherits Rectangle {
             spacing: 6px;
             Text {
                 text: root.note.folder;
-                font-size: 9px;
+                font-size: 10px;
                 color: Palette.secondary;
                 overflow: elide;
             }
             Text {
                 text: root.note.updated;
-                font-size: 9px;
+                font-size: 10px;
                 color: Palette.faint;
                 horizontal-alignment: right;
             }
@@ -632,6 +740,7 @@ export component AppWindow inherits Window {
     in-out property <string> active-folder;
     in-out property <string> search-query;
     in-out property <string> status;
+    in-out property <string> save-state;
     in-out property <bool> active-favorite: false;
     in-out property <bool> active-pinned: false;
     in-out property <string> filter-label: "All notes";
@@ -650,6 +759,7 @@ export component AppWindow inherits Window {
     in-out property <[SearchRow]> search-rows;
     in-out property <bool> show-search: false;
     in-out property <string> search-text;
+    in-out property <string> search-info;
     in-out property <string> replace-text;
     in-out property <[OutlineRow]> outline-rows;
     in-out property <bool> show-outline: false;
@@ -667,6 +777,7 @@ export component AppWindow inherits Window {
     in-out property <string> property-page-size: "A4";
     in-out property <[GraphNodeRow]> graph-nodes;
     in-out property <string> graph-edges;
+    in-out property <string> graph-info;
     in-out property <bool> show-note-graph: false;
     in-out property <[TemplateRow]> template-rows;
     in-out property <bool> show-templates: false;
@@ -678,6 +789,9 @@ export component AppWindow inherits Window {
     in-out property <string> canvas-info;
     in-out property <string> canvas-property-label;
     in-out property <string> canvas-property-value;
+    in-out property <string> canvas-grid;
+    in-out property <bool> canvas-can-undo;
+    in-out property <bool> canvas-can-redo;
     in-out property <image> markup-image;
     in-out property <string> markup-title;
     in-out property <bool> show-markup: false;
@@ -691,10 +805,12 @@ export component AppWindow inherits Window {
     in-out property <string> math-a;
     in-out property <string> math-b;
     in-out property <string> math-result;
+    in-out property <string> math-operation;
     in-out property <[BrowserEntryRow]> browser-entries;
     in-out property <bool> show-browser: false;
     in-out property <string> browser-dir;
     in-out property <string> browser-title;
+    in-out property <string> browser-selected;
     in-out property <bool> browser-folder-mode: false;
     in-out property <[TableRowRow]> table-rows;
     in-out property <bool> show-table-editor: false;
@@ -825,10 +941,14 @@ export component AppWindow inherits Window {
     callback browser-use-folder();
     callback browser-cancel();
     callback browser-type-path();
+    callback browser-select(string);
+    callback browser-open-selected();
     callback edit-table(string);
     callback close-table-editor();
     callback table-header-edited(string);
     callback table-row-edited(int, string);
+    callback table-cell-edited(int, int, string);
+    callback table-remove-row-at(int);
     callback table-add-row();
     callback table-remove-row();
     callback table-add-column();
@@ -903,6 +1023,13 @@ export component AppWindow inherits Window {
                         selected: root.filter-label == "#" + tag.tag;
                         clicked => { root.select-tag(tag.tag); }
                     }
+                    if root.tags.length == 0 : Text {
+                        text: "No tags yet";
+                        font-size: 10px;
+                        color: Palette.faint;
+                        height: 20px;
+                        vertical-alignment: center;
+                    }
 
                     Rectangle { vertical-stretch: 1; }
 
@@ -911,11 +1038,16 @@ export component AppWindow inherits Window {
                         ToolButton { text: "Daily"; clicked => { root.daily-note(); } }
                         ToolButton { text: "Templates"; clicked => { root.open-templates(); } }
                         ToolButton { text: "Graph"; clicked => { root.open-note-graph(); } }
+                        Rectangle { horizontal-stretch: 1; }
                     }
                     HorizontalLayout {
                         spacing: 2px;
                         ToolButton { text: "Search"; clicked => { root.open-search(); } }
                         ToolButton { text: "Trash"; clicked => { root.open-trash(); } }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    HorizontalLayout {
+                        spacing: 2px;
                         ToolButton { text: "Settings"; clicked => { root.open-settings(); } }
                         ToolButton { text: "Vault"; clicked => { root.change-vault(); } }
                         Rectangle { horizontal-stretch: 1; }
@@ -970,9 +1102,9 @@ export component AppWindow inherits Window {
 
                 // Paper page
                 Rectangle {
-                    x: max(20px, (parent.width - self.width) / 2);
+                    x: max(32px, (parent.width - self.width) / 2);
                     y: 0;
-                    width: min(760px, parent.width - 40px);
+                    width: min(720px, parent.width - 64px);
                     height: parent.height;
                     background: Palette.page;
                     border-width: 1px;
@@ -1014,44 +1146,59 @@ export component AppWindow inherits Window {
                                 padding-bottom: 60px;
                                 spacing: 8px;
 
-                                InkLineEdit {
+                                if root.preview-mode : Text {
                                     text: root.active-title;
-                                    font-size: 29px;
+                                    font-size: 20px;
                                     font-family: "serif";
-                                    font-weight: 700;
-                                    foreground: Palette.ink;
-                                    editor-height: 42px;
+                                    font-weight: 600;
+                                    color: Palette.ink;
+                                    vertical-alignment: center;
+                                    height: 30px;
+                                    overflow: elide;
+                                }
+                                if !root.preview-mode : InkLineEdit {
+                                    text: root.active-title;
+                                    font-size: 18px;
+                                    font-family: "serif";
+                                    font-weight: 600;
+                                    foreground: Palette.secondary;
+                                    editor-height: 30px;
                                     flat: true;
                                     edited(text) => { root.title-edited(text); }
                                 }
 
                                 HorizontalLayout {
-                                    spacing: 6px;
+                                    spacing: 4px;
                                     Text {
                                         text: root.active-folder;
-                                        font-size: 10px;
-                                        color: Palette.faint;
+                                        font-size: 11px;
+                                        color: Palette.secondary;
                                         vertical-alignment: center;
+                                        width: 70px;
+                                        overflow: elide;
                                     }
-                                    Rectangle { horizontal-stretch: 1; }
-                                    ToolButton { text: root.preview-mode ? "Edit" : "Read"; active: root.preview-mode; clicked => { root.toggle-preview(); } }
-                                    ToolButton { text: root.active-favorite ? "Starred" : "Star"; active: root.active-favorite; clicked => { root.toggle-favorite(); } }
-                                    ToolButton { text: root.active-pinned ? "Pinned" : "Pin"; active: root.active-pinned; clicked => { root.toggle-pin(); } }
+                                    Divider {}
+                                    ToolButton { text: "Read"; active: root.preview-mode; clicked => { if !root.preview-mode { root.toggle-preview(); } } }
+                                    ToolButton { text: "Edit"; active: !root.preview-mode; clicked => { if root.preview-mode { root.toggle-preview(); } } }
+                                    Divider {}
+                                    ToolButton { text: "Star"; active: root.active-favorite; clicked => { root.toggle-favorite(); } }
+                                    ToolButton { text: "Pin"; active: root.active-pinned; clicked => { root.toggle-pin(); } }
                                     ToolButton { text: "Duplicate"; clicked => { root.duplicate-note(); } }
                                     ToolButton { text: "Versions"; clicked => { root.open-versions(); } }
                                     ToolButton { text: "Canvas"; clicked => { root.open-canvas(); } }
                                     ToolButton { text: "Math"; clicked => { root.open-math-tools(); } }
                                 }
                                 HorizontalLayout {
-                                    spacing: 6px;
+                                    spacing: 4px;
                                     ToolButton { text: "Properties"; clicked => { root.open-properties(); } }
                                     ToolButton { text: "Outline"; clicked => { root.open-outline(); } }
                                     ToolButton { text: "Links"; clicked => { root.open-backlinks(); } }
+                                    Divider {}
                                     ToolButton { text: "MD"; clicked => { root.export-markdown(); } }
                                     ToolButton { text: "HTML"; clicked => { root.export-html(); } }
                                     ToolButton { text: "PDF"; clicked => { root.export-pdf(); } }
                                     Rectangle { horizontal-stretch: 1; }
-                                    ToolButton { text: "Delete"; clicked => { root.delete-note(); } }
+                                    ToolButton { text: "Delete"; danger: true; clicked => { root.delete-note(); } }
                                 }
 
                                 Rectangle { height: 1px; background: Palette.hairline; }
@@ -1189,6 +1336,12 @@ export component AppWindow inherits Window {
                 padding-left: 10px;
                 padding-right: 10px;
                 Text {
+                    text: root.save-state;
+                    font-size: 10px;
+                    color: Palette.accent;
+                    vertical-alignment: center;
+                }
+                Text {
                     text: root.status;
                     font-size: 10px;
                     color: Palette.secondary;
@@ -1215,15 +1368,18 @@ export component AppWindow inherits Window {
         x: 0;
         y: 0;
         width: parent.width;
-        height: parent.height;
+        height: 340px;
         background: #00000066;
 
         Rectangle {
             width: 640px;
             height: 520px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
             border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
             background: root.dark ? #26241f : #fbf8f1;
             border-width: 1px;
             border-color: root.dark ? #3a3830 : #ddd6c6;
@@ -1242,49 +1398,39 @@ export component AppWindow inherits Window {
                     font-size: 10px;
                     color: root.dark ? #9b9688 : #6d685c;
                 }
-                HorizontalLayout {
-                    spacing: 6px;
-                    Text {
-                        text: "Header";
-                        font-size: 11px;
-                        color: root.dark ? #9b9688 : #6d685c;
-                        vertical-alignment: center;
-                        width: 50px;
-                    }
-                    InkLineEdit {
-                        text: root.table-header;
-                        edited(text) => { root.table-header-edited(text); }
-                    }
-                }
                 ScrollView {
                     VerticalLayout {
                         spacing: 3px;
                         for row in root.table-rows : HorizontalLayout {
-                            spacing: 6px;
+                            spacing: 4px;
                             Text {
-                                text: "\{row.index}";
+                                text: row.header ? "H" : "\{row.index}";
                                 font-size: 10px;
-                                color: root.dark ? #8f8a7c : #8a8578;
+                                font-weight: row.header ? 700 : 400;
+                                color: row.header ? Palette.accent : Palette.faint;
                                 vertical-alignment: center;
-                                width: 22px;
+                                width: 18px;
                             }
-                            InkLineEdit {
-                                text: row.text;
-                                edited(text) => { root.table-row-edited(row.index, text); }
-                            }
+                            if row.columns > 0 : InkLineEdit { text: row.cell0; edited(text) => { root.table-cell-edited(row.index, 0, text); } }
+                            if row.columns > 1 : InkLineEdit { text: row.cell1; edited(text) => { root.table-cell-edited(row.index, 1, text); } }
+                            if row.columns > 2 : InkLineEdit { text: row.cell2; edited(text) => { root.table-cell-edited(row.index, 2, text); } }
+                            if row.columns > 3 : InkLineEdit { text: row.cell3; edited(text) => { root.table-cell-edited(row.index, 3, text); } }
+                            if row.columns > 4 : InkLineEdit { text: row.cell4; edited(text) => { root.table-cell-edited(row.index, 4, text); } }
+                            if row.columns > 5 : InkLineEdit { text: row.cell5; edited(text) => { root.table-cell-edited(row.index, 5, text); } }
+                            InkButton { text: "x"; danger: true; enabled: !row.header; clicked => { root.table-remove-row-at(row.index); } }
                         }
                     }
                 }
                 HorizontalLayout {
                     spacing: 4px;
                     InkButton { text: "Add row"; clicked => { root.table-add-row(); } }
-                    InkButton { text: "Remove row"; clicked => { root.table-remove-row(); } }
+                    InkButton { text: "Remove row"; danger: true; clicked => { root.table-remove-row(); } }
                     InkButton { text: "Add column"; clicked => { root.table-add-column(); } }
-                    InkButton { text: "Remove column"; clicked => { root.table-remove-column(); } }
+                    InkButton { text: "Remove column"; danger: true; clicked => { root.table-remove-column(); } }
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    InkButton { text: "Save"; clicked => { root.table-save(); } }
+                    InkButton { text: "Save"; primary: true; clicked => { root.table-save(); } }
                     InkButton { text: "Cancel"; clicked => { root.close-table-editor(); } }
                 }
             }
@@ -1296,15 +1442,18 @@ export component AppWindow inherits Window {
         x: 0;
         y: 0;
         width: parent.width;
-        height: parent.height;
+        height: 380px;
         background: #00000066;
 
         Rectangle {
             width: 620px;
             height: 480px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
             border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
             background: root.dark ? #26241f : #fbf8f1;
             border-width: 1px;
             border-color: root.dark ? #3a3830 : #ddd6c6;
@@ -1334,28 +1483,35 @@ export component AppWindow inherits Window {
                             accessible-role: button;
                             accessible-label: (entry.is-dir ? "Folder " : "File ") + entry.name;
                             accessible-action-default => { root.browser-open(entry.path); }
-                            background: entry-touch.has-hover ? (root.dark ? #2c2a25 : #efeade) : transparent;
+                            background: entry.path == root.browser-selected ? Palette.selected : (entry-touch.has-hover ? Palette.hover : transparent);
                             HorizontalLayout {
                                 padding-left: 8px;
                                 padding-right: 8px;
-                                spacing: 6px;
+                                spacing: 8px;
                                 Text {
-                                    text: entry.is-dir ? "[dir]" : "[file]";
+                                    text: entry.is-dir ? "Folder" : "File";
                                     font-size: 9px;
-                                    color: entry.is-dir ? #2f6b4f : (root.dark ? #8f8a7c : #8a8578);
+                                    color: entry.is-dir ? Palette.accent : Palette.faint;
                                     vertical-alignment: center;
-                                    width: 34px;
+                                    width: 36px;
                                 }
                                 Text {
                                     text: entry.name;
                                     font-size: 12px;
-                                    color: root.dark ? #d8d4c8 : #3c3a34;
+                                    color: entry.path == root.browser-selected ? Palette.accent : Palette.ink;
                                     vertical-alignment: center;
                                     overflow: elide;
                                 }
                             }
                             entry-touch := TouchArea {
-                                clicked => { root.browser-open(entry.path); }
+                                clicked => {
+                                    if (entry.is-dir) {
+                                        root.browser-open(entry.path);
+                                    } else {
+                                        root.browser-select(entry.path);
+                                    }
+                                }
+                                double-clicked => { root.browser-open(entry.path); }
                             }
                         }
                     }
@@ -1363,7 +1519,8 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     spacing: 4px;
                     InkButton { text: "Up"; clicked => { root.browser-up(); } }
-                    if root.browser-folder-mode : InkButton { text: "Use this folder"; clicked => { root.browser-use-folder(); } }
+                    if root.browser-folder-mode : InkButton { text: "Use this folder"; primary: true; clicked => { root.browser-use-folder(); } }
+                    if !root.browser-folder-mode : InkButton { text: "Open"; primary: true; enabled: root.browser-selected != ""; clicked => { root.browser-open-selected(); } }
                     InkButton { text: "Type path"; clicked => { root.browser-type-path(); } }
                     Rectangle { horizontal-stretch: 1; }
                     InkButton { text: "Cancel"; clicked => { root.browser-cancel(); } }
@@ -1377,15 +1534,18 @@ export component AppWindow inherits Window {
         x: 0;
         y: 0;
         width: parent.width;
-        height: parent.height;
+        height: 320px;
         background: #00000066;
 
         Rectangle {
             width: 520px;
             height: 380px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
             border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
             background: root.dark ? #26241f : #fbf8f1;
             border-width: 1px;
             border-color: root.dark ? #3a3830 : #ddd6c6;
@@ -1406,19 +1566,19 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     spacing: 6px;
-                    Text { text: "x"; font-size: 11px; color: root.dark ? #9b9688 : #6d685c; vertical-alignment: center; }
+                    Text { text: "x ="; font-size: 11px; color: Palette.secondary; vertical-alignment: center; }
                     InkLineEdit { text: root.math-x; edited(text) => { root.math-x-edited(text); } }
-                    Text { text: "a"; font-size: 11px; color: root.dark ? #9b9688 : #6d685c; vertical-alignment: center; }
+                    Text { text: "a ="; font-size: 11px; color: Palette.secondary; vertical-alignment: center; }
                     InkLineEdit { text: root.math-a; edited(text) => { root.math-a-edited(text); } }
-                    Text { text: "b"; font-size: 11px; color: root.dark ? #9b9688 : #6d685c; vertical-alignment: center; }
+                    Text { text: "b ="; font-size: 11px; color: Palette.secondary; vertical-alignment: center; }
                     InkLineEdit { text: root.math-b; edited(text) => { root.math-b-edited(text); } }
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    InkButton { text: "Evaluate"; clicked => { root.math-evaluate(); } }
-                    InkButton { text: "Derivative"; clicked => { root.math-derivative(); } }
-                    InkButton { text: "Integral"; clicked => { root.math-integral(); } }
-                    InkButton { text: "Roots"; clicked => { root.math-roots(); } }
+                    ToolButton { text: "Evaluate"; active: root.math-operation == "evaluate"; clicked => { root.math-evaluate(); } }
+                    ToolButton { text: "Derivative"; active: root.math-operation == "derivative"; clicked => { root.math-derivative(); } }
+                    ToolButton { text: "Integral"; active: root.math-operation == "integral"; clicked => { root.math-integral(); } }
+                    ToolButton { text: "Roots"; active: root.math-operation == "roots"; clicked => { root.math-roots(); } }
                 }
                 Rectangle {
                     vertical-stretch: 1;
@@ -1448,15 +1608,18 @@ export component AppWindow inherits Window {
         x: 0;
         y: 0;
         width: parent.width;
-        height: parent.height;
+        height: 540px;
         background: #00000066;
 
         Rectangle {
             width: 660px;
             height: 580px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
             border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
             background: root.dark ? #26241f : #fbf8f1;
             border-width: 1px;
             border-color: root.dark ? #3a3830 : #ddd6c6;
@@ -1495,10 +1658,14 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    Text { text: "Crop"; font-size: 11px; color: root.dark ? #9b9688 : #6d685c; vertical-alignment: center; }
+                    Text { text: "Crop"; font-size: 11px; color: Palette.secondary; vertical-alignment: center; }
+                    Text { text: "L"; font-size: 9px; color: Palette.faint; vertical-alignment: center; }
                     InkLineEdit { text: root.markup-crop-left; edited(text) => { root.markup-crop-left = text; } }
+                    Text { text: "T"; font-size: 9px; color: Palette.faint; vertical-alignment: center; }
                     InkLineEdit { text: root.markup-crop-top; edited(text) => { root.markup-crop-top = text; } }
+                    Text { text: "R"; font-size: 9px; color: Palette.faint; vertical-alignment: center; }
                     InkLineEdit { text: root.markup-crop-right; edited(text) => { root.markup-crop-right = text; } }
+                    Text { text: "B"; font-size: 9px; color: Palette.faint; vertical-alignment: center; }
                     InkLineEdit { text: root.markup-crop-bottom; edited(text) => { root.markup-crop-bottom = text; } }
                     InkButton { text: "Apply"; clicked => { root.markup-crop(root.markup-crop-left, root.markup-crop-top, root.markup-crop-right, root.markup-crop-bottom); } }
                 }
@@ -1506,7 +1673,7 @@ export component AppWindow inherits Window {
                     spacing: 4px;
                     InkButton { text: "Reset"; clicked => { root.markup-reset(); } }
                     Rectangle { horizontal-stretch: 1; }
-                    InkButton { text: "Save"; clicked => { root.markup-save(); } }
+                    InkButton { text: "Save"; primary: true; clicked => { root.markup-save(); } }
                     InkButton { text: "Cancel"; clicked => { root.markup-cancel(); } }
                 }
             }
@@ -1524,9 +1691,12 @@ export component AppWindow inherits Window {
         Rectangle {
             width: 820px;
             height: 640px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
             border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
             background: root.dark ? #26241f : #fbf8f1;
             border-width: 1px;
             border-color: root.dark ? #3a3830 : #ddd6c6;
@@ -1557,6 +1727,17 @@ export component AppWindow inherits Window {
                     border-color: root.dark ? #3a3830 : #e2dccd;
                     clip: true;
 
+                    Path {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        commands: root.canvas-grid;
+                        stroke: Palette.hairline;
+                        stroke-width: 1px;
+                        fill: transparent;
+                    }
+
                     for item in root.canvas-items : CanvasItemView {
                         item: item;
                         dark: root.dark;
@@ -1566,12 +1747,12 @@ export component AppWindow inherits Window {
                         resized(id, dx, dy) => { root.resize-canvas-item(id, dx, dy); }
                     }
                 }
-                HorizontalLayout {
+                if root.canvas-selected != "" : HorizontalLayout {
                     spacing: 6px;
                     Text {
                         text: root.canvas-property-label;
                         font-size: 11px;
-                        color: root.dark ? #9b9688 : #6d685c;
+                        color: Palette.secondary;
                         vertical-alignment: center;
                         width: 80px;
                     }
@@ -1582,18 +1763,23 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    InkButton { text: "Undo"; clicked => { root.canvas-undo(); } }
-                    InkButton { text: "Redo"; clicked => { root.canvas-redo(); } }
-                    InkButton { text: "Duplicate"; clicked => { root.duplicate-canvas-item(); } }
-                    InkButton { text: "Delete"; clicked => { root.delete-canvas-item(); } }
-                    InkButton { text: "Lock"; clicked => { root.toggle-canvas-lock(); } }
-                    InkButton { text: "Back"; clicked => { root.canvas-layer-down(); } }
-                    InkButton { text: "Front"; clicked => { root.canvas-layer-up(); } }
-                    InkButton { text: "Add image"; clicked => { root.add-canvas-image(); } }
-                    InkButton { text: "Replace image"; clicked => { root.replace-canvas-image(); } }
-                    InkButton { text: "Markup"; clicked => { root.open-canvas-markup(); } }
+                    InkButton { text: "Undo"; enabled: root.canvas-can-undo; clicked => { root.canvas-undo(); } }
+                    InkButton { text: "Redo"; enabled: root.canvas-can-redo; clicked => { root.canvas-redo(); } }
+                    Divider {}
+                    InkButton { text: "Duplicate"; enabled: root.canvas-selected != ""; clicked => { root.duplicate-canvas-item(); } }
+                    InkButton { text: "Delete"; danger: true; enabled: root.canvas-selected != ""; clicked => { root.delete-canvas-item(); } }
+                    InkButton { text: "Lock"; enabled: root.canvas-selected != ""; clicked => { root.toggle-canvas-lock(); } }
+                    InkButton { text: "Back"; enabled: root.canvas-selected != ""; clicked => { root.canvas-layer-down(); } }
+                    InkButton { text: "Front"; enabled: root.canvas-selected != ""; clicked => { root.canvas-layer-up(); } }
                     Rectangle { horizontal-stretch: 1; }
                     InkButton { text: "Close"; clicked => { root.close-canvas(); } }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    InkButton { text: "Add image"; clicked => { root.add-canvas-image(); } }
+                    InkButton { text: "Replace image"; enabled: root.canvas-selected != ""; clicked => { root.replace-canvas-image(); } }
+                    InkButton { text: "Markup"; enabled: root.canvas-selected != ""; clicked => { root.open-canvas-markup(); } }
+                    Rectangle { horizontal-stretch: 1; }
                 }
             }
         }
@@ -1604,15 +1790,18 @@ export component AppWindow inherits Window {
         x: 0;
         y: 0;
         width: parent.width;
-        height: parent.height;
+        height: 320px;
         background: #00000066;
 
         Rectangle {
             width: 480px;
             height: 420px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
             border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
             background: root.dark ? #26241f : #fbf8f1;
             border-width: 1px;
             border-color: root.dark ? #3a3830 : #ddd6c6;
@@ -1629,6 +1818,13 @@ export component AppWindow inherits Window {
                 ScrollView {
                     VerticalLayout {
                         spacing: 4px;
+                        if root.template-rows.length == 0 : Text {
+                            text: "No templates saved";
+                            font-size: 12px;
+                            color: Palette.faint;
+                            height: 28px;
+                            vertical-alignment: center;
+                        }
                         for row in root.template-rows : Rectangle {
                             height: 36px;
                             border-radius: 6px;
@@ -1646,7 +1842,7 @@ export component AppWindow inherits Window {
                                 }
                                 Rectangle { horizontal-stretch: 1; }
                                 InkButton { text: "Open"; clicked => { root.open-template(row.name); } }
-                                InkButton { text: "Delete"; clicked => { root.delete-template(row.name); } }
+                                InkButton { text: "Delete"; danger: true; clicked => { root.delete-template(row.name); } }
                             }
                         }
                     }
@@ -1658,7 +1854,7 @@ export component AppWindow inherits Window {
                         placeholder: "Template name";
                         edited(text) => { root.template-name-edited(text); }
                     }
-                    InkButton { text: "Save current"; clicked => { root.save-template(); } }
+                    InkButton { text: "Save note as template"; clicked => { root.save-template(); } }
                 }
                 HorizontalLayout {
                     Rectangle { horizontal-stretch: 1; }
@@ -1679,9 +1875,12 @@ export component AppWindow inherits Window {
         Rectangle {
             width: 760px;
             height: 540px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
             border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
             background: root.dark ? #26241f : #fbf8f1;
             border-width: 1px;
             border-color: root.dark ? #3a3830 : #ddd6c6;
@@ -1689,11 +1888,20 @@ export component AppWindow inherits Window {
             VerticalLayout {
                 padding: 16px;
                 spacing: 8px;
-                Text {
-                    text: "Note graph";
-                    font-size: 16px;
-                    font-weight: 700;
-                    color: root.dark ? #ece8dc : #2f2d28;
+                HorizontalLayout {
+                    Text {
+                        text: "Note graph";
+                        font-size: 16px;
+                        font-weight: 700;
+                        color: Palette.ink;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Text {
+                        text: root.graph-info;
+                        font-size: 11px;
+                        color: Palette.secondary;
+                        vertical-alignment: center;
+                    }
                 }
                 Rectangle {
                     height: 430px;
@@ -1749,15 +1957,18 @@ export component AppWindow inherits Window {
         x: 0;
         y: 0;
         width: parent.width;
-        height: parent.height;
+        height: 360px;
         background: root.setting-reduce-transparency ? #00000033 : #00000066;
 
         Rectangle {
             width: 500px;
             height: 400px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
             border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
             background: root.dark ? #26241f : #fbf8f1;
             border-width: 1px;
             border-color: root.dark ? #3a3830 : #ddd6c6;
@@ -1792,8 +2003,9 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    for size in ["A4", "US Letter", "A3", "Infinite"] : InkButton {
+                    for size in ["A4", "US Letter", "A3", "Infinite"] : ToolButton {
                         text: size;
+                        active: root.property-page-size == size;
                         clicked => { root.page-size-selected(size); }
                     }
                 }
@@ -1804,8 +2016,9 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    for aid[index] in ["Standard", "Comfort", "Spacious"] : InkButton {
+                    for aid[index] in ["Standard", "Comfort", "Spacious"] : ToolButton {
                         text: aid;
+                        active: root.setting-reading-aid == index;
                         clicked => { root.reading-aid-selected(index); }
                     }
                 }
@@ -1833,15 +2046,18 @@ export component AppWindow inherits Window {
         x: 0;
         y: 0;
         width: parent.width;
-        height: parent.height;
+        height: 340px;
         background: #00000066;
 
         Rectangle {
             width: 560px;
             height: 440px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
             border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
             background: root.dark ? #26241f : #fbf8f1;
             border-width: 1px;
             border-color: root.dark ? #3a3830 : #ddd6c6;
@@ -1864,14 +2080,22 @@ export component AppWindow inherits Window {
                         vertical-alignment: center;
                         width: 150px;
                     }
-                    for size in ["A4", "US Letter", "A3", "Infinite"] : InkButton {
+                    for size in ["A4", "US Letter", "A3", "Infinite"] : ToolButton {
                         text: size;
+                        active: root.property-page-size == size;
                         clicked => { root.page-size-selected(size); }
                     }
                 }
                 ScrollView {
                     VerticalLayout {
                         spacing: 4px;
+                        if root.property-rows.length == 0 : Text {
+                            text: "No frontmatter properties yet";
+                            font-size: 12px;
+                            color: Palette.faint;
+                            height: 28px;
+                            vertical-alignment: center;
+                        }
                         for row in root.property-rows : HorizontalLayout {
                             spacing: 4px;
                             Text {
@@ -1886,7 +2110,7 @@ export component AppWindow inherits Window {
                                 text: row.value;
                                 edited(value) => { root.property-edited(row.key, value); }
                             }
-                            InkButton { text: "Remove"; clicked => { root.property-removed(row.key); } }
+                            InkButton { text: "Remove"; danger: true; clicked => { root.property-removed(row.key); } }
                         }
                     }
                 }
@@ -1917,15 +2141,18 @@ export component AppWindow inherits Window {
         x: 0;
         y: 0;
         width: parent.width;
-        height: parent.height;
+        height: 300px;
         background: #00000066;
 
         Rectangle {
             width: 460px;
             height: 430px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
             border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
             background: root.dark ? #26241f : #fbf8f1;
             border-width: 1px;
             border-color: root.dark ? #3a3830 : #ddd6c6;
@@ -1947,9 +2174,9 @@ export component AppWindow inherits Window {
                             height: 26px;
                             Text {
                                 text: row.text;
-                                font-size: row.level <= 1 ? 13px : 12px;
+                                font-size: row.level <= 1 ? 13px : (row.level == 2 ? 12px : 11px);
                                 font-weight: row.level <= 1 ? 600 : 400;
-                                color: root.dark ? #d8d4c8 : #3c3a34;
+                                color: row.level <= 1 ? Palette.ink : Palette.secondary;
                                 vertical-alignment: center;
                                 overflow: elide;
                             }
@@ -1969,15 +2196,18 @@ export component AppWindow inherits Window {
         x: 0;
         y: 0;
         width: parent.width;
-        height: parent.height;
+        height: 320px;
         background: #00000066;
 
         Rectangle {
             width: 540px;
             height: 430px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
             border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
             background: root.dark ? #26241f : #fbf8f1;
             border-width: 1px;
             border-color: root.dark ? #3a3830 : #ddd6c6;
@@ -1994,6 +2224,13 @@ export component AppWindow inherits Window {
                 ScrollView {
                     VerticalLayout {
                         spacing: 3px;
+                        if root.backlink-rows.length == 0 : Text {
+                            text: "No notes link here yet";
+                            font-size: 12px;
+                            color: Palette.faint;
+                            height: 28px;
+                            vertical-alignment: center;
+                        }
                         for row in root.backlink-rows : Rectangle {
                             height: 48px;
                             border-radius: 6px;
@@ -2049,15 +2286,18 @@ export component AppWindow inherits Window {
         x: 0;
         y: 0;
         width: parent.width;
-        height: parent.height;
+        height: 380px;
         background: #00000066;
 
         Rectangle {
             width: 620px;
             height: 480px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
             border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
             background: root.dark ? #26241f : #fbf8f1;
             border-width: 1px;
             border-color: root.dark ? #3a3830 : #ddd6c6;
@@ -2076,6 +2316,12 @@ export component AppWindow inherits Window {
                     placeholder: "Search the vault";
                     edited(text) => { root.search-text-edited(text); }
                 }
+                Text {
+                    text: root.search-info;
+                    font-size: 10px;
+                    color: Palette.faint;
+                    height: 16px;
+                }
                 ScrollView {
                     VerticalLayout {
                         spacing: 3px;
@@ -2085,7 +2331,7 @@ export component AppWindow inherits Window {
                             accessible-role: button;
                             accessible-label: hit.title + ": " + hit.snippet;
                             accessible-action-default => { root.open-search-hit(hit.id); }
-                            background: hit-touch.has-hover ? (root.dark ? #2c2a25 : #efeade) : (root.dark ? #211f1b : #f2eee4);
+                            background: hit-touch.has-hover ? Palette.hover : Palette.chrome;
                             VerticalLayout {
                                 padding-left: 10px;
                                 padding-right: 10px;
@@ -2140,15 +2386,18 @@ export component AppWindow inherits Window {
         x: 0;
         y: 0;
         width: parent.width;
-        height: parent.height;
+        height: 340px;
         background: #00000066;
 
         Rectangle {
             width: 580px;
             height: 430px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
             border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
             background: root.dark ? #26241f : #fbf8f1;
             border-width: 1px;
             border-color: root.dark ? #3a3830 : #ddd6c6;
@@ -2165,6 +2414,13 @@ export component AppWindow inherits Window {
                 ScrollView {
                     VerticalLayout {
                         spacing: 4px;
+                        if root.trash-rows.length == 0 : Text {
+                            text: "Trash is empty";
+                            font-size: 12px;
+                            color: Palette.faint;
+                            height: 28px;
+                            vertical-alignment: center;
+                        }
                         for row in root.trash-rows : Rectangle {
                             height: 42px;
                             border-radius: 6px;
@@ -2188,14 +2444,14 @@ export component AppWindow inherits Window {
                                 }
                                 Rectangle { horizontal-stretch: 1; }
                                 InkButton { text: "Restore"; clicked => { root.restore-trash(row.url); } }
-                                InkButton { text: "Delete"; clicked => { root.delete-trash(row.url); } }
+                                InkButton { text: "Delete"; danger: true; clicked => { root.delete-trash(row.url); } }
                             }
                         }
                     }
                 }
                 HorizontalLayout {
                     spacing: 6px;
-                    InkButton { text: "Empty trash"; clicked => { root.empty-trash(); } }
+                    InkButton { text: "Empty trash"; danger: true; clicked => { root.empty-trash(); } }
                     Rectangle { horizontal-stretch: 1; }
                     InkButton { text: "Close"; clicked => { root.close-trash(); } }
                 }
@@ -2208,15 +2464,18 @@ export component AppWindow inherits Window {
         x: 0;
         y: 0;
         width: parent.width;
-        height: parent.height;
+        height: 340px;
         background: #00000066;
 
         Rectangle {
             width: 560px;
             height: 430px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
             border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
             background: root.dark ? #26241f : #fbf8f1;
             border-width: 1px;
             border-color: root.dark ? #3a3830 : #ddd6c6;
@@ -2233,6 +2492,13 @@ export component AppWindow inherits Window {
                 ScrollView {
                     VerticalLayout {
                         spacing: 4px;
+                        if root.version-rows.length == 0 : Text {
+                            text: "No snapshots yet";
+                            font-size: 12px;
+                            color: Palette.faint;
+                            height: 28px;
+                            vertical-alignment: center;
+                        }
                         for row in root.version-rows : Rectangle {
                             height: 42px;
                             border-radius: 6px;
@@ -2285,9 +2551,12 @@ export component AppWindow inherits Window {
         Rectangle {
             width: 480px;
             height: 170px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
             border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
             background: root.dark ? #26241f : #fbf8f1;
             border-width: 1px;
             border-color: root.dark ? #3a3830 : #ddd6c6;
@@ -2327,9 +2596,12 @@ export component AppWindow inherits Window {
         Rectangle {
             width: 360px;
             height: 150px;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
             border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
             background: root.dark ? #26241f : #fbf8f1;
             border-width: 1px;
             border-color: root.dark ? #3a3830 : #ddd6c6;
@@ -2345,8 +2617,8 @@ export component AppWindow inherits Window {
                 }
                 Text {
                     text: root.confirm-title;
-                    font-size: 12px;
-                    color: root.dark ? #b9b4a6 : #6d685c;
+                    font-size: 13px;
+                    color: Palette.secondary;
                     wrap: word-wrap;
                 }
                 Rectangle { vertical-stretch: 1; }
@@ -2354,7 +2626,7 @@ export component AppWindow inherits Window {
                     spacing: 8px;
                     Rectangle { horizontal-stretch: 1; }
                     InkButton { text: "Cancel"; clicked => { root.cancel-delete(); } }
-                    InkButton { text: "Move to trash"; clicked => { root.confirm-delete(); } }
+                    InkButton { text: "Move to trash"; danger: true; clicked => { root.confirm-delete(); } }
                 }
             }
         }

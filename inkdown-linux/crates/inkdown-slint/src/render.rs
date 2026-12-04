@@ -165,9 +165,11 @@ pub fn graph_image(data: &GraphData, width: u32, height: u32) -> Image {
         return canvas.into_image();
     }
     let map = |x: f64, y: f64| -> (f32, f32) {
+        let px = (pad + (x - viewport.x_min) / viewport.x_span() * plot_width) as f32;
+        let py = (pad + (viewport.y_max - y) / viewport.y_span() * plot_height) as f32;
         (
-            (pad + (x - viewport.x_min) / viewport.x_span() * plot_width) as f32,
-            (pad + (viewport.y_max - y) / viewport.y_span() * plot_height) as f32,
+            px.clamp(pad as f32, (width as f64 - pad) as f32),
+            py.clamp(pad as f32, (height as f64 - pad) as f32),
         )
     };
 

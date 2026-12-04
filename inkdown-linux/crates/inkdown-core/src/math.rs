@@ -460,18 +460,27 @@ pub fn unicode_math(source: &str) -> String {
         let Some(close) = matching_brace(rest, 5) else { break };
         let numerator = &rest[6..close];
         let after = &rest[close + 1..];
-        let Some(denominator) = after.strip_prefix('{') else { break };
-        let Some(end) = matching_brace(denominator, 0) else { break };
-        let denominator_text = &denominator[..end];
-        let replacement = format!("({numerator})/({denominator_text})");
-        text = format!("{}{}{}", &text[..start], replacement, &denominator[end + 1..]);
+        let Some(end) = matching_brace(after, 0) else { break };
+        let denominator = &after[1..end];
+        let replacement = format!("({numerator})/({denominator})");
+        text = format!("{}{}{}", &text[..start], replacement, &after[end + 1..]);
+    }
+    for (from, to) in [
+        ("\\,", " "), ("\\;", " "), ("\\!", ""), ("\\quad", "  "),
+        ("\\left", ""), ("\\right", ""),
+    ] {
+        text = text.replace(from, to);
     }
     text = text.replace('{', "").replace('}', "");
     for (from, to) in [
-        ('0', '⁰'), ('1', '¹'), ('2', '²'), ('3', '³'), ('4', '⁴'),
-        ('5', '⁵'), ('6', '⁶'), ('7', '⁷'), ('8', '⁸'), ('9', '⁹'),
+        ("^0", "⁰"), ("^1", "¹"), ("^2", "²"), ("^3", "³"), ("^4", "⁴"),
+        ("^5", "⁵"), ("^6", "⁶"), ("^7", "⁷"), ("^8", "⁸"), ("^9", "⁹"),
+        ("^-", "⁻"), ("^+", "⁺"), ("^n", "ⁿ"), ("^i", "ⁱ"),
+        ("_0", "₀"), ("_1", "₁"), ("_2", "₂"), ("_3", "₃"), ("_4", "₄"),
+        ("_5", "₅"), ("_6", "₆"), ("_7", "₇"), ("_8", "₈"), ("_9", "₉"),
+        ("_-", "₋"), ("_+", "₊"),
     ] {
-        let _ = (from, to);
+        text = text.replace(from, to);
     }
     text
 }
@@ -554,6 +563,13 @@ mod tests {
         assert_eq!(eval("log(2, 8)"), 3.0);
         assert_eq!(eval("log(100)"), 2.0);
         assert_eq!(eval("5!"), 120.0);
+    }
+
+    #[test]
+    fn unicode_math_nested_fraction() {
+        let rendered = unicode_math("\\int_{0}^{\\infty} e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}");
+        println!("rendered: {rendered}");
+        assert!(rendered.contains("(√π)/(2)"), "{rendered}");
     }
 
     #[test]
