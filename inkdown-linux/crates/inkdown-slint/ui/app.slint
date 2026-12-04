@@ -448,6 +448,8 @@ export component AppWindow inherits Window {
     in-out property <bool> show-canvas: false;
     in-out property <string> canvas-selected;
     in-out property <string> canvas-info;
+    in-out property <string> canvas-property-label;
+    in-out property <string> canvas-property-value;
     in-out property <image> markup-image;
     in-out property <string> markup-title;
     in-out property <bool> show-markup: false;
@@ -563,6 +565,7 @@ export component AppWindow inherits Window {
     callback canvas-layer-down();
     callback canvas-undo();
     callback canvas-redo();
+    callback canvas-property-edited(string);
     callback add-canvas-image();
     callback replace-canvas-image();
     callback markup-paragraph(string, string);
@@ -1329,6 +1332,20 @@ export component AppWindow inherits Window {
                         drag-started(id) => { root.begin-canvas-drag(id); }
                         dragged(id, dx, dy) => { root.drag-canvas-item(id, dx, dy); }
                         resized(id, dx, dy) => { root.resize-canvas-item(id, dx, dy); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: root.canvas-property-label;
+                        font-size: 11px;
+                        color: root.dark ? #9b9688 : #6d685c;
+                        vertical-alignment: center;
+                        width: 80px;
+                    }
+                    LineEdit {
+                        text: root.canvas-property-value;
+                        edited(text) => { root.canvas-property-edited(text); }
                     }
                 }
                 HorizontalLayout {
