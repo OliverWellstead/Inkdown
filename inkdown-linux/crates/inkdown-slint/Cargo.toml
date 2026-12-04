@@ -25,6 +25,14 @@ slint = { version = "1.18.1", default-features = false, features = [
     "accessibility",
     "compat-1-2",
 ] }
+image = { version = "0.25", default-features = false, features = [
+    "png",
+    "jpeg",
+    "gif",
+    "webp",
+    "bmp",
+    "tiff",
+] }
 
 [build-dependencies]
 slint-build = "1.18.1"

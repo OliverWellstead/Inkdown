@@ -7,7 +7,8 @@
 slint::include_modules!();
 
 use inkdown_core::markdown::{self, Block};
-use inkdown_core::models::{CanvasDocument, CanvasItem, ItemKind};
+use inkdown_core::models::{CanvasDocument, CanvasItem, CanvasPageSize, ItemKind};
+use inkdown_core::note_graph;
 use inkdown_core::repository::{NotesRepository, StoredDocument};
 use inkdown_core::search::{self, SearchHit};
 use inkdown_core::versions::{VersionSnapshot, VersionStore};
@@ -21,7 +22,6 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
-const AUTOSAVE: Duration = Duration::from_millis(700);
 const STATUS_LIFETIME: Duration = Duration::from_secs(4);
 
 struct LoadedNote {
@@ -61,6 +61,12 @@ struct AppState {
     search_text: String,
     replace_text: String,
     search_hits: Vec<SearchHit>,
+    autosave_ms: u64,
+    reading_aid: i32,
+    high_contrast: bool,
+    reduce_transparency: bool,
+    property_new_key: String,
+    property_new_value: String,
 }
 
 impl AppState {
@@ -93,7 +99,7 @@ impl AppState {
                 folder: String::new(),
             });
         }
-        notes.sort_by(|a, b| b.document.updated_at.cmp(&a.document.updated_at));
+        notes.sort_by_key(|note| std::cmp::Reverse(note.document.updated_at));
         let session = load_session(&repo.folder);
         let mut tabs: Vec<Uuid> = session
             .tabs
@@ -110,6 +116,23 @@ impl AppState {
             }
         }
         let (dark, show_sidebar) = load_prefs();
+        let prefs = read_prefs();
+        let autosave_ms = prefs
+            .get("autosave_ms")
+            .and_then(|value| value.as_u64())
+            .unwrap_or(700);
+        let reading_aid = prefs
+            .get("reading_aid")
+            .and_then(|value| value.as_i64())
+            .unwrap_or(0) as i32;
+        let high_contrast = prefs
+            .get("high_contrast")
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false);
+        let reduce_transparency = prefs
+            .get("reduce_transparency")
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false);
         let signature = vault_signature(&repo.folder);
 
         Self {
@@ -136,6 +159,12 @@ impl AppState {
             search_text: String::new(),
             replace_text: String::new(),
             search_hits: Vec::new(),
+            autosave_ms,
+            reading_aid,
+            high_contrast,
+            reduce_transparency,
+            property_new_key: String::new(),
+            property_new_value: String::new(),
         }
     }
 
@@ -154,7 +183,7 @@ impl AppState {
 
     fn mark_dirty(&mut self, id: Uuid) {
         self.dirty.insert(id);
-        self.save_deadline = Some(Instant::now() + AUTOSAVE);
+        self.save_deadline = Some(Instant::now() + Duration::from_millis(self.autosave_ms));
         if let Some(note) = self.note_by_id_mut(id) {
             note.document.updated_at = chrono::Utc::now();
         }
@@ -298,6 +327,18 @@ fn vault_signature(root: &Path) -> u64 {
     hasher.finish()
 }
 
+fn load_image(repo: &NotesRepository, name: &str) -> Option<slint::Image> {
+    let path = repo.resolve_image(name)?;
+    let decoded = image::open(path).ok()?.to_rgba8();
+    let (width, height) = decoded.dimensions();
+    let buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+        decoded.as_raw(),
+        width,
+        height,
+    );
+    Some(slint::Image::from_rgba8(buffer))
+}
+
 fn document_text(document: &CanvasDocument) -> String {
     let mut text = String::new();
     for item in document.paragraphs_sorted() {
@@ -364,7 +405,7 @@ fn paragraph_rows(document: &CanvasDocument) -> Vec<ParagraphRow> {
         .collect()
 }
 
-fn render_rows(document: &CanvasDocument) -> Vec<RenderRow> {
+fn render_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<RenderRow> {
     let mut rows = Vec::new();
     for item in document.paragraphs_sorted() {
         let Some(paragraph) = item.paragraph_data() else {
@@ -376,11 +417,15 @@ fn render_rows(document: &CanvasDocument) -> Vec<RenderRow> {
                     kind: "heading".into(),
                     text: markdown::inline_plain_text(&text).into(),
                     level: level as i32,
+                    has_image: false,
+                    image: slint::Image::default(),
                 }),
                 Block::Paragraph(text) => rows.push(RenderRow {
                     kind: "text".into(),
                     text: markdown::inline_plain_text(&text).into(),
                     level: 0,
+                    has_image: false,
+                    image: slint::Image::default(),
                 }),
                 Block::BulletList(items) => {
                     for item in items {
@@ -398,6 +443,8 @@ fn render_rows(document: &CanvasDocument) -> Vec<RenderRow> {
                             )
                             .into(),
                             level: 0,
+                            has_image: false,
+                            image: slint::Image::default(),
                         });
                     }
                 }
@@ -416,6 +463,8 @@ fn render_rows(document: &CanvasDocument) -> Vec<RenderRow> {
                             )
                             .into(),
                             level: 0,
+                            has_image: false,
+                            image: slint::Image::default(),
                         });
                     }
                 }
@@ -423,6 +472,8 @@ fn render_rows(document: &CanvasDocument) -> Vec<RenderRow> {
                     kind: "quote".into(),
                     text: markdown::inline_plain_text(&text).into(),
                     level: 0,
+                    has_image: false,
+                    image: slint::Image::default(),
                 }),
                 Block::Callout {
                     kind, title, text, ..
@@ -440,6 +491,8 @@ fn render_rows(document: &CanvasDocument) -> Vec<RenderRow> {
                     )
                     .into(),
                     level: 0,
+                    has_image: false,
+                    image: slint::Image::default(),
                 }),
                 Block::Code { language, content } => rows.push(RenderRow {
                     kind: "code".into(),
@@ -451,46 +504,67 @@ fn render_rows(document: &CanvasDocument) -> Vec<RenderRow> {
                     }
                     .into(),
                     level: 0,
+                    has_image: false,
+                    image: slint::Image::default(),
                 }),
                 Block::Rule => rows.push(RenderRow {
                     kind: "text".into(),
                     text: "--------------------------------".into(),
                     level: 0,
+                    has_image: false,
+                    image: slint::Image::default(),
                 }),
                 Block::Math(text) => rows.push(RenderRow {
                     kind: "code".into(),
                     text: text.into(),
                     level: 0,
+                    has_image: false,
+                    image: slint::Image::default(),
                 }),
                 Block::Table { raw, .. } => rows.push(RenderRow {
                     kind: "table".into(),
                     text: raw.into(),
                     level: 0,
+                    has_image: false,
+                    image: slint::Image::default(),
                 }),
-                Block::Image { alt, source } => rows.push(RenderRow {
-                    kind: "text".into(),
-                    text: format!("[image: {alt}] {source}").into(),
-                    level: 0,
-                }),
+                Block::Image { alt, source } => {
+                    let image = load_image(repo, &source);
+                    rows.push(RenderRow {
+                        kind: "image".into(),
+                        text: alt.into(),
+                        level: 0,
+                        has_image: image.is_some(),
+                        image: image.unwrap_or_default(),
+                    });
+                }
                 Block::Embed(source) => rows.push(RenderRow {
                     kind: "text".into(),
                     text: format!("[embed] {source}").into(),
                     level: 0,
+                    has_image: false,
+                    image: slint::Image::default(),
                 }),
                 Block::Mermaid(source) => rows.push(RenderRow {
                     kind: "code".into(),
                     text: source.into(),
                     level: 0,
+                    has_image: false,
+                    image: slint::Image::default(),
                 }),
                 Block::Html(source) => rows.push(RenderRow {
                     kind: "code".into(),
                     text: source.into(),
                     level: 0,
+                    has_image: false,
+                    image: slint::Image::default(),
                 }),
                 Block::Footnote { id, text } => rows.push(RenderRow {
                     kind: "text".into(),
                     text: format!("[{id}] {}", markdown::inline_plain_text(&text)).into(),
                     level: 0,
+                    has_image: false,
+                    image: slint::Image::default(),
                 }),
             }
         }
@@ -498,13 +572,13 @@ fn render_rows(document: &CanvasDocument) -> Vec<RenderRow> {
     rows
 }
 
-fn card_rows(document: &CanvasDocument) -> Vec<CardRow> {
+fn card_rows(document: &CanvasDocument, repo: &NotesRepository) -> Vec<CardRow> {
     document
         .items
         .iter()
         .filter(|item| !item.is_paragraph())
         .map(|item| {
-            let (kind, label) = match &item.kind {
+            let (kind, label, image_name): (&str, String, Option<String>) = match &item.kind {
                 ItemKind::chart(data) => (
                     "Chart",
                     if data.title.trim().is_empty() {
@@ -512,6 +586,7 @@ fn card_rows(document: &CanvasDocument) -> Vec<CardRow> {
                     } else {
                         data.title.clone()
                     },
+                    None,
                 ),
                 ItemKind::graph(data) => (
                     "Graph",
@@ -520,6 +595,7 @@ fn card_rows(document: &CanvasDocument) -> Vec<CardRow> {
                     } else {
                         data.title.clone()
                     },
+                    None,
                 ),
                 ItemKind::image(data) => (
                     "Image",
@@ -528,20 +604,27 @@ fn card_rows(document: &CanvasDocument) -> Vec<CardRow> {
                     } else {
                         data.alt_text.clone()
                     },
+                    Some(data.file_name.clone()),
                 ),
                 ItemKind::drawing(data) => (
                     "Ink",
                     format!("{:?} drawing, {} points", data.tool, data.points.len()),
+                    None,
                 ),
-                ItemKind::textBox(data) => {
-                    ("Text box", data.text.lines().next().unwrap_or("").into())
-                }
-                ItemKind::paragraph(_) => ("Text", String::new()),
+                ItemKind::textBox(data) => (
+                    "Text box",
+                    data.text.lines().next().unwrap_or("").into(),
+                    None,
+                ),
+                ItemKind::paragraph(_) => ("Text", String::new(), None),
             };
+            let image = image_name.and_then(|name| load_image(repo, &name));
             CardRow {
                 id: item.id.to_string().into(),
                 kind: kind.into(),
                 label: label.into(),
+                has_image: image.is_some(),
+                image: image.unwrap_or_default(),
             }
         })
         .collect()
@@ -592,6 +675,12 @@ fn save_prefs(dark: bool, show_sidebar: bool) {
     value["dark"] = serde_json::json!(dark);
     value["show_sidebar"] = serde_json::json!(show_sidebar);
     write_prefs(&value);
+}
+
+fn write_pref(key: &str, value: serde_json::Value) {
+    let mut prefs = read_prefs();
+    prefs[key] = value;
+    write_prefs(&prefs);
 }
 
 fn load_session(vault: &Path) -> SessionState {
@@ -674,8 +763,14 @@ fn refresh_editor(ui: &AppWindow, state: &AppState) {
         ui.set_active_favorite(note.document.favorite());
         ui.set_active_pinned(note.document.pinned());
         ui.set_paragraphs(ModelRc::new(VecModel::from(paragraph_rows(&note.document))));
-        ui.set_cards(ModelRc::new(VecModel::from(card_rows(&note.document))));
-        ui.set_render_rows(ModelRc::new(VecModel::from(render_rows(&note.document))));
+        ui.set_cards(ModelRc::new(VecModel::from(card_rows(
+            &note.document,
+            &state.repo,
+        ))));
+        ui.set_render_rows(ModelRc::new(VecModel::from(render_rows(
+            &note.document,
+            &state.repo,
+        ))));
     } else {
         ui.set_active_id("".into());
         ui.set_active_title("".into());
@@ -694,6 +789,7 @@ fn refresh_chrome(ui: &AppWindow, state: &AppState) {
     ui.set_show_sidebar(state.show_sidebar);
     ui.set_status(state.status.clone().into());
     ui.set_vault_path(state.vault_label().into());
+    refresh_settings(ui, state);
 }
 
 fn refresh_all(ui: &AppWindow, state: &AppState) {
@@ -936,7 +1032,7 @@ fn change_vault(ui: &AppWindow, state: &mut AppState, folder: PathBuf) {
         .collect();
     state
         .notes
-        .sort_by(|a, b| b.document.updated_at.cmp(&a.document.updated_at));
+        .sort_by_key(|note| std::cmp::Reverse(note.document.updated_at));
     let session = load_session(&state.repo.folder);
     state.tabs = session
         .tabs
@@ -984,7 +1080,7 @@ fn reload_notes(state: &mut AppState) {
         .collect();
     state
         .notes
-        .sort_by(|a, b| b.document.updated_at.cmp(&a.document.updated_at));
+        .sort_by_key(|note| std::cmp::Reverse(note.document.updated_at));
     state
         .tabs
         .retain(|id| state.notes.iter().any(|note| note.document.id == *id));
@@ -1086,6 +1182,146 @@ fn refresh_search(ui: &AppWindow, state: &AppState) {
         })
         .collect();
     ui.set_search_rows(ModelRc::new(VecModel::from(rows)));
+}
+
+fn refresh_settings(ui: &AppWindow, state: &AppState) {
+    ui.set_setting_autosave(state.autosave_ms.to_string().into());
+    ui.set_setting_reading_aid(state.reading_aid);
+    ui.set_setting_high_contrast(state.high_contrast);
+    ui.set_setting_reduce_transparency(state.reduce_transparency);
+}
+
+fn page_size_from_label(label: &str) -> Option<CanvasPageSize> {
+    match label {
+        "A4" => Some(CanvasPageSize::A4),
+        "US Letter" | "Letter" => Some(CanvasPageSize::Letter),
+        "A3" => Some(CanvasPageSize::A3),
+        "Infinite" => Some(CanvasPageSize::Infinite),
+        _ => None,
+    }
+}
+
+fn set_page_size(ui: &AppWindow, state: &mut AppState, label: &str) {
+    let Some(size) = page_size_from_label(label) else {
+        return;
+    };
+    let Some(active) = state.active else { return };
+    if let Some(note) = state.note_by_id_mut(active) {
+        note.document.page_size = Some(size);
+    }
+    state.mark_dirty(active);
+    refresh_settings(ui, state);
+    refresh_properties(ui, state);
+    refresh_editor(ui, state);
+}
+
+fn refresh_properties(ui: &AppWindow, state: &AppState) {
+    if let Some(note) = state.active_note() {
+        let rows: Vec<PropertyRow> = note
+            .document
+            .frontmatter
+            .as_ref()
+            .map(|frontmatter| {
+                frontmatter
+                    .iter()
+                    .map(|(key, value)| PropertyRow {
+                        key: key.clone().into(),
+                        value: value.clone().into(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        ui.set_property_rows(ModelRc::new(VecModel::from(rows)));
+        ui.set_property_page_size(note.document.resolved_page_size().display_name().into());
+    } else {
+        ui.set_property_rows(ModelRc::new(VecModel::from(Vec::<PropertyRow>::new())));
+        ui.set_property_page_size("A4".into());
+    }
+}
+
+fn open_properties(ui: &AppWindow, state: &mut AppState) {
+    state.property_new_key.clear();
+    state.property_new_value.clear();
+    ui.set_property_new_key("".into());
+    ui.set_property_new_value("".into());
+    refresh_properties(ui, state);
+    ui.set_show_properties(true);
+}
+
+fn property_edited(state: &mut AppState, key: &str, value: &str) {
+    let Some(active) = state.active else { return };
+    if let Some(note) = state.note_by_id_mut(active) {
+        let frontmatter = note
+            .document
+            .frontmatter
+            .get_or_insert_with(Default::default);
+        frontmatter.insert(key.to_string(), value.to_string());
+    }
+    state.mark_dirty(active);
+}
+
+fn property_removed(ui: &AppWindow, state: &mut AppState, key: &str) {
+    let Some(active) = state.active else { return };
+    if let Some(note) = state.note_by_id_mut(active) {
+        let empty = if let Some(frontmatter) = note.document.frontmatter.as_mut() {
+            frontmatter.remove(key);
+            frontmatter.is_empty()
+        } else {
+            false
+        };
+        if empty {
+            note.document.frontmatter = None;
+        }
+    }
+    state.mark_dirty(active);
+    refresh_properties(ui, state);
+}
+
+fn add_property(ui: &AppWindow, state: &mut AppState) {
+    let key = state.property_new_key.trim().to_string();
+    if key.is_empty() {
+        return;
+    }
+    let value = state.property_new_value.clone();
+    property_edited(state, &key, &value);
+    state.property_new_key.clear();
+    state.property_new_value.clear();
+    ui.set_property_new_key("".into());
+    ui.set_property_new_value("".into());
+    refresh_properties(ui, state);
+}
+
+fn open_note_graph(ui: &AppWindow, state: &AppState) {
+    let documents: Vec<CanvasDocument> = state
+        .notes
+        .iter()
+        .map(|note| note.document.clone())
+        .collect();
+    let mut graph = note_graph::build(&documents);
+    note_graph::layout(&mut graph, 720.0, 420.0);
+    let mut commands = String::new();
+    for edge in &graph.edges {
+        if let (Some(from), Some(to)) = (graph.nodes.get(edge.from), graph.nodes.get(edge.to)) {
+            commands.push_str(&format!(
+                "M {:.1} {:.1} L {:.1} {:.1} ",
+                from.x, from.y, to.x, to.y
+            ));
+        }
+    }
+    let rows: Vec<GraphNodeRow> = graph
+        .nodes
+        .iter()
+        .map(|node| GraphNodeRow {
+            id: node.id.to_string().into(),
+            title: node.title.clone().into(),
+            x: node.x as f32,
+            y: node.y as f32,
+            degree: node.degree as i32,
+        })
+        .collect();
+    ui.set_graph_edges(commands.into());
+    ui.set_graph_nodes(ModelRc::new(VecModel::from(rows)));
+    ui.set_show_note_graph(true);
 }
 
 fn outline_rows(document: &CanvasDocument) -> Vec<OutlineRow> {
@@ -1486,6 +1722,150 @@ fn wire(ui: &AppWindow, state: Rc<RefCell<AppState>>) {
             }
         }
     });
+    ui.on_open_note_graph({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            open_note_graph(&ui, &state.borrow());
+        }
+    });
+    ui.on_close_note_graph({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_note_graph(false);
+            }
+        }
+    });
+    ui.on_open_graph_note({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Ok(id) = Uuid::parse_str(&id) else { return };
+            open_note(&ui, &mut state.borrow_mut(), id);
+            ui.set_show_note_graph(false);
+        }
+    });
+    ui.on_open_settings({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            refresh_settings(&ui, &state.borrow());
+            ui.set_show_settings(true);
+        }
+    });
+    ui.on_close_settings({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_settings(false);
+            }
+        }
+    });
+    ui.on_autosave_edited({
+        let state = state.clone();
+        move |text| {
+            if let Ok(milliseconds) = text.parse::<u64>() {
+                let mut guard = state.borrow_mut();
+                guard.autosave_ms = milliseconds.clamp(50, 60_000);
+                write_pref("autosave_ms", serde_json::json!(guard.autosave_ms));
+            }
+        }
+    });
+    ui.on_page_size_selected({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |label| {
+            let Some(ui) = weak.upgrade() else { return };
+            set_page_size(&ui, &mut state.borrow_mut(), label.as_str());
+        }
+    });
+    ui.on_reading_aid_selected({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |aid| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut guard = state.borrow_mut();
+            guard.reading_aid = aid;
+            write_pref("reading_aid", serde_json::json!(aid));
+            refresh_settings(&ui, &guard);
+        }
+    });
+    ui.on_high_contrast_toggled({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |enabled| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut guard = state.borrow_mut();
+            guard.high_contrast = enabled;
+            write_pref("high_contrast", serde_json::json!(enabled));
+            refresh_settings(&ui, &guard);
+        }
+    });
+    ui.on_reduce_transparency_toggled({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |enabled| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut guard = state.borrow_mut();
+            guard.reduce_transparency = enabled;
+            write_pref("reduce_transparency", serde_json::json!(enabled));
+            refresh_settings(&ui, &guard);
+        }
+    });
+    ui.on_open_properties({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            open_properties(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_close_properties({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_properties(false);
+            }
+        }
+    });
+    ui.on_property_edited({
+        let state = state.clone();
+        move |key, value| {
+            property_edited(&mut state.borrow_mut(), key.as_str(), value.as_str());
+        }
+    });
+    ui.on_property_removed({
+        let state = state.clone();
+        let weak = weak.clone();
+        move |key| {
+            let Some(ui) = weak.upgrade() else { return };
+            property_removed(&ui, &mut state.borrow_mut(), key.as_str());
+        }
+    });
+    ui.on_add_property({
+        let state = state.clone();
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            add_property(&ui, &mut state.borrow_mut());
+        }
+    });
+    ui.on_property_new_key_edited({
+        let state = state.clone();
+        move |text| {
+            state.borrow_mut().property_new_key = text.to_string();
+        }
+    });
+    ui.on_property_new_value_edited({
+        let state = state.clone();
+        move |text| {
+            state.borrow_mut().property_new_value = text.to_string();
+        }
+    });
     ui.on_open_outline({
         let state = state.clone();
         let weak = weak.clone();
@@ -1833,7 +2213,7 @@ mod tests {
         let document = paragraph_document(
             "# Title\n\nSome prose.\n\n- one\n- [x] two\n\n```rust\nfn main() {}\n```",
         );
-        let rows = render_rows(&document);
+        let rows = render_rows(&document, &NotesRepository::new("/nonexistent"));
         assert_eq!(rows[0].kind.as_str(), "heading");
         assert_eq!(rows[0].level, 1);
         assert_eq!(rows[0].text.as_str(), "Title");

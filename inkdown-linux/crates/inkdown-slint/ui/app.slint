@@ -1,4 +1,4 @@
-import { Button, LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
+import { Button, CheckBox, LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
 
 export struct NoteRow {
     id: string,
@@ -29,12 +29,16 @@ export struct CardRow {
     id: string,
     kind: string,
     label: string,
+    has-image: bool,
+    image: image,
 }
 
 export struct RenderRow {
     kind: string,
     text: string,
     level: int,
+    has-image: bool,
+    image: image,
 }
 
 export struct TabRow {
@@ -74,20 +78,40 @@ export struct BacklinkRow {
     linked: bool,
 }
 
+export struct PropertyRow {
+    key: string,
+    value: string,
+}
+
+export struct GraphNodeRow {
+    id: string,
+    title: string,
+    x: length,
+    y: length,
+    degree: int,
+}
+
 component RenderLine inherits VerticalLayout {
     in property <RenderRow> entry;
     in property <bool> dark: false;
+    in property <int> reading-aid: 0;
+    in property <bool> high-contrast: false;
 
-    padding-top: entry.kind == "heading" ? 10px : 1px;
-    padding-bottom: entry.kind == "heading" ? 4px : 1px;
+    padding-top: (entry.kind == "heading" ? 10px : 1px) + (reading-aid == 2 ? 4px : (reading-aid == 1 ? 2px : 0px));
+    padding-bottom: (entry.kind == "heading" ? 4px : 1px) + (reading-aid == 2 ? 4px : (reading-aid == 1 ? 2px : 0px));
 
-    Text {
+    if entry.has-image : Image {
+        source: entry.image;
+        height: 220px;
+        image-fit: contain;
+    }
+    if !entry.has-image : Text {
         text: entry.text;
         wrap: word-wrap;
-        font-size: entry.kind == "heading" ? (entry.level <= 1 ? 25px : (entry.level == 2 ? 21px : 17px)) : (entry.kind == "code" ? 12px : (entry.kind == "table" ? 12px : 15px));
+        font-size: (entry.kind == "heading" ? (entry.level <= 1 ? 25px : (entry.level == 2 ? 21px : 17px)) : (entry.kind == "code" ? 12px : (entry.kind == "table" ? 12px : 15px))) + (reading-aid == 2 ? 2px : (reading-aid == 1 ? 1px : 0px));
         font-weight: entry.kind == "heading" ? 700 : (entry.kind == "quote" || entry.kind == "callout" ? 500 : 400);
         font-family: entry.kind == "code" || entry.kind == "table" ? "monospace" : "";
-        color: entry.kind == "quote" || entry.kind == "callout" ? (root.dark ? #b9b4a6 : #6d685c) : (entry.kind == "code" ? #2f6b4f : (root.dark ? #e4e0d4 : #2f2d28));
+        color: high-contrast ? (root.dark ? #ffffff : #000000) : (entry.kind == "quote" || entry.kind == "callout" ? (root.dark ? #b9b4a6 : #6d685c) : (entry.kind == "code" ? #2f6b4f : (root.dark ? #e4e0d4 : #2f2d28)));
     }
 }
 
@@ -234,6 +258,19 @@ export component AppWindow inherits Window {
     in-out property <bool> show-outline: false;
     in-out property <[BacklinkRow]> backlink-rows;
     in-out property <bool> show-backlinks: false;
+    in-out property <bool> show-settings: false;
+    in-out property <string> setting-autosave: "700";
+    in-out property <int> setting-reading-aid: 0;
+    in-out property <bool> setting-high-contrast: false;
+    in-out property <bool> setting-reduce-transparency: false;
+    in-out property <[PropertyRow]> property-rows;
+    in-out property <bool> show-properties: false;
+    in-out property <string> property-new-key;
+    in-out property <string> property-new-value;
+    in-out property <string> property-page-size: "A4";
+    in-out property <[GraphNodeRow]> graph-nodes;
+    in-out property <string> graph-edges;
+    in-out property <bool> show-note-graph: false;
 
     callback open-note(string);
     callback close-tab(string);
@@ -283,6 +320,23 @@ export component AppWindow inherits Window {
     callback open-backlinks();
     callback close-backlinks();
     callback open-backlink(string);
+    callback open-settings();
+    callback close-settings();
+    callback autosave-edited(string);
+    callback page-size-selected(string);
+    callback reading-aid-selected(int);
+    callback high-contrast-toggled(bool);
+    callback reduce-transparency-toggled(bool);
+    callback open-properties();
+    callback close-properties();
+    callback property-edited(string, string);
+    callback property-removed(string);
+    callback add-property();
+    callback property-new-key-edited(string);
+    callback property-new-value-edited(string);
+    callback open-note-graph();
+    callback close-note-graph();
+    callback open-graph-note(string);
 
     VerticalLayout {
         // Top bar
@@ -305,9 +359,11 @@ export component AppWindow inherits Window {
                 Button { text: "New"; clicked => { root.new-note(); } }
                 Button { text: "Import MD"; clicked => { root.import-markdown(); } }
                 Button { text: "Save"; clicked => { root.save-now(); } }
+                Button { text: "Graph"; clicked => { root.open-note-graph(); } }
                 Button { text: "Search"; clicked => { root.open-search(); } }
                 Button { text: "Trash"; clicked => { root.open-trash(); } }
                 Rectangle { horizontal-stretch: 1; }
+                Button { text: "Settings"; clicked => { root.open-settings(); } }
                 Button { text: root.dark ? "Light" : "Dark"; clicked => { root.toggle-theme(); } }
                 Button { text: root.show-sidebar ? "Hide sidebar" : "Show sidebar"; clicked => { root.toggle-sidebar(); } }
                 Button { text: "Vault"; clicked => { root.change-vault(); } }
@@ -484,6 +540,7 @@ export component AppWindow inherits Window {
                         Button { text: root.active-pinned ? "Unpin" : "Pin"; clicked => { root.toggle-pin(); } }
                         Button { text: "Duplicate"; clicked => { root.duplicate-note(); } }
                         Button { text: "Versions"; clicked => { root.open-versions(); } }
+                        Button { text: "Properties"; clicked => { root.open-properties(); } }
                         Button { text: "Outline"; clicked => { root.open-outline(); } }
                         Button { text: "Links"; clicked => { root.open-backlinks(); } }
                         Button { text: root.preview-mode ? "Edit" : "Read"; clicked => { root.toggle-preview(); } }
@@ -498,7 +555,12 @@ export component AppWindow inherits Window {
                             spacing: 4px;
                             if root.preview-mode : VerticalLayout {
                                 spacing: 2px;
-                                for line in root.render-rows : RenderLine { entry: line; dark: root.dark; }
+                                for line in root.render-rows : RenderLine {
+                                    entry: line;
+                                    dark: root.dark;
+                                    reading-aid: root.setting-reading-aid;
+                                    high-contrast: root.setting-high-contrast;
+                                }
                             }
                             if !root.preview-mode : VerticalLayout {
                                 spacing: 4px;
@@ -533,6 +595,12 @@ export component AppWindow inherits Window {
                                     padding-left: 10px;
                                     padding-right: 10px;
                                     spacing: 8px;
+                                    if card.has-image : Image {
+                                        source: card.image;
+                                        width: 40px;
+                                        height: 28px;
+                                        image-fit: contain;
+                                    }
                                     Text {
                                         text: card.kind;
                                         font-size: 10px;
@@ -577,6 +645,247 @@ export component AppWindow inherits Window {
                     vertical-alignment: center;
                     horizontal-alignment: right;
                     overflow: elide;
+                }
+            }
+        }
+    }
+
+    // Note graph overlay
+    if root.show-note-graph : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000066;
+
+        Rectangle {
+            width: 760px;
+            height: 540px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Note graph";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                Rectangle {
+                    height: 430px;
+                    background: root.dark ? #1d1c19 : #f7f4ec;
+                    border-radius: 8px;
+                    clip: true;
+
+                    Path {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        commands: root.graph-edges;
+                        stroke: root.dark ? #4a5a4f : #b9c7bb;
+                        stroke-width: 1px;
+                        fill: transparent;
+                    }
+
+                    for node in root.graph-nodes : Rectangle {
+                        x: node.x - 5px;
+                        y: node.y - 5px;
+                        width: 10px;
+                        height: 10px;
+                        border-radius: 5px;
+                        background: node.degree > 0 ? #2f6b4f : #8a8578;
+
+                        Text {
+                            x: 12px;
+                            y: -4px;
+                            text: node.title;
+                            font-size: 9px;
+                            color: root.dark ? #b9b4a6 : #6d685c;
+                        }
+
+                        node-touch := TouchArea {
+                            clicked => { root.open-graph-note(node.id); }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Close"; clicked => { root.close-note-graph(); } }
+                }
+            }
+        }
+    }
+
+    // Settings overlay
+    if root.show-settings : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: root.setting-reduce-transparency ? #00000033 : #00000066;
+
+        Rectangle {
+            width: 500px;
+            height: 400px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                Text {
+                    text: "Settings";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "Autosave delay (ms)";
+                        font-size: 12px;
+                        color: root.dark ? #d8d4c8 : #3c3a34;
+                        vertical-alignment: center;
+                        width: 160px;
+                    }
+                    LineEdit {
+                        text: root.setting-autosave;
+                        edited(text) => { root.autosave-edited(text); }
+                    }
+                }
+                Text {
+                    text: "Page size for this note";
+                    font-size: 12px;
+                    color: root.dark ? #d8d4c8 : #3c3a34;
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    for size in ["A4", "US Letter", "A3", "Infinite"] : Button {
+                        text: size;
+                        clicked => { root.page-size-selected(size); }
+                    }
+                }
+                Text {
+                    text: "Reading aid";
+                    font-size: 12px;
+                    color: root.dark ? #d8d4c8 : #3c3a34;
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    for aid[index] in ["Standard", "Comfort", "Spacious"] : Button {
+                        text: aid;
+                        clicked => { root.reading-aid-selected(index); }
+                    }
+                }
+                CheckBox {
+                    text: "High contrast";
+                    checked <=> root.setting-high-contrast;
+                    toggled => { root.high-contrast-toggled(root.setting-high-contrast); }
+                }
+                CheckBox {
+                    text: "Reduce transparency";
+                    checked <=> root.setting-reduce-transparency;
+                    toggled => { root.reduce-transparency-toggled(root.setting-reduce-transparency); }
+                }
+                Rectangle { vertical-stretch: 1; }
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Close"; clicked => { root.close-settings(); } }
+                }
+            }
+        }
+    }
+
+    // Note properties overlay
+    if root.show-properties : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000066;
+
+        Rectangle {
+            width: 560px;
+            height: 440px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: root.dark ? #26241f : #fbf8f1;
+            border-width: 1px;
+            border-color: root.dark ? #3a3830 : #ddd6c6;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Note properties";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.dark ? #ece8dc : #2f2d28;
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    Text {
+                        text: "Page size: " + root.property-page-size;
+                        font-size: 12px;
+                        color: root.dark ? #d8d4c8 : #3c3a34;
+                        vertical-alignment: center;
+                        width: 150px;
+                    }
+                    for size in ["A4", "US Letter", "A3", "Infinite"] : Button {
+                        text: size;
+                        clicked => { root.page-size-selected(size); }
+                    }
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 4px;
+                        for row in root.property-rows : HorizontalLayout {
+                            spacing: 4px;
+                            Text {
+                                text: row.key;
+                                font-size: 11px;
+                                color: root.dark ? #9b9688 : #6d685c;
+                                vertical-alignment: center;
+                                width: 120px;
+                                overflow: elide;
+                            }
+                            LineEdit {
+                                text: row.value;
+                                edited(value) => { root.property-edited(row.key, value); }
+                            }
+                            Button { text: "Remove"; clicked => { root.property-removed(row.key); } }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    LineEdit {
+                        text: root.property-new-key;
+                        placeholder-text: "Key";
+                        edited(text) => { root.property-new-key-edited(text); }
+                    }
+                    LineEdit {
+                        text: root.property-new-value;
+                        placeholder-text: "Value";
+                        edited(text) => { root.property-new-value-edited(text); }
+                    }
+                    Button { text: "Add"; clicked => { root.add-property(); } }
+                }
+                HorizontalLayout {
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Close"; clicked => { root.close-properties(); } }
                 }
             }
         }
