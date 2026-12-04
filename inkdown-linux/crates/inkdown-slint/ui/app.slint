@@ -135,7 +135,7 @@ component InkTextEdit inherits Rectangle {
     clip: true;
     border-radius: 5px;
     background: Palette.field;
-    border-width: 1px;
+    border-width: input.has-focus ? 2px : 1px;
     border-color: input.has-focus ? Palette.accent : Palette.hairline;
 
     input := TextInput {
@@ -519,6 +519,7 @@ component RenderLine inherits VerticalLayout {
             if entry.columns > 1 : Text {
                 text: entry.cell1;
                 horizontal-stretch: 1;
+                horizontal-alignment: right;
                 font-size: 11px;
                 font-weight: entry.header ? 700 : 400;
                 color: entry.header ? Palette.ink : Palette.secondary;
@@ -528,6 +529,7 @@ component RenderLine inherits VerticalLayout {
             if entry.columns > 2 : Text {
                 text: entry.cell2;
                 horizontal-stretch: 1;
+                horizontal-alignment: right;
                 font-size: 11px;
                 font-weight: entry.header ? 700 : 400;
                 color: entry.header ? Palette.ink : Palette.secondary;
@@ -537,6 +539,7 @@ component RenderLine inherits VerticalLayout {
             if entry.columns > 3 : Text {
                 text: entry.cell3;
                 horizontal-stretch: 1;
+                horizontal-alignment: right;
                 font-size: 11px;
                 font-weight: entry.header ? 700 : 400;
                 color: entry.header ? Palette.ink : Palette.secondary;
@@ -546,6 +549,7 @@ component RenderLine inherits VerticalLayout {
             if entry.columns > 4 : Text {
                 text: entry.cell4;
                 horizontal-stretch: 1;
+                horizontal-alignment: right;
                 font-size: 11px;
                 font-weight: entry.header ? 700 : 400;
                 color: entry.header ? Palette.ink : Palette.secondary;
@@ -555,6 +559,7 @@ component RenderLine inherits VerticalLayout {
             if entry.columns > 5 : Text {
                 text: entry.cell5;
                 horizontal-stretch: 1;
+                horizontal-alignment: right;
                 font-size: 11px;
                 font-weight: entry.header ? 700 : 400;
                 color: entry.header ? Palette.ink : Palette.secondary;
@@ -654,13 +659,13 @@ component NoteEntry inherits Rectangle {
             spacing: 6px;
             Text {
                 text: root.note.folder;
-                font-size: 10px;
+                font-size: 11px;
                 color: Palette.secondary;
                 overflow: elide;
             }
             Text {
                 text: root.note.updated;
-                font-size: 10px;
+                font-size: 11px;
                 color: Palette.faint;
                 horizontal-alignment: right;
             }
@@ -1268,7 +1273,7 @@ export component AppWindow inherits Window {
                                         editor-height: paragraph.height * root.zoom;
                                         edited(text) => { root.paragraph-edited(paragraph.id, text); }
                                     }
-                                    InkButton { text: "Add paragraph"; clicked => { root.add-paragraph(); } }
+                                    ToolButton { text: "+ Add paragraph"; clicked => { root.add-paragraph(); } }
                                 }
 
                                 if root.cards.length > 0 : Text {
