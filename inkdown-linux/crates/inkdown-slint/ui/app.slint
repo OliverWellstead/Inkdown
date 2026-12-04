@@ -460,6 +460,11 @@ component CanvasItemView inherits Rectangle {
     }
 }
 
+export struct VersionDiffRow {
+    kind: string,
+    text: string,
+}
+
 export struct GraphNodeRow {
     id: string,
     title: string,
@@ -784,6 +789,8 @@ export component AppWindow inherits Window {
     in-out property <[VersionRow]> version-rows;
     in-out property <bool> show-versions: false;
     in-out property <string> version-label;
+    in-out property <[VersionDiffRow]> version-diff;
+    in-out property <string> version-diff-summary;
     in-out property <[SearchRow]> search-rows;
     in-out property <bool> show-search: false;
     in-out property <string> search-text;
@@ -901,6 +908,7 @@ export component AppWindow inherits Window {
     callback close-versions();
     callback capture-version(string);
     callback restore-version(string);
+    callback select-version(string);
     callback open-search();
     callback close-search();
     callback search-text-edited(string);
@@ -2724,21 +2732,21 @@ export component AppWindow inherits Window {
         x: 0;
         y: 0;
         width: parent.width;
-        height: 340px;
+        height: parent.height;
         background: #00000088;
 
         Rectangle {
             width: 560px;
-            height: 430px;
+            height: 540px;
             x: (root.width - self.width) / 2;
             y: (root.height - self.height) / 2;
             border-radius: 10px;
             drop-shadow-color: #00000040;
             drop-shadow-blur: 24px;
             drop-shadow-offset-y: 8px;
-            background: root.dark ? #26241f : #fbf8f1;
+            background: Palette.panel;
             border-width: 1px;
-            border-color: root.dark ? #3a3830 : #ddd6c6;
+            border-color: Palette.hairline;
 
             VerticalLayout {
                 padding: 16px;
@@ -2747,9 +2755,10 @@ export component AppWindow inherits Window {
                     text: "Version history";
                     font-size: 16px;
                     font-weight: 700;
-                    color: root.dark ? #ece8dc : #2f2d28;
+                    color: Palette.ink;
                 }
                 ScrollView {
+                    height: 140px;
                     VerticalLayout {
                         spacing: 4px;
                         if root.version-rows.length == 0 : Text {
@@ -2770,20 +2779,40 @@ export component AppWindow inherits Window {
                                 Text {
                                     text: row.created;
                                     font-size: 10px;
-                                    color: root.dark ? #8f8a7c : #8a8578;
+                                    color: Palette.faint;
                                     vertical-alignment: center;
                                     width: 120px;
                                 }
                                 Text {
                                     text: row.label;
                                     font-size: 12px;
-                                    color: root.dark ? #d8d4c8 : #3c3a34;
+                                    color: Palette.ink;
                                     vertical-alignment: center;
                                     overflow: elide;
                                 }
                                 Rectangle { horizontal-stretch: 1; }
+                                InkButton { text: "Diff"; clicked => { root.select-version(row.url); } }
                                 InkButton { text: "Restore"; clicked => { root.restore-version(row.url); } }
                             }
+                        }
+                    }
+                }
+                Text {
+                    text: root.version-diff-summary;
+                    font-size: 10px;
+                    color: Palette.secondary;
+                    height: 16px;
+                }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 0px;
+                        for row in root.version-diff : Text {
+                            text: (row.kind == "added" ? "+ " : (row.kind == "removed" ? "- " : "  ")) + row.text;
+                            font-family: "IBM Plex Mono";
+                            font-size: 10px;
+                            color: row.kind == "added" ? Palette.accent : (row.kind == "removed" ? Palette.danger : Palette.faint);
+                            wrap: no-wrap;
+                            overflow: elide;
                         }
                     }
                 }
@@ -2799,6 +2828,7 @@ export component AppWindow inherits Window {
             }
         }
     }
+
 
     // Path prompt overlay
     if root.show-path-prompt : Rectangle {

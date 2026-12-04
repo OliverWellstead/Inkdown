@@ -613,6 +613,8 @@ were withdrawn.
   axis labels, legend and log-axis toggles, and per-series name, values and
   colour. Graphs expose title, viewport, function expressions with colour,
   derivative and visibility flags, and parameters.
+- Slint edition: version history now shows a line diff with added and
+  removed counts before restoring a snapshot.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard

@@ -2680,7 +2680,7 @@ Slint app covers the list below.
 - [x] Inline image replacement through the image markup editor.
 - [x] Tabs and per-vault session restoration, sharing the egui session shape.
 - [x] Trash browser with restore, permanent delete and empty.
-- [x] Version history with labelled snapshots and restore.
+- [x] Version history with labelled snapshots, line diff and restore.
 - [x] Search and replace, outline and backlinks panels.
 - [x] Note graph with wiki-link edges and clickable nodes.
 - [x] Settings for autosave, reading aid, high contrast and reduced
