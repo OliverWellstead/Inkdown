@@ -549,8 +549,12 @@ were withdrawn.
   sidebar with folder and tag filters, a searchable note list, per-paragraph
   editing with debounced autosave, note create/duplicate/trash, favourite and
   pin toggles, Markdown import, vault switching, Markdown/HTML/PDF export,
-  and persisted theme and sidebar preferences. The egui edition remains the
-  packaged build while the Slint port reaches parity.
+  and persisted theme and sidebar preferences.
+- Slint edition: tab bar with per-vault session restore in the same `app.json`
+  shape as the egui edition, a Markdown read preview built from the core
+  parser, a trash browser with restore, permanent delete and empty actions,
+  and version history with labelled snapshots and restore. The egui edition
+  remains the packaged build while the Slint port reaches parity.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard

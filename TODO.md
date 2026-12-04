@@ -2675,9 +2675,10 @@ Slint app covers the list below.
       inline and display mathematics, and floating canvas objects.
 - [ ] Rich editor: inline styling, task toggles, table cell editing, and
       image replacement.
-- [ ] Tabs and per-vault session restoration.
-- [ ] Search panel with replace, trash browser, version history, outline,
-      backlinks and note graph.
+- [x] Tabs and per-vault session restoration, sharing the egui session shape.
+- [x] Trash browser with restore, permanent delete and empty.
+- [x] Version history with labelled snapshots and restore.
+- [ ] Search panel with replace, outline, backlinks and note graph.
 - [ ] Chart, graph, ink and text-box editors with selection, snapping and
       undo.
 - [ ] Image markup editor (layers, blend modes, adjustments, brushes, text,
