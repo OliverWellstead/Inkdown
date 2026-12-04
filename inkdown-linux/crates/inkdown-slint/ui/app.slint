@@ -147,6 +147,30 @@ component InkTextEdit inherits Rectangle {
     }
 }
 
+component TaskCheck inherits Rectangle {
+    in property <bool> checked: false;
+    callback toggled();
+
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: root.checked ? Palette.accent : Palette.hairline;
+    background: root.checked ? Palette.accent : transparent;
+
+    if root.checked : Text {
+        text: "x";
+        font-size: 9px;
+        font-weight: 700;
+        color: #ffffff;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        clicked => { root.toggled(); }
+    }
+}
+
 component SectionLabel inherits Text {
     font-size: 9px;
     font-weight: 700;
@@ -418,9 +442,8 @@ component RenderLine inherits VerticalLayout {
     }
     if !entry.has-image && entry.task-index >= 0 : HorizontalLayout {
         spacing: 4px;
-        CheckBox {
+        TaskCheck {
             checked: entry.checked;
-            text: "";
             toggled => { root.toggle-task(entry.paragraph-id, entry.task-index); }
         }
         BodyText {
