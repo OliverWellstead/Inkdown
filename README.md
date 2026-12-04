@@ -160,7 +160,7 @@ cargo test -p inkdown-core       # 64 core tests
 cargo build -p inkdown           # native UI crate
 ```
 
-The binary supports both X11 and Wayland and chooses at runtime. It needs no system web view and no Python/Node runtime. The AppImage carries the Rust binary and its non-system libraries while still using the host GPU drivers. `LINKDEPLOY` is not required; `LINUXDEPLOY=/path/to/linuxdeploy` reuses an existing copy.
+The binary supports both X11 and Wayland and chooses at runtime. It needs no system web view and no Python/Node runtime. The AppImage carries the Rust binary and its non-system libraries while still using the host GPU drivers. `LINUXDEPLOY=/path/to/linuxdeploy` reuses an existing copy.
 
 `crates/inkdown-slint` is a parallel Slint front end over the same core. It has a tabbed library, read preview, search and replace, trash, version history, outline, backlinks, note graph, canvas editing, image markup, math tools, templates and an in-app file browser. `INKDOWN_PACKAGE=inkdown-slint ./packaging/build-appimage.sh` packages it; the egui build remains the default until the remaining parity items in `TODO.md` are closed.
 
