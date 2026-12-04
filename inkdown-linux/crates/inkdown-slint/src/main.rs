@@ -238,7 +238,7 @@ impl AppState {
             favorites_only: false,
             dark,
             show_sidebar,
-            preview: false,
+            preview: true,
             confirm_delete: None,
             trash: Vec::new(),
             versions: Vec::new(),
@@ -511,9 +511,16 @@ fn paragraph_rows(document: &CanvasDocument) -> Vec<ParagraphRow> {
         .into_iter()
         .filter_map(|item| {
             let data = item.paragraph_data()?;
+            let lines: usize = data
+                .markdown
+                .lines()
+                .map(|line| line.chars().count().div_ceil(70))
+                .sum::<usize>()
+                .max(1);
             Some(ParagraphRow {
                 id: item.id.to_string().into(),
                 text: data.markdown.clone().into(),
+                height: (lines as f32 * 22.0 + 18.0).max(72.0),
             })
         })
         .collect()
@@ -1138,6 +1145,7 @@ fn refresh_editor(ui: &AppWindow, state: &AppState) {
 }
 
 fn refresh_chrome(ui: &AppWindow, state: &AppState) {
+    ui.global::<Palette>().set_dark(state.dark);
     ui.set_dark(state.dark);
     ui.set_show_sidebar(state.show_sidebar);
     ui.set_status(state.status.clone().into());

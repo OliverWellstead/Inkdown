@@ -1,4 +1,160 @@
-import { Button, CheckBox, LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
+import { CheckBox, ScrollView } from "std-widgets.slint";
+
+export global Palette {
+    in-out property <bool> dark: false;
+    out property <color> page: dark ? #000000 : #ffffff;
+    out property <color> canvas: dark ? #1a1a1a : #e9e9eb;
+    out property <color> chrome: dark ? #1f1f1f : #f4f4f5;
+    out property <color> sidebar: dark ? #1b1b1b : #f0f0f1;
+    out property <color> panel: dark ? #151515 : #ffffff;
+    out property <color> field: dark ? #101010 : #ffffff;
+    out property <color> hover: dark ? #2a2a2a : #e7e7e9;
+    out property <color> selected: dark ? #2f3a33 : #dfe9e2;
+    out property <color> hairline: dark ? #3c4043 : #dadce0;
+    out property <color> ink: dark ? #f2f2f2 : #111111;
+    out property <color> secondary: dark ? #a8adb3 : #5f6368;
+    out property <color> faint: dark ? #6e7276 : #8b8f93;
+    out property <color> accent: dark ? #6fbf94 : #2f6b4f;
+    out property <color> accent-soft: dark ? #233329 : #e3eee7;
+    out property <color> danger: dark ? #e08a7d : #a33a2a;
+    out property <color> code: dark ? #151515 : #f3f4f6;
+}
+
+component ToolButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 24px;
+    min-width: label.preferred-width + 16px;
+    border-radius: 5px;
+    background: !enabled ? transparent : (active ? Palette.accent-soft : (touch.has-hover ? Palette.hover : transparent));
+
+    label := Text {
+        text: root.text;
+        font-size: 11px;
+        color: !root.enabled ? Palette.faint : (root.active ? Palette.accent : Palette.secondary);
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+component InkButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: false;
+    callback clicked();
+
+    height: 26px;
+    min-width: label.preferred-width + 20px;
+    border-radius: 5px;
+    border-width: root.primary ? 0 : 1px;
+    border-color: Palette.hairline;
+    background: root.primary ? Palette.accent : (touch.has-hover ? Palette.hover : Palette.chrome);
+
+    label := Text {
+        text: root.text;
+        font-size: 11px;
+        color: root.primary ? #ffffff : Palette.ink;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component InkLineEdit inherits Rectangle {
+    in-out property <string> text;
+    in property <length> font-size: 13px;
+    in property <string> font-family;
+    in property <int> font-weight: 400;
+    in property <color> foreground: Palette.ink;
+    in property <string> placeholder;
+    in property <bool> read-only: false;
+    in property <bool> flat: false;
+    callback edited(string);
+    callback accepted();
+
+    in property <length> editor-height: 28px;
+    height: editor-height;
+    border-radius: 5px;
+    background: root.flat ? transparent : Palette.field;
+    border-width: root.flat ? 0 : 1px;
+    border-color: input.has-focus ? Palette.accent : Palette.hairline;
+
+    input := TextInput {
+        x: 7px;
+        y: 4px;
+        width: parent.width - 14px;
+        height: parent.height - 8px;
+        single-line: true;
+        text <=> root.text;
+        font-size: root.font-size;
+        font-family: root.font-family;
+        font-weight: root.font-weight;
+        color: root.foreground;
+        read-only: root.read-only;
+        selection-background-color: Palette.accent-soft;
+        selection-foreground-color: Palette.ink;
+        edited => { root.edited(input.text); }
+        accepted => { root.accepted(); }
+    }
+    if input.text == "" && !input.has-focus : Text {
+        x: 8px;
+        width: parent.width - 16px;
+        height: parent.height;
+        text: root.placeholder;
+        font-size: root.font-size;
+        font-family: root.font-family;
+        color: Palette.faint;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+component InkTextEdit inherits Rectangle {
+    in-out property <string> text;
+    in property <length> font-size: 15px;
+    in property <string> font-family;
+    in property <length> editor-height: 76px;
+    callback edited(string);
+
+    height: editor-height;
+    border-radius: 5px;
+    background: Palette.field;
+    border-width: 1px;
+    border-color: input.has-focus ? Palette.accent : Palette.hairline;
+
+    input := TextInput {
+        x: 8px;
+        y: 6px;
+        width: parent.width - 16px;
+        height: parent.height - 12px;
+        single-line: false;
+        wrap: word-wrap;
+        text <=> root.text;
+        font-size: root.font-size;
+        font-family: root.font-family;
+        color: Palette.ink;
+        selection-background-color: Palette.accent-soft;
+        selection-foreground-color: Palette.ink;
+        edited => { root.edited(input.text); }
+    }
+}
+
+component SectionLabel inherits Text {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    color: Palette.faint;
+    vertical-alignment: center;
+    height: 22px;
+}
 
 export struct NoteRow {
     id: string,
@@ -23,6 +179,7 @@ export struct TagRow {
 export struct ParagraphRow {
     id: string,
     text: string,
+    height: length,
 }
 
 export struct CardRow {
@@ -223,7 +380,6 @@ export struct GraphNodeRow {
 
 component BodyText inherits Text {
     in property <RenderRow> entry;
-    in property <bool> dark: false;
     in property <int> reading-aid: 0;
     in property <bool> high-contrast: false;
     in property <float> zoom: 1.0;
@@ -234,12 +390,11 @@ component BodyText inherits Text {
     font-weight: entry.kind == "heading" ? 700 : (entry.kind == "quote" || entry.kind == "callout" ? 500 : 400);
     font-family: entry.kind == "math" ? "serif" : (entry.kind == "code" || entry.kind == "table" ? "monospace" : "");
     horizontal-alignment: entry.kind == "math" ? center : left;
-    color: high-contrast ? (root.dark ? #ffffff : #000000) : (entry.kind == "quote" || entry.kind == "callout" ? (root.dark ? #b9b4a6 : #6d685c) : (entry.kind == "code" ? #2f6b4f : (root.dark ? #e4e0d4 : #2f2d28)));
+    color: high-contrast ? (Palette.dark ? #ffffff : #000000) : (entry.kind == "quote" || entry.kind == "callout" ? Palette.secondary : (entry.kind == "code" ? Palette.accent : Palette.ink));
 }
 
 component RenderLine inherits VerticalLayout {
     in property <RenderRow> entry;
-    in property <bool> dark: false;
     in property <int> reading-aid: 0;
     in property <bool> high-contrast: false;
     in property <float> zoom: 1.0;
@@ -258,7 +413,7 @@ component RenderLine inherits VerticalLayout {
         }
         HorizontalLayout {
             Rectangle { horizontal-stretch: 1; }
-            Button { text: "Markup"; clicked => { root.markup-paragraph(entry.paragraph-id, entry.image-source); } }
+            InkButton { text: "Markup"; clicked => { root.markup-paragraph(entry.paragraph-id, entry.image-source); } }
         }
     }
     if !entry.has-image && entry.task-index >= 0 : HorizontalLayout {
@@ -270,7 +425,6 @@ component RenderLine inherits VerticalLayout {
         }
         BodyText {
             entry: entry;
-            dark: root.dark;
             reading-aid: root.reading-aid;
             high-contrast: root.high-contrast;
             zoom: root.zoom;
@@ -278,7 +432,6 @@ component RenderLine inherits VerticalLayout {
     }
     if !entry.has-image && entry.task-index < 0 : BodyText {
         entry: entry;
-        dark: root.dark;
         reading-aid: root.reading-aid;
         high-contrast: root.high-contrast;
         zoom: root.zoom;
@@ -289,31 +442,30 @@ component NavRow inherits Rectangle {
     in property <string> label;
     in property <int> count: -1;
     in property <bool> selected: false;
-    in property <bool> dark: false;
     callback clicked();
 
-    height: 30px;
-    border-radius: 6px;
+    height: 26px;
+    border-radius: 5px;
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
-    background: root.selected ? (root.dark ? #3a3830 : #e8e2d4) : (touch.has-hover ? (root.dark ? #2c2a25 : #efeade) : transparent);
+    background: root.selected ? Palette.selected : (touch.has-hover ? Palette.hover : transparent);
 
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-left: 8px;
+        padding-right: 8px;
         spacing: 6px;
         Text {
             text: root.label;
             vertical-alignment: center;
             overflow: elide;
-            font-size: 13px;
-            color: root.dark ? #d8d4c8 : #3c3a34;
+            font-size: 12px;
+            color: root.selected ? Palette.accent : Palette.ink;
         }
         if root.count >= 0 : Text {
             text: "\{root.count}";
-            color: root.dark ? #8f8a7c : #8a8578;
-            font-size: 11px;
+            color: Palette.faint;
+            font-size: 10px;
             vertical-alignment: center;
             horizontal-alignment: right;
         }
@@ -324,44 +476,43 @@ component NavRow inherits Rectangle {
     }
 }
 
-component NoteCard inherits Rectangle {
+component NoteEntry inherits Rectangle {
     in property <NoteRow> note;
     in property <bool> selected: false;
-    in property <bool> dark: false;
     callback clicked();
 
-    height: 58px;
-    border-radius: 7px;
+    height: 50px;
+    border-radius: 6px;
     accessible-role: button;
     accessible-label: root.note.title;
     accessible-action-default => { root.clicked(); }
-    background: root.selected ? (root.dark ? #3a3830 : #e8e2d4) : (touch.has-hover ? (root.dark ? #2c2a25 : #efeade) : transparent);
+    background: root.selected ? Palette.selected : (touch.has-hover ? Palette.hover : transparent);
 
     VerticalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-left: 9px;
+        padding-right: 9px;
         padding-top: 6px;
         padding-bottom: 6px;
-        spacing: 3px;
+        spacing: 2px;
         HorizontalLayout {
-            spacing: 6px;
+            spacing: 5px;
             Text {
                 text: root.note.title;
-                font-size: 13px;
+                font-size: 12px;
                 font-weight: 600;
-                color: root.dark ? #ece8dc : #2f2d28;
+                color: Palette.ink;
                 overflow: elide;
                 vertical-alignment: center;
             }
             if root.note.pinned : Text {
                 text: "pin";
-                font-size: 9px;
-                color: #2f6b4f;
+                font-size: 8px;
+                color: Palette.accent;
                 vertical-alignment: center;
             }
             if root.note.favorite : Text {
                 text: "star";
-                font-size: 9px;
+                font-size: 8px;
                 color: #b07d2b;
                 vertical-alignment: center;
             }
@@ -370,14 +521,14 @@ component NoteCard inherits Rectangle {
             spacing: 6px;
             Text {
                 text: root.note.folder;
-                font-size: 10px;
-                color: root.dark ? #9b9688 : #8a8578;
+                font-size: 9px;
+                color: Palette.secondary;
                 overflow: elide;
             }
             Text {
                 text: root.note.updated;
-                font-size: 10px;
-                color: root.dark ? #777264 : #a39e90;
+                font-size: 9px;
+                color: Palette.faint;
                 horizontal-alignment: right;
             }
         }
@@ -388,13 +539,58 @@ component NoteCard inherits Rectangle {
     }
 }
 
+component TabChip inherits Rectangle {
+    in property <TabRow> tab;
+    callback opened();
+    callback closed();
+
+    height: 24px;
+    width: 148px;
+    border-radius: 5px;
+    border-width: tab.active ? 1px : 0;
+    border-color: Palette.hairline;
+    background: tab.active ? Palette.panel : (tab-touch.has-hover ? Palette.hover : transparent);
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 4px;
+        spacing: 4px;
+        Text {
+            text: tab.title;
+            font-size: 10px;
+            color: tab.active ? Palette.ink : Palette.secondary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Text {
+            text: "x";
+            font-size: 10px;
+            color: Palette.faint;
+            vertical-alignment: center;
+        }
+    }
+
+    tab-touch := TouchArea {
+        clicked => { root.opened(); }
+    }
+    close-touch := TouchArea {
+        x: parent.width - 18px;
+        y: 0;
+        width: 18px;
+        height: parent.height;
+        clicked => { root.closed(); }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "Inkdown";
     preferred-width: 1220px;
     preferred-height: 860px;
-    min-width: 760px;
-    min-height: 520px;
-    background: root.dark ? #191816 : #f7f4ec;
+    min-width: 980px;
+    min-height: 650px;
+    background: Palette.canvas;
+    init => { Palette.dark = root.dark; }
 
     in-out property <bool> dark: false;
     in-out property <bool> show-sidebar: true;
@@ -617,126 +813,124 @@ export component AppWindow inherits Window {
     callback table-save();
 
     VerticalLayout {
-        // Top bar
+        // Toolbar
         Rectangle {
-            height: 50px;
-            background: root.dark ? #211f1b : #efe9dc;
+            height: 42px;
+            background: Palette.chrome;
+            border-width: 1px;
+            border-color: Palette.hairline;
 
             HorizontalLayout {
                 padding-left: 12px;
-                padding-right: 12px;
-                spacing: 8px;
+                padding-right: 10px;
+                spacing: 5px;
+
                 Text {
                     text: "Inkdown";
-                    font-size: 17px;
+                    font-family: "serif";
+                    font-size: 16px;
                     font-weight: 700;
-                    color: root.dark ? #ece8dc : #2f6b4f;
+                    color: Palette.accent;
                     vertical-alignment: center;
                 }
-                Rectangle { width: 1px; height: 24px; background: root.dark ? #3a3830 : #d8d2c4; }
-                Button { text: "New"; clicked => { root.new-note(); } }
-                Button { text: "Import MD"; clicked => { root.import-markdown(); } }
-                Button { text: "Save"; clicked => { root.save-now(); } }
-                Button { text: "-"; clicked => { root.zoom-out(); } }
-                Button { text: "100%"; clicked => { root.zoom-reset(); } }
-                Button { text: "+"; clicked => { root.zoom-in(); } }
-                Button { text: "Daily"; clicked => { root.daily-note(); } }
-                Button { text: "Templates"; clicked => { root.open-templates(); } }
-                Button { text: "Graph"; clicked => { root.open-note-graph(); } }
-                Button { text: "Search"; clicked => { root.open-search(); } }
-                Button { text: "Trash"; clicked => { root.open-trash(); } }
+                Rectangle { width: 1px; height: 18px; background: Palette.hairline; }
+                ToolButton { text: "New"; clicked => { root.new-note(); } }
+                ToolButton { text: "Import"; clicked => { root.import-markdown(); } }
+                ToolButton { text: "Save"; clicked => { root.save-now(); } }
+
                 Rectangle { horizontal-stretch: 1; }
-                Button { text: "Settings"; clicked => { root.open-settings(); } }
-                Button { text: root.dark ? "Light" : "Dark"; clicked => { root.toggle-theme(); } }
-                Button { text: root.show-sidebar ? "Hide sidebar" : "Show sidebar"; clicked => { root.toggle-sidebar(); } }
-                Button { text: "Vault"; clicked => { root.change-vault(); } }
+
+                ToolButton { text: root.dark ? "Light" : "Dark"; clicked => { root.toggle-theme(); } }
+                ToolButton { text: "Sidebar"; active: root.show-sidebar; clicked => { root.toggle-sidebar(); } }
             }
         }
 
         HorizontalLayout {
+            vertical-stretch: 1;
+
             // Sidebar
             if root.show-sidebar : Rectangle {
-                width: 210px;
-                background: root.dark ? #1d1c19 : #f2eee4;
+                width: 206px;
+                background: Palette.sidebar;
                 border-width: 1px;
-                border-color: root.dark ? #2f2d28 : #e2dccd;
+                border-color: Palette.hairline;
 
                 VerticalLayout {
-                    padding: 10px;
-                    spacing: 2px;
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    padding-top: 6px;
+                    spacing: 1px;
 
-                    Text {
-                        text: "Library";
-                        font-size: 11px;
-                        font-weight: 700;
-                        color: root.dark ? #8f8a7c : #8a8578;
-                        height: 22px;
-                        vertical-alignment: center;
-                    }
-                    NavRow { label: "All notes"; count: root.notes.length; dark: root.dark; selected: root.filter-label == "All notes"; clicked => { root.select-all-notes(); } }
-                    NavRow { label: "Favorites"; dark: root.dark; selected: root.filter-label == "Favorites"; clicked => { root.select-favorites(); } }
+                    SectionLabel { text: "Library"; }
+                    NavRow { label: "All notes"; count: root.notes.length; selected: root.filter-label == "All notes"; clicked => { root.select-all-notes(); } }
+                    NavRow { label: "Favorites"; selected: root.filter-label == "Favorites"; clicked => { root.select-favorites(); } }
 
-                    Text {
-                        text: "Folders";
-                        font-size: 11px;
-                        font-weight: 700;
-                        color: root.dark ? #8f8a7c : #8a8578;
-                        height: 26px;
-                        vertical-alignment: bottom;
-                    }
+                    SectionLabel { text: "Folders"; }
                     for folder in root.folders : NavRow {
                         label: folder.label;
                         count: folder.count;
-                        dark: root.dark;
                         selected: root.filter-label == folder.path;
                         clicked => { root.select-folder(folder.path); }
                     }
 
-                    Text {
-                        text: "Tags";
-                        font-size: 11px;
-                        font-weight: 700;
-                        color: root.dark ? #8f8a7c : #8a8578;
-                        height: 26px;
-                        vertical-alignment: bottom;
-                    }
+                    SectionLabel { text: "Tags"; }
                     for tag in root.tags : NavRow {
                         label: "#" + tag.tag;
                         count: tag.count;
-                        dark: root.dark;
                         selected: root.filter-label == "#" + tag.tag;
                         clicked => { root.select-tag(tag.tag); }
+                    }
+
+                    Rectangle { vertical-stretch: 1; }
+
+                    HorizontalLayout {
+                        spacing: 2px;
+                        ToolButton { text: "Daily"; clicked => { root.daily-note(); } }
+                        ToolButton { text: "Templates"; clicked => { root.open-templates(); } }
+                        ToolButton { text: "Graph"; clicked => { root.open-note-graph(); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 2px;
+                        ToolButton { text: "Search"; clicked => { root.open-search(); } }
+                        ToolButton { text: "Trash"; clicked => { root.open-trash(); } }
+                        ToolButton { text: "Settings"; clicked => { root.open-settings(); } }
+                        ToolButton { text: "Vault"; clicked => { root.change-vault(); } }
+                        Rectangle { horizontal-stretch: 1; }
                     }
                 }
             }
 
             // Note list
             Rectangle {
-                width: 272px;
-                background: root.dark ? #1b1a17 : #f7f4ec;
+                width: 248px;
+                background: Palette.panel;
                 border-width: 1px;
-                border-color: root.dark ? #2f2d28 : #e6e0d2;
+                border-color: Palette.hairline;
 
                 VerticalLayout {
-                    padding: 10px;
-                    spacing: 8px;
-                    LineEdit {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 10px;
+                    spacing: 6px;
+
+                    HorizontalLayout {
+                        Text { text: "Notes"; font-size: 11px; font-weight: 700; color: Palette.ink; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; }
+                        Text { text: "\{root.notes.length}"; font-size: 10px; color: Palette.faint; vertical-alignment: center; }
+                    }
+                    InkLineEdit {
                         text: root.search-query;
-                        placeholder-text: "Search notes";
+                        placeholder: "Search notes";
+                        font-size: 12px;
                         edited(text) => { root.search-edited(text); }
                     }
-                    Text {
-                        text: root.filter-label + "  (\{root.notes.length})";
-                        font-size: 11px;
-                        color: root.dark ? #8f8a7c : #8a8578;
-                        height: 18px;
-                    }
+                    Text { text: root.filter-label; font-size: 10px; color: Palette.faint; height: 16px; }
+
                     ScrollView {
                         VerticalLayout {
-                            spacing: 2px;
-                            for note in root.notes : NoteCard {
+                            spacing: 1px;
+                            for note in root.notes : NoteEntry {
                                 note: note;
-                                dark: root.dark;
                                 selected: note.id == root.active-id;
                                 clicked => { root.open-note(note.id); }
                             }
@@ -745,218 +939,213 @@ export component AppWindow inherits Window {
                 }
             }
 
-            // Main editor
+            // Page canvas
             Rectangle {
-                background: root.dark ? #191816 : #fbf8f1;
+                background: Palette.canvas;
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
 
-                if root.active-id == "" : Text {
-                    text: "Select or create a note";
-                    color: root.dark ? #777264 : #a39e90;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-size: 15px;
-                }
+                // Paper page
+                Rectangle {
+                    x: max(20px, (parent.width - self.width) / 2);
+                    y: 0;
+                    width: min(760px, parent.width - 40px);
+                    height: parent.height;
+                    background: Palette.page;
+                    border-width: 1px;
+                    border-color: Palette.hairline;
 
-                if root.active-id != "" : VerticalLayout {
-                    padding-left: 26px;
-                    padding-right: 26px;
-                    padding-top: 8px;
-                    padding-bottom: 8px;
-                    spacing: 6px;
+                    if root.active-id == "" : Text {
+                        text: "Select or create a note";
+                        color: Palette.faint;
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
 
-                    HorizontalLayout {
-                        height: 28px;
-                        spacing: 3px;
-                        for tab in root.tabs : Rectangle {
-                            width: 148px;
-                            height: 28px;
-                            border-radius: 6px;
-                            accessible-role: button;
-                            accessible-label: "Open " + tab.title;
-                            accessible-action-default => { root.open-note(tab.id); }
-                            background: tab.active ? (root.dark ? #26241f : #f0ebdf) : (tab-touch.has-hover ? (root.dark ? #211f1b : #f5f0e5) : transparent);
+                    if root.active-id != "" : VerticalLayout {
+                        // Tabs
+                        Rectangle {
+                            height: 32px;
+                            background: Palette.chrome;
+                            border-width: 1px;
+                            border-color: Palette.hairline;
                             HorizontalLayout {
-                                padding-left: 8px;
+                                padding-left: 6px;
                                 padding-right: 6px;
-                                spacing: 4px;
-                                Text {
-                                    text: tab.title;
-                                    font-size: 11px;
-                                    color: root.dark ? #d8d4c8 : #4a463d;
-                                    vertical-alignment: center;
-                                    overflow: elide;
+                                spacing: 2px;
+                                for tab in root.tabs : TabChip {
+                                    tab: tab;
+                                    opened => { root.open-note(tab.id); }
+                                    closed => { root.close-tab(tab.id); }
                                 }
                                 Rectangle { horizontal-stretch: 1; }
-                                Text {
-                                    text: "x";
-                                    font-size: 11px;
-                                    color: root.dark ? #8f8a7c : #8a8578;
-                                    vertical-alignment: center;
+                            }
+                        }
+
+                        ScrollView {
+                            VerticalLayout {
+                                padding-left: 48px;
+                                padding-right: 48px;
+                                padding-top: 24px;
+                                padding-bottom: 60px;
+                                spacing: 8px;
+
+                                InkLineEdit {
+                                    text: root.active-title;
+                                    font-size: 29px;
+                                    font-family: "serif";
+                                    font-weight: 700;
+                                    foreground: Palette.ink;
+                                    editor-height: 42px;
+                                    flat: true;
+                                    edited(text) => { root.title-edited(text); }
                                 }
-                            }
-                            tab-touch := TouchArea {
-                                clicked => { root.open-note(tab.id); }
-                            }
-                            close-touch := TouchArea {
-                                x: parent.width - 20px;
-                                y: 0;
-                                width: 20px;
-                                height: parent.height;
-                                clicked => { root.close-tab(tab.id); }
-                            }
-                        }
-                    }
 
-                    LineEdit {
-                        text: root.active-title;
-                        font-size: 24px * root.zoom;
-                        edited(text) => { root.title-edited(text); }
-                    }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        text: root.active-folder;
+                                        font-size: 10px;
+                                        color: Palette.faint;
+                                        vertical-alignment: center;
+                                    }
+                                    Rectangle { horizontal-stretch: 1; }
+                                    ToolButton { text: root.preview-mode ? "Edit" : "Read"; active: root.preview-mode; clicked => { root.toggle-preview(); } }
+                                    ToolButton { text: root.active-favorite ? "Starred" : "Star"; active: root.active-favorite; clicked => { root.toggle-favorite(); } }
+                                    ToolButton { text: root.active-pinned ? "Pinned" : "Pin"; active: root.active-pinned; clicked => { root.toggle-pin(); } }
+                                    ToolButton { text: "Duplicate"; clicked => { root.duplicate-note(); } }
+                                    ToolButton { text: "Versions"; clicked => { root.open-versions(); } }
+                                    ToolButton { text: "Canvas"; clicked => { root.open-canvas(); } }
+                                    ToolButton { text: "Math"; clicked => { root.open-math-tools(); } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    ToolButton { text: "Properties"; clicked => { root.open-properties(); } }
+                                    ToolButton { text: "Outline"; clicked => { root.open-outline(); } }
+                                    ToolButton { text: "Links"; clicked => { root.open-backlinks(); } }
+                                    ToolButton { text: "MD"; clicked => { root.export-markdown(); } }
+                                    ToolButton { text: "HTML"; clicked => { root.export-html(); } }
+                                    ToolButton { text: "PDF"; clicked => { root.export-pdf(); } }
+                                    Rectangle { horizontal-stretch: 1; }
+                                    ToolButton { text: "Delete"; clicked => { root.delete-note(); } }
+                                }
 
-                    HorizontalLayout {
-                        spacing: 6px;
-                        Text {
-                            text: root.active-folder;
-                            font-size: 11px;
-                            color: root.dark ? #8f8a7c : #8a8578;
-                            vertical-alignment: center;
-                        }
-                        Rectangle { horizontal-stretch: 1; }
-                        Button { text: root.active-favorite ? "Unstar" : "Star"; clicked => { root.toggle-favorite(); } }
-                        Button { text: root.active-pinned ? "Unpin" : "Pin"; clicked => { root.toggle-pin(); } }
-                        Button { text: "Duplicate"; clicked => { root.duplicate-note(); } }
-                        Button { text: "Versions"; clicked => { root.open-versions(); } }
-                        Button { text: "Canvas"; clicked => { root.open-canvas(); } }
-                        Button { text: "Math"; clicked => { root.open-math-tools(); } }
-                        Button { text: "Properties"; clicked => { root.open-properties(); } }
-                        Button { text: "Outline"; clicked => { root.open-outline(); } }
-                        Button { text: "Links"; clicked => { root.open-backlinks(); } }
-                        Button { text: root.preview-mode ? "Edit" : "Read"; clicked => { root.toggle-preview(); } }
-                        Button { text: "MD"; clicked => { root.export-markdown(); } }
-                        Button { text: "HTML"; clicked => { root.export-html(); } }
-                        Button { text: "PDF"; clicked => { root.export-pdf(); } }
-                        Button { text: "Delete"; clicked => { root.delete-note(); } }
-                    }
+                                Rectangle { height: 1px; background: Palette.hairline; }
 
-                    ScrollView {
-                        VerticalLayout {
-                            spacing: 4px;
-                            if root.preview-mode : VerticalLayout {
-                                spacing: 2px;
-                                for line in root.render-rows : VerticalLayout {
-                                    if line.first && line.paragraph-id == root.editing-paragraph : VerticalLayout {
-                                        spacing: 4px;
-                                        TextEdit {
-                                            text: root.editing-text;
-                                            wrap: word-wrap;
-                                            font-size: 15px * root.zoom;
-                                            min-height: 90px;
-                                            edited(text) => { root.editing-text-edited(text); }
+                                if root.preview-mode : VerticalLayout {
+                                    spacing: 2px;
+                                    for line in root.render-rows : VerticalLayout {
+                                        if line.first && line.paragraph-id == root.editing-paragraph : VerticalLayout {
+                                            spacing: 4px;
+                                            InkTextEdit {
+                                                text: root.editing-text;
+                                                font-size: 15px * root.zoom;
+                                                editor-height: 100px;
+                                                edited(text) => { root.editing-text-edited(text); }
+                                            }
+                                            HorizontalLayout {
+                                                Rectangle { horizontal-stretch: 1; }
+                                                InkButton { text: "Done"; primary: true; clicked => { root.finish-editing(); } }
+                                            }
+                                        }
+                                        if line.paragraph-id != root.editing-paragraph : HorizontalLayout {
+                                            RenderLine {
+                                                entry: line;
+                                                reading-aid: root.setting-reading-aid;
+                                                high-contrast: root.setting-high-contrast;
+                                                zoom: root.zoom;
+                                                toggle-task(id, index) => { root.toggle-task(id, index); }
+                                                markup-paragraph(id, source) => { root.markup-paragraph(id, source); }
+                                                edit-table(id) => { root.edit-table(id); }
+                                            }
+                                            if line.first && !line.table : Rectangle {
+                                                width: 34px;
+                                                height: 18px;
+                                                border-radius: 4px;
+                                                background: edit-touch.has-hover ? Palette.hover : transparent;
+                                                Text {
+                                                    text: "edit";
+                                                    font-size: 9px;
+                                                    color: Palette.faint;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                                edit-touch := TouchArea {
+                                                    clicked => { root.edit-paragraph(line.paragraph-id); }
+                                                }
+                                            }
+                                            if line.table : Rectangle {
+                                                width: 38px;
+                                                height: 18px;
+                                                border-radius: 4px;
+                                                background: table-touch.has-hover ? Palette.hover : transparent;
+                                                Text {
+                                                    text: "table";
+                                                    font-size: 9px;
+                                                    color: Palette.accent;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                                table-touch := TouchArea {
+                                                    clicked => { root.edit-table(line.paragraph-id); }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if !root.preview-mode : VerticalLayout {
+                                    spacing: 6px;
+                                    for paragraph in root.paragraphs : InkTextEdit {
+                                        text: paragraph.text;
+                                        font-size: 15px * root.zoom;
+                                        font-family: "serif";
+                                        editor-height: paragraph.height * root.zoom;
+                                        edited(text) => { root.paragraph-edited(paragraph.id, text); }
+                                    }
+                                    InkButton { text: "Add paragraph"; clicked => { root.add-paragraph(); } }
+                                }
+
+                                if root.cards.length > 0 : Text {
+                                    text: "Canvas objects";
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                    letter-spacing: 0.8px;
+                                    color: Palette.faint;
+                                    height: 24px;
+                                    vertical-alignment: bottom;
+                                }
+                                for card in root.cards : Rectangle {
+                                    height: card.has-image ? 176px : 32px;
+                                    border-radius: 6px;
+                                    background: Palette.chrome;
+                                    border-width: 1px;
+                                    border-color: Palette.hairline;
+                                    VerticalLayout {
+                                        if card.has-image : Image {
+                                            source: card.image;
+                                            height: 140px;
+                                            image-fit: contain;
                                         }
                                         HorizontalLayout {
-                                            Rectangle { horizontal-stretch: 1; }
-                                            Button { text: "Done"; clicked => { root.finish-editing(); } }
-                                        }
-                                    }
-                                    if line.paragraph-id != root.editing-paragraph : HorizontalLayout {
-                                        RenderLine {
-                                            entry: line;
-                                            dark: root.dark;
-                                            reading-aid: root.setting-reading-aid;
-                                            high-contrast: root.setting-high-contrast;
-                                            zoom: root.zoom;
-                                            toggle-task(id, index) => { root.toggle-task(id, index); }
-                                            markup-paragraph(id, source) => { root.markup-paragraph(id, source); }
-                                            edit-table(id) => { root.edit-table(id); }
-                                        }
-                                        if line.first && !line.table : Rectangle {
-                                            width: 36px;
-                                            height: 18px;
-                                            border-radius: 4px;
-                                            background: edit-touch.has-hover ? (root.dark ? #3a3830 : #e8e2d4) : transparent;
+                                            padding-left: 10px;
+                                            padding-right: 10px;
+                                            spacing: 8px;
                                             Text {
-                                                text: "edit";
+                                                text: card.kind;
                                                 font-size: 9px;
-                                                color: root.dark ? #8f8a7c : #8a8578;
-                                                horizontal-alignment: center;
+                                                font-weight: 700;
+                                                color: Palette.accent;
                                                 vertical-alignment: center;
+                                                width: 52px;
                                             }
-                                            edit-touch := TouchArea {
-                                                clicked => { root.edit-paragraph(line.paragraph-id); }
-                                            }
-                                        }
-                                        if line.table : Rectangle {
-                                            width: 40px;
-                                            height: 18px;
-                                            border-radius: 4px;
-                                            background: table-touch.has-hover ? (root.dark ? #3a3830 : #e8e2d4) : transparent;
                                             Text {
-                                                text: "table";
-                                                font-size: 9px;
-                                                color: #2f6b4f;
-                                                horizontal-alignment: center;
+                                                text: card.label;
+                                                font-size: 11px;
+                                                color: Palette.secondary;
                                                 vertical-alignment: center;
+                                                overflow: elide;
                                             }
-                                            table-touch := TouchArea {
-                                                clicked => { root.edit-table(line.paragraph-id); }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            if !root.preview-mode : VerticalLayout {
-                                spacing: 4px;
-                                for paragraph in root.paragraphs : TextEdit {
-                                    text: paragraph.text;
-                                    wrap: word-wrap;
-                                    font-size: 15px * root.zoom;
-                                    min-height: 52px * root.zoom;
-                                    edited(text) => { root.paragraph-edited(paragraph.id, text); }
-                                }
-                                Button {
-                                    text: "Add paragraph";
-                                    clicked => { root.add-paragraph(); }
-                                }
-                            }
-
-                            if root.cards.length > 0 : Text {
-                                text: "Canvas objects";
-                                font-size: 11px;
-                                font-weight: 700;
-                                color: root.dark ? #8f8a7c : #8a8578;
-                                height: 24px;
-                                vertical-alignment: bottom;
-                            }
-                            for card in root.cards : Rectangle {
-                                height: card.has-image ? 172px : 36px;
-                                border-radius: 6px;
-                                background: root.dark ? #26241f : #f0ebdf;
-                                border-width: 1px;
-                                border-color: root.dark ? #38352e : #e0d9c8;
-                                VerticalLayout {
-                                    if card.has-image : Image {
-                                        source: card.image;
-                                        height: 136px;
-                                        image-fit: contain;
-                                    }
-                                    HorizontalLayout {
-                                        padding-left: 10px;
-                                        padding-right: 10px;
-                                        spacing: 8px;
-                                        Text {
-                                            text: card.kind;
-                                            font-size: 10px;
-                                            font-weight: 700;
-                                            color: #2f6b4f;
-                                            vertical-alignment: center;
-                                            width: 52px;
-                                        }
-                                        Text {
-                                            text: card.label;
-                                            font-size: 12px;
-                                            color: root.dark ? #d8d4c8 : #4a463d;
-                                            vertical-alignment: center;
-                                            overflow: elide;
                                         }
                                     }
                                 }
@@ -969,24 +1158,29 @@ export component AppWindow inherits Window {
 
         // Status bar
         Rectangle {
-            height: 24px;
-            background: root.dark ? #211f1b : #efe9dc;
+            height: 22px;
+            background: Palette.chrome;
+            border-width: 1px;
+            border-color: Palette.hairline;
             HorizontalLayout {
                 padding-left: 10px;
                 padding-right: 10px;
                 Text {
                     text: root.status;
-                    font-size: 11px;
-                    color: root.dark ? #9b9688 : #6d685c;
+                    font-size: 10px;
+                    color: Palette.secondary;
                     vertical-alignment: center;
                     overflow: elide;
                 }
+                Rectangle { horizontal-stretch: 1; }
+                ToolButton { text: "-"; clicked => { root.zoom-out(); } }
+                ToolButton { text: "100%"; clicked => { root.zoom-reset(); } }
+                ToolButton { text: "+"; clicked => { root.zoom-in(); } }
                 Text {
                     text: root.vault-path;
-                    font-size: 10px;
-                    color: root.dark ? #777264 : #a39e90;
+                    font-size: 9px;
+                    color: Palette.faint;
                     vertical-alignment: center;
-                    horizontal-alignment: right;
                     overflow: elide;
                 }
             }
@@ -1034,7 +1228,7 @@ export component AppWindow inherits Window {
                         vertical-alignment: center;
                         width: 50px;
                     }
-                    LineEdit {
+                    InkLineEdit {
                         text: root.table-header;
                         edited(text) => { root.table-header-edited(text); }
                     }
@@ -1051,7 +1245,7 @@ export component AppWindow inherits Window {
                                 vertical-alignment: center;
                                 width: 22px;
                             }
-                            LineEdit {
+                            InkLineEdit {
                                 text: row.text;
                                 edited(text) => { root.table-row-edited(row.index, text); }
                             }
@@ -1060,15 +1254,15 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    Button { text: "Add row"; clicked => { root.table-add-row(); } }
-                    Button { text: "Remove row"; clicked => { root.table-remove-row(); } }
-                    Button { text: "Add column"; clicked => { root.table-add-column(); } }
-                    Button { text: "Remove column"; clicked => { root.table-remove-column(); } }
+                    InkButton { text: "Add row"; clicked => { root.table-add-row(); } }
+                    InkButton { text: "Remove row"; clicked => { root.table-remove-row(); } }
+                    InkButton { text: "Add column"; clicked => { root.table-add-column(); } }
+                    InkButton { text: "Remove column"; clicked => { root.table-remove-column(); } }
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    Button { text: "Save"; clicked => { root.table-save(); } }
-                    Button { text: "Cancel"; clicked => { root.close-table-editor(); } }
+                    InkButton { text: "Save"; clicked => { root.table-save(); } }
+                    InkButton { text: "Cancel"; clicked => { root.close-table-editor(); } }
                 }
             }
         }
@@ -1145,11 +1339,11 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    Button { text: "Up"; clicked => { root.browser-up(); } }
-                    if root.browser-folder-mode : Button { text: "Use this folder"; clicked => { root.browser-use-folder(); } }
-                    Button { text: "Type path"; clicked => { root.browser-type-path(); } }
+                    InkButton { text: "Up"; clicked => { root.browser-up(); } }
+                    if root.browser-folder-mode : InkButton { text: "Use this folder"; clicked => { root.browser-use-folder(); } }
+                    InkButton { text: "Type path"; clicked => { root.browser-type-path(); } }
                     Rectangle { horizontal-stretch: 1; }
-                    Button { text: "Cancel"; clicked => { root.browser-cancel(); } }
+                    InkButton { text: "Cancel"; clicked => { root.browser-cancel(); } }
                 }
             }
         }
@@ -1182,26 +1376,26 @@ export component AppWindow inherits Window {
                     font-weight: 700;
                     color: root.dark ? #ece8dc : #2f2d28;
                 }
-                LineEdit {
+                InkLineEdit {
                     text: root.math-expression;
-                    placeholder-text: "Expression in x, for example x^2 + sin(x)";
+                    placeholder: "Expression in x, for example x^2 + sin(x)";
                     edited(text) => { root.math-expression-edited(text); }
                 }
                 HorizontalLayout {
                     spacing: 6px;
                     Text { text: "x"; font-size: 11px; color: root.dark ? #9b9688 : #6d685c; vertical-alignment: center; }
-                    LineEdit { text: root.math-x; edited(text) => { root.math-x-edited(text); } }
+                    InkLineEdit { text: root.math-x; edited(text) => { root.math-x-edited(text); } }
                     Text { text: "a"; font-size: 11px; color: root.dark ? #9b9688 : #6d685c; vertical-alignment: center; }
-                    LineEdit { text: root.math-a; edited(text) => { root.math-a-edited(text); } }
+                    InkLineEdit { text: root.math-a; edited(text) => { root.math-a-edited(text); } }
                     Text { text: "b"; font-size: 11px; color: root.dark ? #9b9688 : #6d685c; vertical-alignment: center; }
-                    LineEdit { text: root.math-b; edited(text) => { root.math-b-edited(text); } }
+                    InkLineEdit { text: root.math-b; edited(text) => { root.math-b-edited(text); } }
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    Button { text: "Evaluate"; clicked => { root.math-evaluate(); } }
-                    Button { text: "Derivative"; clicked => { root.math-derivative(); } }
-                    Button { text: "Integral"; clicked => { root.math-integral(); } }
-                    Button { text: "Roots"; clicked => { root.math-roots(); } }
+                    InkButton { text: "Evaluate"; clicked => { root.math-evaluate(); } }
+                    InkButton { text: "Derivative"; clicked => { root.math-derivative(); } }
+                    InkButton { text: "Integral"; clicked => { root.math-integral(); } }
+                    InkButton { text: "Roots"; clicked => { root.math-roots(); } }
                 }
                 Rectangle {
                     vertical-stretch: 1;
@@ -1220,7 +1414,7 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     Rectangle { horizontal-stretch: 1; }
-                    Button { text: "Close"; clicked => { root.close-math-tools(); } }
+                    InkButton { text: "Close"; clicked => { root.close-math-tools(); } }
                 }
             }
         }
@@ -1264,33 +1458,33 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    Button { text: "Rotate left"; clicked => { root.markup-rotate-left(); } }
-                    Button { text: "Rotate right"; clicked => { root.markup-rotate-right(); } }
-                    Button { text: "Flip H"; clicked => { root.markup-flip-horizontal(); } }
-                    Button { text: "Flip V"; clicked => { root.markup-flip-vertical(); } }
+                    InkButton { text: "Rotate left"; clicked => { root.markup-rotate-left(); } }
+                    InkButton { text: "Rotate right"; clicked => { root.markup-rotate-right(); } }
+                    InkButton { text: "Flip H"; clicked => { root.markup-flip-horizontal(); } }
+                    InkButton { text: "Flip V"; clicked => { root.markup-flip-vertical(); } }
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    Button { text: "Brighter"; clicked => { root.markup-brighter(); } }
-                    Button { text: "Darker"; clicked => { root.markup-darker(); } }
-                    Button { text: "More contrast"; clicked => { root.markup-more-contrast(); } }
-                    Button { text: "Less contrast"; clicked => { root.markup-less-contrast(); } }
+                    InkButton { text: "Brighter"; clicked => { root.markup-brighter(); } }
+                    InkButton { text: "Darker"; clicked => { root.markup-darker(); } }
+                    InkButton { text: "More contrast"; clicked => { root.markup-more-contrast(); } }
+                    InkButton { text: "Less contrast"; clicked => { root.markup-less-contrast(); } }
                 }
                 HorizontalLayout {
                     spacing: 4px;
                     Text { text: "Crop"; font-size: 11px; color: root.dark ? #9b9688 : #6d685c; vertical-alignment: center; }
-                    LineEdit { text: root.markup-crop-left; edited(text) => { root.markup-crop-left = text; } }
-                    LineEdit { text: root.markup-crop-top; edited(text) => { root.markup-crop-top = text; } }
-                    LineEdit { text: root.markup-crop-right; edited(text) => { root.markup-crop-right = text; } }
-                    LineEdit { text: root.markup-crop-bottom; edited(text) => { root.markup-crop-bottom = text; } }
-                    Button { text: "Apply"; clicked => { root.markup-crop(root.markup-crop-left, root.markup-crop-top, root.markup-crop-right, root.markup-crop-bottom); } }
+                    InkLineEdit { text: root.markup-crop-left; edited(text) => { root.markup-crop-left = text; } }
+                    InkLineEdit { text: root.markup-crop-top; edited(text) => { root.markup-crop-top = text; } }
+                    InkLineEdit { text: root.markup-crop-right; edited(text) => { root.markup-crop-right = text; } }
+                    InkLineEdit { text: root.markup-crop-bottom; edited(text) => { root.markup-crop-bottom = text; } }
+                    InkButton { text: "Apply"; clicked => { root.markup-crop(root.markup-crop-left, root.markup-crop-top, root.markup-crop-right, root.markup-crop-bottom); } }
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    Button { text: "Reset"; clicked => { root.markup-reset(); } }
+                    InkButton { text: "Reset"; clicked => { root.markup-reset(); } }
                     Rectangle { horizontal-stretch: 1; }
-                    Button { text: "Save"; clicked => { root.markup-save(); } }
-                    Button { text: "Cancel"; clicked => { root.markup-cancel(); } }
+                    InkButton { text: "Save"; clicked => { root.markup-save(); } }
+                    InkButton { text: "Cancel"; clicked => { root.markup-cancel(); } }
                 }
             }
         }
@@ -1358,25 +1552,25 @@ export component AppWindow inherits Window {
                         vertical-alignment: center;
                         width: 80px;
                     }
-                    LineEdit {
+                    InkLineEdit {
                         text: root.canvas-property-value;
                         edited(text) => { root.canvas-property-edited(text); }
                     }
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    Button { text: "Undo"; clicked => { root.canvas-undo(); } }
-                    Button { text: "Redo"; clicked => { root.canvas-redo(); } }
-                    Button { text: "Duplicate"; clicked => { root.duplicate-canvas-item(); } }
-                    Button { text: "Delete"; clicked => { root.delete-canvas-item(); } }
-                    Button { text: "Lock"; clicked => { root.toggle-canvas-lock(); } }
-                    Button { text: "Back"; clicked => { root.canvas-layer-down(); } }
-                    Button { text: "Front"; clicked => { root.canvas-layer-up(); } }
-                    Button { text: "Add image"; clicked => { root.add-canvas-image(); } }
-                    Button { text: "Replace image"; clicked => { root.replace-canvas-image(); } }
-                    Button { text: "Markup"; clicked => { root.open-canvas-markup(); } }
+                    InkButton { text: "Undo"; clicked => { root.canvas-undo(); } }
+                    InkButton { text: "Redo"; clicked => { root.canvas-redo(); } }
+                    InkButton { text: "Duplicate"; clicked => { root.duplicate-canvas-item(); } }
+                    InkButton { text: "Delete"; clicked => { root.delete-canvas-item(); } }
+                    InkButton { text: "Lock"; clicked => { root.toggle-canvas-lock(); } }
+                    InkButton { text: "Back"; clicked => { root.canvas-layer-down(); } }
+                    InkButton { text: "Front"; clicked => { root.canvas-layer-up(); } }
+                    InkButton { text: "Add image"; clicked => { root.add-canvas-image(); } }
+                    InkButton { text: "Replace image"; clicked => { root.replace-canvas-image(); } }
+                    InkButton { text: "Markup"; clicked => { root.open-canvas-markup(); } }
                     Rectangle { horizontal-stretch: 1; }
-                    Button { text: "Close"; clicked => { root.close-canvas(); } }
+                    InkButton { text: "Close"; clicked => { root.close-canvas(); } }
                 }
             }
         }
@@ -1428,24 +1622,24 @@ export component AppWindow inherits Window {
                                     overflow: elide;
                                 }
                                 Rectangle { horizontal-stretch: 1; }
-                                Button { text: "Open"; clicked => { root.open-template(row.name); } }
-                                Button { text: "Delete"; clicked => { root.delete-template(row.name); } }
+                                InkButton { text: "Open"; clicked => { root.open-template(row.name); } }
+                                InkButton { text: "Delete"; clicked => { root.delete-template(row.name); } }
                             }
                         }
                     }
                 }
                 HorizontalLayout {
                     spacing: 6px;
-                    LineEdit {
+                    InkLineEdit {
                         text: root.template-name;
-                        placeholder-text: "Template name";
+                        placeholder: "Template name";
                         edited(text) => { root.template-name-edited(text); }
                     }
-                    Button { text: "Save current"; clicked => { root.save-template(); } }
+                    InkButton { text: "Save current"; clicked => { root.save-template(); } }
                 }
                 HorizontalLayout {
                     Rectangle { horizontal-stretch: 1; }
-                    Button { text: "Close"; clicked => { root.close-templates(); } }
+                    InkButton { text: "Close"; clicked => { root.close-templates(); } }
                 }
             }
         }
@@ -1521,7 +1715,7 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     Rectangle { horizontal-stretch: 1; }
-                    Button { text: "Close"; clicked => { root.close-note-graph(); } }
+                    InkButton { text: "Close"; clicked => { root.close-note-graph(); } }
                 }
             }
         }
@@ -1563,7 +1757,7 @@ export component AppWindow inherits Window {
                         vertical-alignment: center;
                         width: 160px;
                     }
-                    LineEdit {
+                    InkLineEdit {
                         text: root.setting-autosave;
                         edited(text) => { root.autosave-edited(text); }
                     }
@@ -1575,7 +1769,7 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    for size in ["A4", "US Letter", "A3", "Infinite"] : Button {
+                    for size in ["A4", "US Letter", "A3", "Infinite"] : InkButton {
                         text: size;
                         clicked => { root.page-size-selected(size); }
                     }
@@ -1587,7 +1781,7 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    for aid[index] in ["Standard", "Comfort", "Spacious"] : Button {
+                    for aid[index] in ["Standard", "Comfort", "Spacious"] : InkButton {
                         text: aid;
                         clicked => { root.reading-aid-selected(index); }
                     }
@@ -1605,7 +1799,7 @@ export component AppWindow inherits Window {
                 Rectangle { vertical-stretch: 1; }
                 HorizontalLayout {
                     Rectangle { horizontal-stretch: 1; }
-                    Button { text: "Close"; clicked => { root.close-settings(); } }
+                    InkButton { text: "Close"; clicked => { root.close-settings(); } }
                 }
             }
         }
@@ -1647,7 +1841,7 @@ export component AppWindow inherits Window {
                         vertical-alignment: center;
                         width: 150px;
                     }
-                    for size in ["A4", "US Letter", "A3", "Infinite"] : Button {
+                    for size in ["A4", "US Letter", "A3", "Infinite"] : InkButton {
                         text: size;
                         clicked => { root.page-size-selected(size); }
                     }
@@ -1665,31 +1859,31 @@ export component AppWindow inherits Window {
                                 width: 120px;
                                 overflow: elide;
                             }
-                            LineEdit {
+                            InkLineEdit {
                                 text: row.value;
                                 edited(value) => { root.property-edited(row.key, value); }
                             }
-                            Button { text: "Remove"; clicked => { root.property-removed(row.key); } }
+                            InkButton { text: "Remove"; clicked => { root.property-removed(row.key); } }
                         }
                     }
                 }
                 HorizontalLayout {
                     spacing: 4px;
-                    LineEdit {
+                    InkLineEdit {
                         text: root.property-new-key;
-                        placeholder-text: "Key";
+                        placeholder: "Key";
                         edited(text) => { root.property-new-key-edited(text); }
                     }
-                    LineEdit {
+                    InkLineEdit {
                         text: root.property-new-value;
-                        placeholder-text: "Value";
+                        placeholder: "Value";
                         edited(text) => { root.property-new-value-edited(text); }
                     }
-                    Button { text: "Add"; clicked => { root.add-property(); } }
+                    InkButton { text: "Add"; clicked => { root.add-property(); } }
                 }
                 HorizontalLayout {
                     Rectangle { horizontal-stretch: 1; }
-                    Button { text: "Close"; clicked => { root.close-properties(); } }
+                    InkButton { text: "Close"; clicked => { root.close-properties(); } }
                 }
             }
         }
@@ -1741,7 +1935,7 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     Rectangle { horizontal-stretch: 1; }
-                    Button { text: "Close"; clicked => { root.close-outline(); } }
+                    InkButton { text: "Close"; clicked => { root.close-outline(); } }
                 }
             }
         }
@@ -1821,7 +2015,7 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     Rectangle { horizontal-stretch: 1; }
-                    Button { text: "Close"; clicked => { root.close-backlinks(); } }
+                    InkButton { text: "Close"; clicked => { root.close-backlinks(); } }
                 }
             }
         }
@@ -1854,9 +2048,9 @@ export component AppWindow inherits Window {
                     font-weight: 700;
                     color: root.dark ? #ece8dc : #2f2d28;
                 }
-                LineEdit {
+                InkLineEdit {
                     text: root.search-text;
-                    placeholder-text: "Search the vault";
+                    placeholder: "Search the vault";
                     edited(text) => { root.search-text-edited(text); }
                 }
                 ScrollView {
@@ -1906,13 +2100,13 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     spacing: 6px;
-                    LineEdit {
+                    InkLineEdit {
                         text: root.replace-text;
-                        placeholder-text: "Replace with";
+                        placeholder: "Replace with";
                         edited(text) => { root.replace-text-edited(text); }
                     }
-                    Button { text: "Replace all"; clicked => { root.replace-all(); } }
-                    Button { text: "Close"; clicked => { root.close-search(); } }
+                    InkButton { text: "Replace all"; clicked => { root.replace-all(); } }
+                    InkButton { text: "Close"; clicked => { root.close-search(); } }
                 }
             }
         }
@@ -1970,17 +2164,17 @@ export component AppWindow inherits Window {
                                     vertical-alignment: center;
                                 }
                                 Rectangle { horizontal-stretch: 1; }
-                                Button { text: "Restore"; clicked => { root.restore-trash(row.url); } }
-                                Button { text: "Delete"; clicked => { root.delete-trash(row.url); } }
+                                InkButton { text: "Restore"; clicked => { root.restore-trash(row.url); } }
+                                InkButton { text: "Delete"; clicked => { root.delete-trash(row.url); } }
                             }
                         }
                     }
                 }
                 HorizontalLayout {
                     spacing: 6px;
-                    Button { text: "Empty trash"; clicked => { root.empty-trash(); } }
+                    InkButton { text: "Empty trash"; clicked => { root.empty-trash(); } }
                     Rectangle { horizontal-stretch: 1; }
-                    Button { text: "Close"; clicked => { root.close-trash(); } }
+                    InkButton { text: "Close"; clicked => { root.close-trash(); } }
                 }
             }
         }
@@ -2039,19 +2233,19 @@ export component AppWindow inherits Window {
                                     overflow: elide;
                                 }
                                 Rectangle { horizontal-stretch: 1; }
-                                Button { text: "Restore"; clicked => { root.restore-version(row.url); } }
+                                InkButton { text: "Restore"; clicked => { root.restore-version(row.url); } }
                             }
                         }
                     }
                 }
                 HorizontalLayout {
                     spacing: 6px;
-                    LineEdit {
+                    InkLineEdit {
                         text <=> root.version-label;
-                        placeholder-text: "Snapshot label";
+                        placeholder: "Snapshot label";
                     }
-                    Button { text: "Snapshot"; clicked => { root.capture-version(root.version-label); } }
-                    Button { text: "Close"; clicked => { root.close-versions(); } }
+                    InkButton { text: "Snapshot"; clicked => { root.capture-version(root.version-label); } }
+                    InkButton { text: "Close"; clicked => { root.close-versions(); } }
                 }
             }
         }
@@ -2084,16 +2278,16 @@ export component AppWindow inherits Window {
                     font-weight: 700;
                     color: root.dark ? #ece8dc : #2f2d28;
                 }
-                LineEdit {
+                InkLineEdit {
                     text <=> root.path-value;
-                    placeholder-text: "/path/to/file-or-folder";
+                    placeholder: "/path/to/file-or-folder";
                 }
                 Rectangle { vertical-stretch: 1; }
                 HorizontalLayout {
                     spacing: 8px;
                     Rectangle { horizontal-stretch: 1; }
-                    Button { text: "Cancel"; clicked => { root.path-cancelled(); } }
-                    Button { text: "Open"; clicked => { root.path-submitted(root.path-value); } }
+                    InkButton { text: "Cancel"; clicked => { root.path-cancelled(); } }
+                    InkButton { text: "Open"; clicked => { root.path-submitted(root.path-value); } }
                 }
             }
         }
@@ -2136,8 +2330,8 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     spacing: 8px;
                     Rectangle { horizontal-stretch: 1; }
-                    Button { text: "Cancel"; clicked => { root.cancel-delete(); } }
-                    Button { text: "Move to trash"; clicked => { root.confirm-delete(); } }
+                    InkButton { text: "Cancel"; clicked => { root.cancel-delete(); } }
+                    InkButton { text: "Move to trash"; clicked => { root.confirm-delete(); } }
                 }
             }
         }
