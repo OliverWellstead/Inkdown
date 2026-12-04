@@ -137,6 +137,9 @@ component CanvasItemView inherits Rectangle {
     y: item.y;
     width: max(24px, item.width);
     height: max(18px, item.height);
+    accessible-role: button;
+    accessible-label: item.kind + ": " + item.label;
+    accessible-action-default => { root.selected(item.id); }
     border-width: item.selected ? 2px : 1px;
     border-color: item.selected ? #2f6b4f : (root.dark ? #3a3830 : #d8d2c4);
     background: root.dark ? #26241f : #f0ebdf;
@@ -291,6 +294,9 @@ component NavRow inherits Rectangle {
 
     height: 30px;
     border-radius: 6px;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
     background: root.selected ? (root.dark ? #3a3830 : #e8e2d4) : (touch.has-hover ? (root.dark ? #2c2a25 : #efeade) : transparent);
 
     HorizontalLayout {
@@ -326,6 +332,9 @@ component NoteCard inherits Rectangle {
 
     height: 58px;
     border-radius: 7px;
+    accessible-role: button;
+    accessible-label: root.note.title;
+    accessible-action-default => { root.clicked(); }
     background: root.selected ? (root.dark ? #3a3830 : #e8e2d4) : (touch.has-hover ? (root.dark ? #2c2a25 : #efeade) : transparent);
 
     VerticalLayout {
@@ -762,6 +771,9 @@ export component AppWindow inherits Window {
                             width: 148px;
                             height: 28px;
                             border-radius: 6px;
+                            accessible-role: button;
+                            accessible-label: "Open " + tab.title;
+                            accessible-action-default => { root.open-note(tab.id); }
                             background: tab.active ? (root.dark ? #26241f : #f0ebdf) : (tab-touch.has-hover ? (root.dark ? #211f1b : #f5f0e5) : transparent);
                             HorizontalLayout {
                                 padding-left: 8px;
@@ -1102,6 +1114,9 @@ export component AppWindow inherits Window {
                         for entry in root.browser-entries : Rectangle {
                             height: 30px;
                             border-radius: 5px;
+                            accessible-role: button;
+                            accessible-label: (entry.is-dir ? "Folder " : "File ") + entry.name;
+                            accessible-action-default => { root.browser-open(entry.path); }
                             background: entry-touch.has-hover ? (root.dark ? #2c2a25 : #efeade) : transparent;
                             HorizontalLayout {
                                 padding-left: 8px;
@@ -1486,6 +1501,9 @@ export component AppWindow inherits Window {
                         width: 10px;
                         height: 10px;
                         border-radius: 5px;
+                        accessible-role: button;
+                        accessible-label: node.title;
+                        accessible-action-default => { root.open-graph-note(node.id); }
                         background: node.degree > 0 ? #2f6b4f : #8a8578;
 
                         Text {
@@ -1762,6 +1780,9 @@ export component AppWindow inherits Window {
                         for row in root.backlink-rows : Rectangle {
                             height: 48px;
                             border-radius: 6px;
+                            accessible-role: button;
+                            accessible-label: row.title + ": " + row.snippet;
+                            accessible-action-default => { root.open-backlink(row.id); }
                             background: link-touch.has-hover ? (root.dark ? #2c2a25 : #efeade) : (root.dark ? #211f1b : #f2eee4);
                             VerticalLayout {
                                 padding-left: 10px;
@@ -1844,6 +1865,9 @@ export component AppWindow inherits Window {
                         for hit in root.search-rows : Rectangle {
                             height: 54px;
                             border-radius: 6px;
+                            accessible-role: button;
+                            accessible-label: hit.title + ": " + hit.snippet;
+                            accessible-action-default => { root.open-search-hit(hit.id); }
                             background: hit-touch.has-hover ? (root.dark ? #2c2a25 : #efeade) : (root.dark ? #211f1b : #f2eee4);
                             VerticalLayout {
                                 padding-left: 10px;
