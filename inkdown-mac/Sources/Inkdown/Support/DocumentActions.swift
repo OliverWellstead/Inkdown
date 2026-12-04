@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// and never loads third-party scripts.
 private enum ExportAssets {
     static let mermaidScript: String? = {
-        guard let url = Bundle.module.url(forResource: "mermaid.min", withExtension: "js"),
+        guard let url = AppResources.inkdown.url(forResource: "mermaid.min", withExtension: "js"),
               let contents = try? String(contentsOf: url, encoding: .utf8) else {
             return nil
         }
