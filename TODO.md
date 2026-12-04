@@ -2712,8 +2712,9 @@ Slint app covers the list below.
       unsaved).
 - [x] Screen-reader/AT-SPI bridge: Slint's `accessibility` feature builds
       offline with `accesskit` and `atspi`.
-- [ ] Accessibility review: names, roles and keyboard traversal for the
-      custom rows, overlays and editor.
+- [x] Accessible roles, labels and default actions for the custom
+      navigation, note, tab, canvas, graph, search, backlink and browser rows.
+- [ ] Manual screen-reader and keyboard-traversal review.
 - [x] In-app file browser for Markdown import, vault switching and image
       selection.
 - [ ] Native XDG portal file dialogs. `rfd`'s portal dependency is
