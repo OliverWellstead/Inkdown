@@ -609,6 +609,10 @@ were withdrawn.
   cells. A second pass resolved the serif font by family name, removed the
   duplicate read title, widened the page gutter, made the sidebar footer fit
   two rows, and darkened the modal scrim.
+- Slint edition: chart and graph editors. Charts expose title, type, labels,
+  axis labels, legend and log-axis toggles, and per-series name, values and
+  colour. Graphs expose title, viewport, function expressions with colour,
+  derivative and visibility flags, and parameters.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard

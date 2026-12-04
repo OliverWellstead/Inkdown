@@ -2696,7 +2696,11 @@ Slint app covers the list below.
       layer order, duplicate, delete, undo/redo, and image add/replace.
 - [x] Selected-object property field in the canvas for chart and graph
       titles, text-box text, ink colour and image alt text.
-- [ ] Full chart series, graph function and ink tool editors.
+- [x] Chart editor: title, type, labels, axis labels, legend and log axes,
+      series name/values/colour, add and remove series.
+- [x] Graph editor: title, viewport, functions (expression, colour,
+      derivative, visibility), parameters, add and remove entries.
+- [ ] Ink tool editor.
 - [ ] Colour-vision palettes and interface scaling. The Slint UI colours are
       not yet palette-driven, and Slint's scale factor is not settable at
       runtime.

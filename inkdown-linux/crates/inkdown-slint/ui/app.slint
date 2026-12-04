@@ -1,4 +1,4 @@
-import { CheckBox, ScrollView } from "std-widgets.slint";
+import { CheckBox, ComboBox, ScrollView } from "std-widgets.slint";
 
 export global Palette {
     in-out property <bool> dark: false;
@@ -306,6 +306,27 @@ export struct PropertyRow {
 
 export struct TemplateRow {
     name: string,
+}
+
+export struct ChartSeriesRow {
+    index: int,
+    name: string,
+    values: string,
+    color: string,
+}
+
+export struct GraphFunctionRow {
+    index: int,
+    expression: string,
+    color: string,
+    visible: bool,
+    derivative: bool,
+}
+
+export struct GraphParameterRow {
+    index: int,
+    name: string,
+    value: string,
 }
 
 export struct BrowserEntryRow {
@@ -797,6 +818,25 @@ export component AppWindow inherits Window {
     in-out property <string> canvas-property-label;
     in-out property <string> canvas-property-value;
     in-out property <string> canvas-grid;
+    in-out property <bool> show-chart-editor: false;
+    in-out property <string> chart-title;
+    in-out property <int> chart-kind-index;
+    in-out property <[string]> chart-kinds;
+    in-out property <string> chart-labels;
+    in-out property <string> chart-x-label;
+    in-out property <string> chart-y-label;
+    in-out property <bool> chart-show-legend: true;
+    in-out property <bool> chart-log-x: false;
+    in-out property <bool> chart-log-y: false;
+    in-out property <[ChartSeriesRow]> chart-series;
+    in-out property <bool> show-graph-editor: false;
+    in-out property <string> graph-title;
+    in-out property <string> graph-x-min;
+    in-out property <string> graph-x-max;
+    in-out property <string> graph-y-min;
+    in-out property <string> graph-y-max;
+    in-out property <[GraphFunctionRow]> graph-functions;
+    in-out property <[GraphParameterRow]> graph-parameters;
     in-out property <bool> canvas-can-undo;
     in-out property <bool> canvas-can-redo;
     in-out property <image> markup-image;
@@ -917,6 +957,30 @@ export component AppWindow inherits Window {
     callback canvas-undo();
     callback canvas-redo();
     callback canvas-property-edited(string);
+    callback open-canvas-editor();
+    callback close-chart-editor();
+    callback chart-title-edited(string);
+    callback chart-kind-selected(int);
+    callback chart-labels-edited(string);
+    callback chart-x-label-edited(string);
+    callback chart-y-label-edited(string);
+    callback chart-show-legend-toggled(bool);
+    callback chart-log-x-toggled(bool);
+    callback chart-log-y-toggled(bool);
+    callback chart-series-edited(int, string, string, string);
+    callback chart-add-series();
+    callback chart-remove-series(int);
+    callback chart-save();
+    callback close-graph-editor();
+    callback graph-title-edited(string);
+    callback graph-viewport-edited(string, string, string, string);
+    callback graph-function-edited(int, string, string, bool, bool);
+    callback graph-add-function();
+    callback graph-remove-function(int);
+    callback graph-parameter-edited(int, string, string);
+    callback graph-add-parameter();
+    callback graph-remove-parameter(int);
+    callback graph-save();
     callback add-canvas-image();
     callback replace-canvas-image();
     callback markup-paragraph(string, string);
@@ -1680,6 +1744,201 @@ export component AppWindow inherits Window {
         }
     }
 
+    // Chart editor overlay
+    if root.show-chart-editor : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000088;
+
+        Rectangle {
+            width: 640px;
+            height: 560px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: Palette.panel;
+            border-width: 1px;
+            border-color: Palette.hairline;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Chart editor";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: Palette.ink;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Title"; font-size: 11px; color: Palette.secondary; vertical-alignment: center; width: 56px; }
+                    InkLineEdit { text: root.chart-title; edited(text) => { root.chart-title-edited(text); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Type"; font-size: 11px; color: Palette.secondary; vertical-alignment: center; width: 56px; }
+                    chart-kind := ComboBox {
+                        model: root.chart-kinds;
+                        current-index: root.chart-kind-index;
+                        selected => { root.chart-kind-selected(chart-kind.current-index); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Labels"; font-size: 11px; color: Palette.secondary; vertical-alignment: center; width: 56px; }
+                    InkLineEdit { text: root.chart-labels; placeholder: "one, two, three"; edited(text) => { root.chart-labels-edited(text); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "X label"; font-size: 11px; color: Palette.secondary; vertical-alignment: center; width: 56px; }
+                    InkLineEdit { text: root.chart-x-label; edited(text) => { root.chart-x-label-edited(text); } }
+                    Text { text: "Y label"; font-size: 11px; color: Palette.secondary; vertical-alignment: center; width: 56px; }
+                    InkLineEdit { text: root.chart-y-label; edited(text) => { root.chart-y-label-edited(text); } }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    CheckBox {
+                        text: "Legend";
+                        checked <=> root.chart-show-legend;
+                        toggled => { root.chart-show-legend-toggled(root.chart-show-legend); }
+                    }
+                    CheckBox {
+                        text: "Log X";
+                        checked <=> root.chart-log-x;
+                        toggled => { root.chart-log-x-toggled(root.chart-log-x); }
+                    }
+                    CheckBox {
+                        text: "Log Y";
+                        checked <=> root.chart-log-y;
+                        toggled => { root.chart-log-y-toggled(root.chart-log-y); }
+                    }
+                }
+                Text { text: "Series"; font-size: 9px; font-weight: 700; letter-spacing: 0.8px; color: Palette.faint; height: 20px; vertical-alignment: bottom; }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 4px;
+                        for series in root.chart-series : HorizontalLayout {
+                            spacing: 4px;
+                            Text { text: "\{series.index}"; font-size: 10px; color: Palette.faint; vertical-alignment: center; width: 16px; }
+                            InkLineEdit { text: series.name; placeholder: "name"; edited(text) => { root.chart-series-edited(series.index, text, series.values, series.color); } }
+                            InkLineEdit { text: series.values; placeholder: "1, 2, 3"; edited(text) => { root.chart-series-edited(series.index, series.name, text, series.color); } }
+                            InkLineEdit { text: series.color; placeholder: "#2F6B4F"; edited(text) => { root.chart-series-edited(series.index, series.name, series.values, text); } }
+                            InkButton { text: "x"; danger: true; clicked => { root.chart-remove-series(series.index); } }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    InkButton { text: "Add series"; clicked => { root.chart-add-series(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Cancel"; clicked => { root.close-chart-editor(); } }
+                    InkButton { text: "Save"; primary: true; clicked => { root.chart-save(); } }
+                }
+            }
+        }
+    }
+
+    // Graph editor overlay
+    if root.show-graph-editor : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #00000088;
+
+        Rectangle {
+            width: 660px;
+            height: 620px;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 10px;
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            background: Palette.panel;
+            border-width: 1px;
+            border-color: Palette.hairline;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text {
+                    text: "Graph editor";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: Palette.ink;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Title"; font-size: 11px; color: Palette.secondary; vertical-alignment: center; width: 56px; }
+                    InkLineEdit { text: root.graph-title; edited(text) => { root.graph-title-edited(text); } }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "Viewport"; font-size: 11px; color: Palette.secondary; vertical-alignment: center; width: 56px; }
+                    Text { text: "x"; font-size: 9px; color: Palette.faint; vertical-alignment: center; }
+                    InkLineEdit { text: root.graph-x-min; edited(text) => { root.graph-viewport-edited(text, root.graph-x-max, root.graph-y-min, root.graph-y-max); } }
+                    InkLineEdit { text: root.graph-x-max; edited(text) => { root.graph-viewport-edited(root.graph-x-min, text, root.graph-y-min, root.graph-y-max); } }
+                    Text { text: "y"; font-size: 9px; color: Palette.faint; vertical-alignment: center; }
+                    InkLineEdit { text: root.graph-y-min; edited(text) => { root.graph-viewport-edited(root.graph-x-min, root.graph-x-max, text, root.graph-y-max); } }
+                    InkLineEdit { text: root.graph-y-max; edited(text) => { root.graph-viewport-edited(root.graph-x-min, root.graph-x-max, root.graph-y-min, text); } }
+                }
+                Text { text: "Functions"; font-size: 9px; font-weight: 700; letter-spacing: 0.8px; color: Palette.faint; height: 20px; vertical-alignment: bottom; }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 4px;
+                        for function in root.graph-functions : HorizontalLayout {
+                            spacing: 4px;
+                            Text { text: "f\{function.index}"; font-size: 10px; color: Palette.faint; vertical-alignment: center; width: 18px; }
+                            InkLineEdit { text: function.expression; placeholder: "x^2"; edited(text) => { root.graph-function-edited(function.index, text, function.color, function.visible, function.derivative); } }
+                            InkLineEdit { text: function.color; placeholder: "#2F6B4F"; edited(text) => { root.graph-function-edited(function.index, function.expression, text, function.visible, function.derivative); } }
+                            CheckBox {
+                                text: "f'";
+                                checked: function.derivative;
+                                toggled => { root.graph-function-edited(function.index, function.expression, function.color, function.visible, !function.derivative); }
+                            }
+                            CheckBox {
+                                text: "on";
+                                checked: function.visible;
+                                toggled => { root.graph-function-edited(function.index, function.expression, function.color, !function.visible, function.derivative); }
+                            }
+                            InkButton { text: "x"; danger: true; clicked => { root.graph-remove-function(function.index); } }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    InkButton { text: "Add function"; clicked => { root.graph-add-function(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                Text { text: "Parameters"; font-size: 9px; font-weight: 700; letter-spacing: 0.8px; color: Palette.faint; height: 20px; vertical-alignment: bottom; }
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 4px;
+                        for parameter in root.graph-parameters : HorizontalLayout {
+                            spacing: 4px;
+                            InkLineEdit { text: parameter.name; placeholder: "a"; edited(text) => { root.graph-parameter-edited(parameter.index, text, parameter.value); } }
+                            InkLineEdit { text: parameter.value; placeholder: "1"; edited(text) => { root.graph-parameter-edited(parameter.index, parameter.name, text); } }
+                            InkButton { text: "x"; danger: true; clicked => { root.graph-remove-parameter(parameter.index); } }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    InkButton { text: "Add parameter"; clicked => { root.graph-add-parameter(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    InkButton { text: "Cancel"; clicked => { root.close-graph-editor(); } }
+                    InkButton { text: "Save"; primary: true; clicked => { root.graph-save(); } }
+                }
+            }
+        }
+    }
+
     // Canvas editor overlay
     if root.show-canvas : Rectangle {
         x: 0;
@@ -1776,6 +2035,7 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     spacing: 4px;
+                    InkButton { text: "Edit object"; enabled: root.canvas-selected != ""; clicked => { root.open-canvas-editor(); } }
                     InkButton { text: "Add image"; clicked => { root.add-canvas-image(); } }
                     InkButton { text: "Replace image"; enabled: root.canvas-selected != ""; clicked => { root.replace-canvas-image(); } }
                     InkButton { text: "Markup"; enabled: root.canvas-selected != ""; clicked => { root.open-canvas-markup(); } }
