@@ -1817,3 +1817,75 @@ fn main() -> Result<(), slint::PlatformError> {
 
     ui.run()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn paragraph_document(markdown: &str) -> CanvasDocument {
+        let mut document = CanvasDocument::blank();
+        document.items[0].paragraph_data_mut().unwrap().markdown = markdown.into();
+        document
+    }
+
+    #[test]
+    fn render_rows_cover_headings_lists_and_code() {
+        let document = paragraph_document(
+            "# Title\n\nSome prose.\n\n- one\n- [x] two\n\n```rust\nfn main() {}\n```",
+        );
+        let rows = render_rows(&document);
+        assert_eq!(rows[0].kind.as_str(), "heading");
+        assert_eq!(rows[0].level, 1);
+        assert_eq!(rows[0].text.as_str(), "Title");
+        assert!(rows.iter().any(|row| row.text.as_str() == "Some prose."));
+        assert!(rows.iter().any(|row| row.text.as_str() == "- one"));
+        assert!(rows.iter().any(|row| row.text.as_str() == "[x] two"));
+        assert!(rows
+            .iter()
+            .any(|row| row.kind.as_str() == "code" && row.text.contains("fn main")));
+    }
+
+    #[test]
+    fn outline_rows_keep_heading_levels() {
+        let document = paragraph_document("## Second\n\ntext\n\n# First");
+        let rows = outline_rows(&document);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].level, 2);
+        assert_eq!(rows[0].text.as_str(), "Second");
+        assert_eq!(rows[1].level, 1);
+    }
+
+    #[test]
+    fn session_state_matches_the_egui_json_shape() {
+        let id = Uuid::new_v4();
+        let value = serde_json::json!({ "tabs": [id], "active": id });
+        let session: SessionState = serde_json::from_value(value).unwrap();
+        assert_eq!(session.tabs, vec![id]);
+        assert_eq!(session.active, Some(id));
+        let round_trip = serde_json::to_value(&session).unwrap();
+        assert_eq!(round_trip["tabs"][0], serde_json::json!(id));
+        assert_eq!(round_trip["active"], serde_json::json!(id));
+    }
+
+    #[test]
+    fn vault_signature_tracks_note_changes() {
+        let folder = std::env::temp_dir().join(format!("inkdown-signature-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let empty = vault_signature(&folder);
+        let note = folder.join("note.inkdown");
+        std::fs::write(&note, "{}").unwrap();
+        let created = vault_signature(&folder);
+        assert_ne!(empty, created);
+        std::fs::write(&note, "{\"title\":\"longer\"}").unwrap();
+        let edited = vault_signature(&folder);
+        assert_ne!(created, edited);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn folder_labels_use_the_last_path_segment() {
+        assert_eq!(folder_label(""), "Vault");
+        assert_eq!(folder_label("math"), "math");
+        assert_eq!(folder_label("math/algebra"), "algebra");
+    }
+}
