@@ -606,7 +606,9 @@ were withdrawn.
   tighter heights, selected states and danger actions are explicit, the note
   toolbar is grouped, the canvas has a grid and captions, the file browser has
   selection and a primary Open action, and the table editor edits individual
-  cells.
+  cells. A second pass resolved the serif font by family name, removed the
+  duplicate read title, widened the page gutter, made the sidebar footer fit
+  two rows, and darkened the modal scrim.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard

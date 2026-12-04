@@ -158,7 +158,7 @@ fn parse_color(source: &str) -> Rgba {
 pub fn graph_image(data: &GraphData, width: u32, height: u32) -> Image {
     let mut canvas = Canvas::new(width, height);
     let viewport = data.viewport.normalized();
-    let pad = 14.0;
+    let pad = 20.0;
     let plot_width = width as f64 - pad * 2.0;
     let plot_height = height as f64 - pad * 2.0;
     if plot_width <= 1.0 || plot_height <= 1.0 {
