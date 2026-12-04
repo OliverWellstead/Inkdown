@@ -584,6 +584,9 @@ were withdrawn.
   integrals and root finding over an interval.
 - Slint edition: an in-app file browser replaces typed paths for Markdown
   import, vault switching and image selection, with a typed-path fallback.
+- Slint edition: a structured table editor for headers and rows, with
+  add/remove row and column actions that write the rebuilt Markdown table
+  back to the note.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard
