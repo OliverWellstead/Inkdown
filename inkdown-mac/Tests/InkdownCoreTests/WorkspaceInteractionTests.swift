@@ -508,7 +508,7 @@ struct WorkspaceInteractionTests {
         return nil
     }
 
-    @Test @MainActor func importsTextAndCleansUnreferencedImages() throws {
+    @Test @MainActor func importsTextAndCleansUnreferencedImages() async throws {
         let (workspace, folder) = try Self.makeWorkspace()
         defer { try? FileManager.default.removeItem(at: folder) }
 
@@ -520,10 +520,11 @@ struct WorkspaceInteractionTests {
 
         _ = try workspace.repository.storeImage(Data([0x01]))
         workspace.cleanupUnreferencedImages()
+        await workspace.waitForPendingImageCleanup()
         #expect(workspace.repository.imageFiles().isEmpty)
     }
 
-    @Test @MainActor func imageCleanupProtectsTrashTemplatesAndBackups() throws {
+    @Test @MainActor func imageCleanupProtectsTrashTemplatesAndBackups() async throws {
         let (workspace, folder) = try Self.makeWorkspace()
         defer { try? FileManager.default.removeItem(at: folder) }
         let repository = workspace.repository
@@ -557,6 +558,7 @@ struct WorkspaceInteractionTests {
         _ = try repository.save(document(title: "Backup", image: nil), at: backupURL)
 
         workspace.cleanupUnreferencedImages()
+        await workspace.waitForPendingImageCleanup()
         let remaining = Set(repository.imageFiles().map {
             $0.deletingPathExtension().lastPathComponent
         })
@@ -564,7 +566,7 @@ struct WorkspaceInteractionTests {
         #expect(!remaining.contains(unusedImage))
     }
 
-    @Test @MainActor func imageCleanupStopsWhenANoteCannotBeRead() throws {
+    @Test @MainActor func imageCleanupStopsWhenANoteCannotBeRead() async throws {
         let (workspace, folder) = try Self.makeWorkspace()
         defer { try? FileManager.default.removeItem(at: folder) }
         let image = try workspace.repository.storeImage(Data([0x01]), fileExtension: "png")
@@ -573,6 +575,7 @@ struct WorkspaceInteractionTests {
         )
 
         workspace.cleanupUnreferencedImages()
+        await workspace.waitForPendingImageCleanup()
         if case .failed(let message) = workspace.saveState {
             #expect(message.contains("clean up images"))
         } else {
@@ -581,7 +584,7 @@ struct WorkspaceInteractionTests {
         #expect(workspace.repository.imageURL(named: image) != nil)
     }
 
-    @Test @MainActor func imageCleanupKeepsSizedAndLinkedReferences() throws {
+    @Test @MainActor func imageCleanupKeepsSizedAndLinkedReferences() async throws {
         let (workspace, folder) = try Self.makeWorkspace()
         defer { try? FileManager.default.removeItem(at: folder) }
 
@@ -597,6 +600,7 @@ struct WorkspaceInteractionTests {
         workspace.saveNow()
 
         workspace.cleanupUnreferencedImages()
+        await workspace.waitForPendingImageCleanup()
         let remaining = Set(workspace.repository.imageFiles().map {
             $0.deletingPathExtension().lastPathComponent
         })
@@ -1306,7 +1310,7 @@ struct WorkspaceInteractionTests {
         #expect(workspace.activeDocument?.item(id: paragraphID)?.paragraph?.markdown == "omega beta omega")
     }
 
-    @Test @MainActor func imageCleanupKeepsReferenceStyleUnquotedAndEntityImages() throws {
+    @Test @MainActor func imageCleanupKeepsReferenceStyleUnquotedAndEntityImages() async throws {
         let (workspace, folder) = try Self.makeWorkspace()
         defer { try? FileManager.default.removeItem(at: folder) }
         let repository = workspace.repository
@@ -1339,6 +1343,7 @@ struct WorkspaceInteractionTests {
         workspace.saveNow()
 
         workspace.cleanupUnreferencedImages()
+        await workspace.waitForPendingImageCleanup()
         let remaining = Set(repository.imageFiles().map {
             $0.deletingPathExtension().lastPathComponent
         })

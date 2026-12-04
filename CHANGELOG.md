@@ -23,16 +23,6 @@ history because version numbers differ. Entries follow
 
 ### [Unreleased]
 
-#### Added
-
-- [All] Added an in-repo wiki in `wiki/` covering getting started, features, the
-  macOS code workspace, editions, architecture, builds, releases and measured
-  performance, with a script that regenerates the version table from each
-  edition's manifest.
-- [All] Expanded the wiki with a `.inkdown` format reference, a macOS keyboard
-  shortcut reference, and `wiki/scripts/check.sh`, which verifies the generated
-  version table, relative links, heading anchors and Home navigation.
-
 #### Changed
 
 - [Windows] Large notes stay responsive while editing: page rebuilds keep the
@@ -61,12 +51,54 @@ history because version numbers differ. Entries follow
   at `Inkdown-0.1.2-Setup.exe`, and the editions table reports Windows as
   released for x64 and x86 instead of "under development".
 
+#### Removed
+
+- [All] Removed the browser edition (`inkdown-web/`) together with its local-first
+  store, Vitest suite, and web documentation. Inkdown now ships the macOS,
+  Windows, and Linux native apps only.
+- [All] Removed the experimental Rust/Slint macOS rewrite (`inkdown-mac-rs/`),
+  including its Slint shell and bitmap page renderer.
+- [All] Removed the `demo/` feature-tour vault, the in-repo `wiki/`, and the
+  `docs/` release and code-signing notes. Setup, contribution, and release
+  documentation now lives in `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, and
+  `TODO.md`.
+
 ## macOS edition
 
 Platform tags mark where a change applies: `[All]` means the behaviour should be
 matched on every platform (macOS, Windows, Linux); a native tag marks an
 implementation detail that only exists there. Entries describe user-visible
 behaviour so the Windows and Linux ports can implement the same feature.
+
+### [Unreleased]
+
+#### Fixed
+
+- [macOS] Folder creation, moves, renames, and nested folders work again after the
+  Rust backend migration; the backend was reporting the parent of a new folder as
+  its path, which collapsed nested folders into the vault root.
+- [macOS] Restoring a note from the Trash returns it to its original folder and
+  shows that destination in the Trash window; nested folders are restored too.
+- [macOS] CSV import replaces a chart's labels and values without resetting its
+  type, colours, axes, legend, or other settings, and reattaches expressions only
+  when the row labels still match.
+- [macOS] Deleting a chart row or series keeps expressions, error bars, annotations,
+  and trend lines aligned with the remaining data.
+- [macOS] Clicking a wrapped table cell opens the correct row and cell.
+- [macOS] A manual save now writes dirty background notes whose first create-save
+  never produced a file URL, and a cancelled autosave can no longer overwrite a
+  newer manual save.
+- [macOS] Changing the reading aid or colour-vision palette no longer rebuilds the
+  window content, so open sheets and other transient UI state survive.
+- [macOS] VoiceOver move, resize, and lock actions now act on the focused canvas
+  object instead of the previous selection.
+- [macOS] Image cleanup no longer blocks the app while it reads every note,
+  template, trashed note, backup, and version snapshot. The scan and the
+  deletion run in the background behind the save pipeline, the image-reference
+  grammar is now a tested part of the core library, and only the result is
+  applied to the window (`P-17`).
+- [macOS] The initial note selection after duplicate-ID repair opens the newest
+  prepared document rather than its re-identified twin.
 
 ### [0.1.0] — 2026-12-04
 
@@ -268,6 +300,9 @@ were withdrawn.
   release builds, with optional Developer ID signing and notarisation.
 
 ## macOS Rust/Slint edition (experimental)
+
+This edition was removed from the repository on 4 December 2026. The entries
+below record what it shipped while it was in development.
 
 ### [Unreleased]
 
@@ -610,6 +645,9 @@ First native Linux edition of Inkdown.
   versions, search, note graph and export security.
 
 ## Web edition
+
+This edition was removed from the repository on 4 December 2026. The entries
+below record what it shipped while it was in development.
 
 ### [Unreleased]
 

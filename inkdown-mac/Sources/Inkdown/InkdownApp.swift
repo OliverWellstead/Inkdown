@@ -23,10 +23,10 @@ struct InkdownApp: App {
             ContentView(workspace: workspace)
                 .preferredColorScheme(appearance.colorScheme)
                 .environment(\.inkTextScale, textScale)
-                // Palette and reading-typography changes are global, so a new
-                // identity is the reliable way to repaint every custom view
-                // with the newly measured prose and mapped colours.
-                .id(workspace.displayRevision)
+                // Do not give the content a new identity for display changes:
+                // that tears down sheets, search, and tab state. The workspace
+                // republishes its display preferences, and observing views
+                // repaint in place with the new palette and prose metrics.
                 .frame(minWidth: 980, minHeight: 650)
         }
         .defaultSize(width: 1420, height: 900)

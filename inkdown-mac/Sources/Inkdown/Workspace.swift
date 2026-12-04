@@ -45,6 +45,8 @@ final class Workspace: ObservableObject {
         let title: String
         let deletedAt: Date
         let url: URL
+        /// Folder the note will return to, relative to the vault root.
+        var folder: String = ""
     }
 
     struct NoteSummary: Identifiable, Equatable {
@@ -259,8 +261,9 @@ final class Workspace: ObservableObject {
     @Published private(set) var historyRevision = 0
 
     /// Display preferences, not note content. They live in UserDefaults and
-    /// changing either bumps `displayRevision`, which re-creates the content
-    /// view so every palette and measured prose block is re-evaluated.
+    /// changing either republishes the workspace, which re-evaluates the
+    /// observing views in place; `displayRevision` is the explicit redraw
+    /// counter for views that need to invalidate cached drawing.
     @Published private(set) var readingAid = ReadingAid.current
     @Published private(set) var colorVision = ColorVisionMode.current
     @Published private(set) var displayRevision = 0
@@ -436,6 +439,7 @@ final class Workspace: ObservableObject {
         let report = repository.loadAll()
         var loaded: [UUID: CanvasDocument] = [:]
         var loadedURLs: [UUID: URL] = [:]
+        var newestPrepared: CanvasDocument?
         for stored in report.documents {
             var prepared = prepareLoadedDocument(stored.document)
             // Finder copies can leave two files with the same embedded ID.
@@ -445,6 +449,7 @@ final class Workspace: ObservableObject {
             }
             loaded[prepared.id] = prepared
             loadedURLs[prepared.id] = stored.url
+            if newestPrepared == nil { newestPrepared = prepared }
             seedAutoTitleIfNeeded(prepared)
         }
         cache = loaded
@@ -461,7 +466,7 @@ final class Workspace: ObservableObject {
             .filter({ $0.lastOpenedAt != nil })
             .max(by: { ($0.lastOpenedAt ?? .distantPast) < ($1.lastOpenedAt ?? .distantPast) }) {
             initial = recentlyOpened
-        } else if let newest = report.documents.first, let prepared = loaded[newest.document.id] {
+        } else if let prepared = newestPrepared {
             initial = prepared
         } else {
             initial = prepareLoadedDocument(WelcomeNote.make())
@@ -603,11 +608,13 @@ final class Workspace: ObservableObject {
         let report = repository.loadAll()
         var loaded: [UUID: CanvasDocument] = [:]
         var loadedURLs: [UUID: URL] = [:]
+        var newestPrepared: CanvasDocument?
         for stored in report.documents {
             var prepared = prepareLoadedDocument(stored.document)
             if loaded[prepared.id] != nil { prepared.id = UUID() }
             loaded[prepared.id] = prepared
             loadedURLs[prepared.id] = stored.url
+            if newestPrepared == nil { newestPrepared = prepared }
             seedAutoTitleIfNeeded(prepared)
         }
         cache = loaded
@@ -617,9 +624,8 @@ final class Workspace: ObservableObject {
         var initial: CanvasDocument
         if let activeID = session.active, let saved = loaded[activeID] {
             initial = saved
-        } else if let newest = report.documents.first,
-                  let saved = loaded[newest.document.id] {
-            initial = saved
+        } else if let prepared = newestPrepared {
+            initial = prepared
         } else {
             initial = prepareLoadedDocument(WelcomeNote.make())
             do {
@@ -1443,7 +1449,8 @@ final class Workspace: ObservableObject {
                 id: stored.document.id,
                 title: stored.document.title.isEmpty ? "Untitled" : stored.document.title,
                 deletedAt: modified,
-                url: stored.url
+                url: stored.url,
+                folder: stored.folder
             )
         }
         .sorted { $0.deletedAt > $1.deletedAt }
@@ -2021,170 +2028,105 @@ final class Workspace: ObservableObject {
         cleanupUnreferencedImages()
     }
 
-    /// Removes images in `images/` that no loaded note refers to.
+    // MARK: Image cleanup
+
+    private enum ImageCleanupOutcome: Sendable {
+        case finished(removed: [String], failure: String?)
+        case cancelled
+    }
+
+    private var imageCleanupTask: Task<Void, Never>?
+
+    /// Removes images in `images/` that no note, template, trashed note,
+    /// backup, or version snapshot refers to.
+    ///
+    /// The scan decodes the whole recovery store, so it runs off the main
+    /// actor and applies its result back here. `waitForPendingImageCleanup()`
+    /// lets callers observe a known disk state.
     func cleanupUnreferencedImages(announce: Bool = true) {
         finishTextEditing()
         saveNow()
-        let report = repository.loadAll()
-        // If even one note cannot be read, its image references are unknown.
-        // Deleting anything in that state could destroy a picture permanently.
-        if let error = report.errors.first {
-            saveState = .failed("Couldn’t clean up images: \(error)")
-            return
-        }
-        var referenced = Set<String>()
-        func record(_ raw: String) {
-            var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            if value.hasPrefix("<"), let close = value.firstIndex(of: ">") {
-                value = String(value[value.index(after: value.startIndex)..<close])
-            }
-            if let space = value.firstIndex(where: \.isWhitespace) {
-                value = String(value[..<space])
-            }
-            if value.hasSuffix("/") { value.removeLast() }
-            let entityDecoded = decodingHTMLEntities(in: value)
-            let percentDecoded = value.removingPercentEncoding ?? value
-            let entityAndPercent = entityDecoded.removingPercentEncoding ?? entityDecoded
-            for candidate in [value, entityDecoded, percentDecoded, entityAndPercent]
-            where !candidate.isEmpty {
-                let name = (candidate as NSString).lastPathComponent
-                guard !name.isEmpty else { continue }
-                referenced.insert(candidate)
-                referenced.insert(name)
-                referenced.insert((name as NSString).deletingPathExtension)
-            }
-        }
-        let templates: [(name: String, document: CanvasDocument)]
-        let trashed: [StoredDocument]
-        let backups: [StoredDocument]
-        var versionDocuments: [CanvasDocument] = []
-        do {
-            // A failed scan means some references are unknown. Abort rather
-            // than treating the missing list as proof that an image is unused.
-            templates = try repository.templateList()
-            trashed = try repository.trashedDocumentsThrowing()
-            backups = try repository.backedUpDocumentsThrowing()
-            let documentIDs = Set(cache.keys).union(report.documents.map(\.document.id))
-            for documentID in documentIDs {
-                for snapshot in try versionStore.snapshots(for: documentID) {
-                    versionDocuments.append(try versionStore.load(snapshot))
+        let repository = repository
+        let versionStore = versionStore
+        let gate = saveGate
+        // Snapshot the workspace documents here; the cleanup task must not
+        // read mutable workspace state.
+        let knownDocuments = cache.values.map { $0 }
+        saveState = .saving
+        imageCleanupTask?.cancel()
+        let scan = Task.detached(priority: .utility) { () -> ImageCleanupOutcome in
+            // Hold the save gate for the whole scan and delete so a note that
+            // starts referencing an image cannot be written between them.
+            gate.withLock {
+                if Task.isCancelled { return .cancelled }
+                let report = repository.loadAll()
+                // If even one note cannot be read, its image references are
+                // unknown. Deleting anything in that state could destroy a
+                // picture permanently.
+                if let error = report.errors.first {
+                    return .finished(removed: [], failure: error)
                 }
-            }
-        } catch {
-            saveState = .failed("Couldn’t clean up images: \(error.localizedDescription)")
-            return
-        }
-        var documents = report.documents.map(\.document)
-        documents.append(contentsOf: cache.values)
-        documents.append(contentsOf: templates.map(\.document))
-        documents.append(contentsOf: trashed.map(\.document))
-        documents.append(contentsOf: backups.map(\.document))
-        documents.append(contentsOf: versionDocuments)
-        for document in documents {
-            for item in document.items {
-                if let name = item.image?.fileName {
-                    record(name)
-                }
-                let sources = [item.paragraph?.markdown, item.textBox?.text].compactMap { $0 }
-                for markdown in sources {
-                    // Reference-style images render through their definition
-                    // line, so expand them before collecting destinations.
-                    let definitions = MarkdownSyntax
-                        .extractingReferenceDefinitions(from: markdown)
-                        .definitions
-                    let expanded = MarkdownSyntax.expandingReferenceLinks(
-                        in: markdown,
-                        definitions: definitions
-                    )
-                    let range = NSRange(location: 0, length: (expanded as NSString).length)
-                    let regex = try? NSRegularExpression(pattern: "!\\[\\[([^\\]]+)\\]\\]")
-                    for match in regex?.matches(in: expanded, range: range) ?? [] {
-                        guard match.numberOfRanges > 1,
-                              let matchRange = Range(match.range(at: 1), in: expanded) else { continue }
-                        // A wiki embed may carry a size or alias after `|`.
-                        let target = String(expanded[matchRange])
-                            .split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)[0]
-                            .split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0]
-                        record(String(target))
-                    }
-                    // Imported Markdown may use ![alt](images/name.png).
-                    let linkRegex = try? NSRegularExpression(
-                        pattern: #"!\[[^\]]*\]\(([^)]+)\)"#
-                    )
-                    for match in linkRegex?.matches(in: expanded, range: range) ?? [] {
-                        guard match.numberOfRanges > 1,
-                              let matchRange = Range(match.range(at: 1), in: expanded) else { continue }
-                        record(String(expanded[matchRange]))
-                    }
-                    // Raw HTML blocks render in the preview and export, so
-                    // their image sources are live references too. `src` may
-                    // be quoted or unquoted, and entities must be decoded.
-                    let htmlRegex = try? NSRegularExpression(
-                        pattern: #"<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))"#,
-                        options: .caseInsensitive
-                    )
-                    for match in htmlRegex?.matches(in: expanded, range: range) ?? [] {
-                        for group in 1...3 where match.range(at: group).location != NSNotFound {
-                            guard let matchRange = Range(match.range(at: group), in: expanded)
-                            else { continue }
-                            record(String(expanded[matchRange]))
-                            break
+                var documents = report.documents.map(\.document)
+                documents.append(contentsOf: knownDocuments)
+                do {
+                    // A failed scan means some references are unknown. Abort
+                    // rather than treating the missing list as proof that an
+                    // image is unused.
+                    documents.append(contentsOf: try repository.templateList().map(\.document))
+                    documents.append(contentsOf: try repository.trashedDocumentsThrowing().map(\.document))
+                    documents.append(contentsOf: try repository.backedUpDocumentsThrowing().map(\.document))
+                    let documentIDs = Set(knownDocuments.map(\.id))
+                        .union(report.documents.map(\.document.id))
+                    for documentID in documentIDs {
+                        for snapshot in try versionStore.snapshots(for: documentID) {
+                            documents.append(try versionStore.load(snapshot))
                         }
                     }
+                } catch {
+                    return .finished(removed: [], failure: error.localizedDescription)
+                }
+                if Task.isCancelled { return .cancelled }
+                let referenced = ImageReferences.collecting(from: documents)
+                do {
+                    return .finished(
+                        removed: try repository.removeUnreferencedImages(referenced: referenced),
+                        failure: nil
+                    )
+                } catch {
+                    return .finished(removed: [], failure: error.localizedDescription)
                 }
             }
         }
-        do {
-            let removed = try repository.removeUnreferencedImages(referenced: referenced)
-            saveState = .saved(Date())
-            folderWarning = nil
-            if announce {
-                if removed.isEmpty {
-                    showNotice("No unreferenced images found.")
-                } else {
-                    showNotice("Removed \(removed.count) unreferenced image\(removed.count == 1 ? "" : "s").")
-                }
-            }
-        } catch {
-            saveState = .failed("Couldn’t clean up images: \(error.localizedDescription)")
+        imageCleanupTask = Task { [weak self] in
+            let outcome = await scan.value
+            guard !Task.isCancelled else { return }
+            self?.applyImageCleanup(outcome, announce: announce)
         }
     }
 
-    /// Decodes the HTML entities that can appear in a raw `<img src>` value.
-    /// Only the named entities HTML defines plus numeric forms are needed here.
-    private func decodingHTMLEntities(in raw: String) -> String {
-        guard raw.contains("&") else { return raw }
-        var text = raw
-        for (entity, value) in [
-            ("&amp;", "&"), ("&quot;", "\""), ("&apos;", "'"),
-            ("&lt;", "<"), ("&gt;", ">"),
-        ] {
-            text = text.replacingOccurrences(of: entity, with: value)
-        }
-        guard let regex = try? NSRegularExpression(pattern: "&#(x?)([0-9A-Fa-f]+);") else {
-            return text
-        }
-        let nsText = text as NSString
-        var output = ""
-        var cursor = 0
-        for match in regex.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
-            output += nsText.substring(
-                with: NSRange(location: cursor, length: match.range.location - cursor)
-            )
-            let isHex = nsText.substring(with: match.range(at: 1)) == "x"
-            let digits = nsText.substring(with: match.range(at: 2))
-            if let value = UInt32(digits, radix: isHex ? 16 : 10),
-               let scalar = UnicodeScalar(value) {
-                output.append(Character(scalar))
-            } else {
-                output += nsText.substring(with: match.range)
+    /// Waits for a cleanup started by `cleanupUnreferencedImages()` to finish.
+    func waitForPendingImageCleanup() async {
+        await imageCleanupTask?.value
+    }
+
+    private func applyImageCleanup(_ outcome: ImageCleanupOutcome, announce: Bool) {
+        switch outcome {
+        case .cancelled:
+            saveState = .saved(Date())
+        case .finished(let removed, let failure):
+            if let failure {
+                saveState = .failed("Couldn’t clean up images: \(failure)")
+                return
             }
-            cursor = match.range.location + match.range.length
+            saveState = .saved(Date())
+            folderWarning = nil
+            guard announce else { return }
+            if removed.isEmpty {
+                showNotice("No unreferenced images found.")
+            } else {
+                showNotice("Removed \(removed.count) unreferenced image\(removed.count == 1 ? "" : "s").")
+            }
         }
-        if cursor < nsText.length {
-            output += nsText.substring(from: cursor)
-        }
-        return output
     }
 
     /// Moves a folder (including its notes and subfolders) into another
@@ -2611,7 +2553,11 @@ final class Workspace: ObservableObject {
                 guard !Task.isCancelled else { return outcome }
                 do {
                     let url = try gate.withLock {
-                        try repository.save(
+                        // The manual save cancels this task and then waits for
+                        // the gate. Re-check inside the gate so a cancelled
+                        // writer cannot slip its older snapshot in first.
+                        if Task.isCancelled { throw CancellationError() }
+                        return try repository.save(
                             request.document,
                             at: request.url,
                             folder: request.folder,
@@ -2633,6 +2579,8 @@ final class Workspace: ObservableObject {
                         url: url,
                         versionWarning: warning
                     ))
+                } catch is CancellationError {
+                    return outcome
                 } catch {
                     if outcome.failure == nil { outcome.failure = error.localizedDescription }
                 }
@@ -2743,13 +2691,14 @@ final class Workspace: ObservableObject {
         // selected. Flush every note that still has unwritten edits.
         let backgroundIDs = dirtyDocumentIDs.filter { $0 != activeDocument?.id }
         for id in backgroundIDs {
-            guard let document = cache[id], let url = urls[id] else { continue }
+            guard let document = cache[id] else { continue }
+            let url = urls[id]
             do {
                 let newURL = try saveGate.withLock {
                     try repository.save(
                         document,
                         at: url,
-                        folder: repository.folderPath(for: url),
+                        folder: url.map(repository.folderPath(for:)) ?? "",
                         renameFile: shouldRenameFile(for: document)
                     )
                 }
@@ -3137,6 +3086,26 @@ final class Workspace: ObservableObject {
         reflowParagraphs(in: &document)
         document.updatedAt = Date()
         activeDocument = document
+    }
+
+    /// Accessibility actions receive the focused item's ID rather than acting
+    /// on whatever the mouse selection happened to be. Selecting first keeps
+    /// the visible selection and the VoiceOver focus in step.
+    func nudgeItem(id: UUID, dx: Double, dy: Double) {
+        guard activeDocument?.item(id: id) != nil else { return }
+        selectOnly(id)
+        nudgeSelection(dx: dx, dy: dy)
+    }
+
+    func resizeItem(id: UUID, dx: Double, dy: Double) {
+        guard activeDocument?.item(id: id) != nil else { return }
+        selectOnly(id)
+        resizeSelection(dx: dx, dy: dy)
+    }
+
+    func toggleLock(id: UUID) {
+        guard let item = activeDocument?.item(id: id) else { return }
+        setLocked(id: id, !item.isLocked)
     }
 
     func deleteSelectedItems() {
@@ -3700,11 +3669,33 @@ final class Workspace: ObservableObject {
                 guard let table = MarkdownTable.parse(source),
                       table.columnCount == headers.count,
                       table.rows.count == rows.count else { return nil }
-                let rowHeight: CGFloat = 30
-                let relativeY = max(0, contentPoint.y - top)
-                let row = relativeY < rowHeight
-                    ? -1
-                    : min(rows.count - 1, Int((relativeY - rowHeight) / rowHeight))
+                let tableWidth = block.textWidth
+                let headerHeight = MarkdownTableMetrics.rowHeight(
+                    headers,
+                    width: tableWidth,
+                    columns: headers.count,
+                    fontSize: 10.5
+                )
+                var relativeY = max(0, contentPoint.y - top)
+                var row = -1
+                if relativeY >= headerHeight {
+                    relativeY -= headerHeight
+                    var resolvedRow: Int?
+                    for rowIndex in rows.indices {
+                        let height = MarkdownTableMetrics.rowHeight(
+                            rows[rowIndex],
+                            width: tableWidth,
+                            columns: headers.count,
+                            fontSize: 11.5
+                        )
+                        if relativeY < height {
+                            resolvedRow = rowIndex
+                            break
+                        }
+                        relativeY -= height
+                    }
+                    row = resolvedRow ?? max(0, rows.count - 1)
+                }
                 let columnWidth = block.textWidth / CGFloat(max(1, headers.count))
                 let column = min(headers.count - 1, max(0, Int(contentPoint.x / columnWidth)))
                 return TableEditTarget(

@@ -321,6 +321,7 @@ struct CanvasView: View {
         }
         .modifier(CanvasItemAccessibility(
             label: accessibilityDescription(for: item),
+            itemID: item.id,
             workspace: workspace,
             onEdit: editAction(for: item),
             flattensChildren: item.paragraph != nil
@@ -820,6 +821,7 @@ struct CanvasView: View {
 /// solve the whole paragraph/chart/graph/image/text-box builder at once.
 private struct CanvasItemAccessibility: ViewModifier {
     let label: String
+    let itemID: UUID
     @ObservedObject var workspace: Workspace
     var onEdit: (() -> Void)? = nil
     /// Prose becomes one readable element; charts and graphs keep their
@@ -836,16 +838,16 @@ private struct CanvasItemAccessibility: ViewModifier {
                     Button("Edit") { onEdit() }
                 }
             }
-            .accessibilityAction(named: "Move left") { workspace.nudgeSelection(dx: -1, dy: 0) }
-            .accessibilityAction(named: "Move right") { workspace.nudgeSelection(dx: 1, dy: 0) }
-            .accessibilityAction(named: "Move up") { workspace.nudgeSelection(dx: 0, dy: -1) }
-            .accessibilityAction(named: "Move down") { workspace.nudgeSelection(dx: 0, dy: 1) }
-            .accessibilityAction(named: "Make wider") { workspace.resizeSelection(dx: 10, dy: 0) }
-            .accessibilityAction(named: "Make narrower") { workspace.resizeSelection(dx: -10, dy: 0) }
-            .accessibilityAction(named: "Make taller") { workspace.resizeSelection(dx: 0, dy: 10) }
-            .accessibilityAction(named: "Make shorter") { workspace.resizeSelection(dx: 0, dy: -10) }
+            .accessibilityAction(named: "Move left") { workspace.nudgeItem(id: itemID, dx: -1, dy: 0) }
+            .accessibilityAction(named: "Move right") { workspace.nudgeItem(id: itemID, dx: 1, dy: 0) }
+            .accessibilityAction(named: "Move up") { workspace.nudgeItem(id: itemID, dx: 0, dy: -1) }
+            .accessibilityAction(named: "Move down") { workspace.nudgeItem(id: itemID, dx: 0, dy: 1) }
+            .accessibilityAction(named: "Make wider") { workspace.resizeItem(id: itemID, dx: 10, dy: 0) }
+            .accessibilityAction(named: "Make narrower") { workspace.resizeItem(id: itemID, dx: -10, dy: 0) }
+            .accessibilityAction(named: "Make taller") { workspace.resizeItem(id: itemID, dx: 0, dy: 10) }
+            .accessibilityAction(named: "Make shorter") { workspace.resizeItem(id: itemID, dx: 0, dy: -10) }
             .accessibilityAction(named: "Select next object") { workspace.cycleCanvasSelection() }
-            .accessibilityAction(named: "Lock or unlock") { workspace.toggleLockSelection() }
+            .accessibilityAction(named: "Lock or unlock") { workspace.toggleLock(id: itemID) }
     }
 }
 
