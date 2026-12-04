@@ -2,7 +2,7 @@
 
 **A local-first mathematical notebook.** Markdown, LaTeX math, live function graphs, 14 chart types, images, and vector ink share one continuous, zoomable page. Notes autosave as portable `.inkdown` JSON, with version history, vault-wide search, and export.
 
-Inkdown is a native desktop app on macOS, Windows, and Linux, with a TypeScript browser edition as well. There is no account, cloud service, telemetry, or network requirement for writing.
+Inkdown is a native desktop app on macOS, Windows, and Linux, with a TypeScript browser edition as well. There is no account, cloud service, telemetry, or network requirement for writing. An experimental Rust + Slint rewrite of the macOS app lives in `inkdown-mac-rs/`.
 
 [![Download for macOS](https://img.shields.io/badge/Download%20for%20macOS-v0.1.3-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/OliverWellstead/Inkdown/releases/download/v0.1.3/Inkdown-0.1.3-macOS.dmg)
 [![Download for Windows](https://img.shields.io/badge/Download%20for%20Windows-v0.1.2-2F6B4F?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/OliverWellstead/Inkdown/releases)
@@ -16,6 +16,7 @@ Inkdown is a native desktop app on macOS, Windows, and Linux, with a TypeScript 
 | Edition | Stack | Status | Guide |
 | --- | --- | --- | --- |
 | macOS | Swift 6, SwiftUI, AppKit, Core Text, SwiftMath | Live Build, V0.1.3 | [macOS edition](#macos-edition) |
+| macOS (Rust/Slint) | Rust, Slint, tiny-skia, shared Rust core | Experimental | [Rust/Slint edition](#macos-rustslint-edition-experimental) |
 | Windows | C# 12, .NET 8, Avalonia 11, SkiaSharp | Released, V0.1.2 (x64, x86) | [Download](#windows-edition) |
 | Linux | Rust, egui/eframe, OpenGL | under development | [Linux edition](#linux-edition) |
 | Web | TypeScript, Vite, KaTeX, Mermaid | under development | [Web edition](#web-edition) |
@@ -39,6 +40,7 @@ Each edition uses the same `.inkdown` document shape. Vaults can move between th
 
 ```text
 inkdown-mac/        Full Swift app and reference implementation
+inkdown-mac-rs/     Experimental Rust/Slint rewrite of the macOS app
 inkdown-windows/    Native .NET/Avalonia port
 inkdown-linux/      Native Rust/egui port
 inkdown-web/        TypeScript browser app and local-first store
@@ -95,6 +97,22 @@ Control cannot stage, commit, or switch branches. The project tree stops after
 20,000 files, files above 5 MB are not opened, at most 40 tabs stay open, and
 Markdown files open as plain text in this editor (the note canvas remains the
 Markdown editor for `.inkdown` notes).
+
+## macOS Rust/Slint edition (experimental)
+
+`inkdown-mac-rs/` is an experimental Rust rewrite of the macOS app built with [Slint](https://slint.dev). It reuses the shared `inkdown-linux/crates/inkdown-core` model and storage layer, so it reads and writes the same `.inkdown` vaults, but replaces the Swift interface with one Slint window and a custom `tiny-skia` page renderer.
+
+Requirements: macOS 14 or newer and Rust 1.80 or newer. Slint uses the native window and AppKit text input; there is no web view or JavaScript runtime.
+
+```bash
+cd inkdown-mac-rs
+cargo build --release
+./target/release/inkdown-slint
+```
+
+The default vault is `~/Documents/Inkdown`; `INKDOWN_VAULT` and `INKDOWN_SETTINGS` override the vault and settings path for testing. Notes, folders, tags, favourites, search, outline, backlinks, trash, version history, charts, graphs, ink, text boxes, images, and Markdown/HTML/PDF export are wired. Page rendering is bitmap-based: Markdown, tables, callouts, code, charts, graphs, and ink are painted at 2× and scaled with page zoom.
+
+This port is deliberately partial and does not replace the Swift app yet. Image Markup, the code workspace, templates, daily notes, the note graph, replace across notes, colour-vision palettes, and full reading-aid typography are not implemented. The chart and graph editors expose a core subset of their macOS counterparts, and there is no app bundle, code signing, or notarised release. The remaining gaps are tracked in [TODO.md](TODO.md).
 
 ## Windows edition
 
@@ -168,13 +186,14 @@ The default vault is `~/Documents/Inkdown` on macOS and Linux and `%USERPROFILE%
 | Edition | Command |
 | --- | --- |
 | macOS | `bash scripts/test.sh` from `inkdown-mac/` |
+| macOS (Rust/Slint) | `cargo build` from `inkdown-mac-rs/` (no automated tests yet) |
 | Windows | `dotnet test tests/Inkdown.Core.Tests/Inkdown.Core.Tests.csproj` from `inkdown-windows/` |
 | Linux | `cargo test -p inkdown-core` from `inkdown-linux/` |
 | Web | `npm test` from `inkdown-web/` (Vitest) |
 
 ## Status
 
-The macOS app is the reference implementation. Windows and Linux are native ports with parity gaps tracked in [TODO.md](TODO.md); neither has been validated on its target operating system in this workspace. The browser edition in `inkdown-web/` builds, typechecks, and passes its Vitest suite; its remaining parity gaps are tracked in [TODO.md](TODO.md).
+The macOS app is the reference implementation. Windows and Linux are native ports with parity gaps tracked in [TODO.md](TODO.md); neither has been validated on its target operating system in this workspace. The browser edition in `inkdown-web/` builds, typechecks, and passes its Vitest suite; its remaining parity gaps are tracked in [TODO.md](TODO.md). The experimental Rust/Slint macOS rewrite in `inkdown-mac-rs/` builds and launches, but remains feature-incomplete and has no automated tests yet.
 
 ## Code signing policy
 
