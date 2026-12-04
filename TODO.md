@@ -2385,6 +2385,57 @@ from earlier passes (15 open in total).
   focused-item VoiceOver actions (U-16). These are unit/model-level tests; no UI session is needed
   for most of them.
 
+### Code workspace pass (3 December 2026)
+
+#### F-16 — No built-in code editor
+- **Status (3 Dec 2026):** Implemented. The macOS app now opens a Code window
+  with a project browser, file tabs, a syntax-coloured editor, and a run panel.
+  The project folder is reopened through a security-scoped bookmark, as are the
+  open tabs. The editor colours keywords, types, strings, numbers, comments,
+  function calls, properties, attributes, preprocessor lines, and constants for
+  Swift, Python, JavaScript, TypeScript, JSON, HTML, CSS, shell, Ruby, C, C++,
+  Go, Rust, Java, Kotlin, YAML, TOML, SQL, and XML; Markdown and plain text
+  open without colour. It shows line numbers, a current-line band, the platform
+  find bar, four-space Tab and Shift-Tab, auto-indent after `{`, `[`, `(`, and
+  `:`, and the caret's line and column. The browser creates, renames, and trashes
+  files and folders, and refreshes the tree. Run executes a single file with the
+  matching interpreter for Swift, Python, JavaScript, shell, Ruby, Go, and Java,
+  streams standard output and error into the output panel, reports the exit
+  status, and can stop the process. The Project menu builds, tests, or runs a
+  detected Swift Package, Node, Rust, Make, or Python project, and the Source
+  Control sheet lists working-tree Git changes and shows their diffs.
+- **Category:** Feature
+- **Priority:** Medium
+- **Location:** `Sources/InkdownCore/CodeLanguage.swift`, `CodeLineIndex.swift`,
+  `CodeSyntaxHighlighter.swift`, `CodeProject.swift`, `CodeGitStatus.swift`;
+  `Sources/Inkdown/Support/CodeWorkspace.swift`, `CodeRunner.swift`,
+  `CodeGitService.swift`; `Sources/Inkdown/UI/CodeWorkspaceView.swift`,
+  `CodeEditorView.swift`; `InkdownApp.swift`, `ContentView.swift`
+- **Known limits:** This is a code workspace, not a full IDE. Project commands
+  are fixed presets chosen from the root manifest, so there are no custom run
+  configurations, arguments, or environments. Source Control is read-only: it
+  lists changes and diffs but cannot stage, commit, or switch branches. There is
+  still no integrated terminal, debugger, or language-server completion or
+  diagnostics. Run only executes one file at a time, and compiled languages
+  (C, C++, Rust, Kotlin, TypeScript) need their own build command. The tree
+  stops after 20,000 entries and skips build and dependency folders; files above
+  5 MB are not opened; at most 40 tabs stay open; edits save only when Save is
+  chosen, and a file changed by another program is not reloaded automatically.
+  Markdown files open as plain text in this editor; `.inkdown` notes keep using
+  the note canvas.
+- **Suggested next work:** Add custom run configurations and build arguments,
+  then an integrated terminal, a debugger, and language-server completion and
+  diagnostics. Add stage, commit, and branch actions to Source Control, and watch
+  open files for external changes with a reload action.
+- **Tests:** `CodeLanguageTests`, `CodeLineIndexTests`,
+  `CodeSyntaxHighlighterTests`, `CodeProjectTests`, and `CodeGitStatusTests`
+  cover extension detection and run specs, line and column mapping (including
+  trailing newlines, surrogate pairs, and clamping), token classification and
+  UTF-16 ranges, project detection and command presets, and Git porcelain status
+  parsing including renames and copies.
+
+---
+
 ## Windows edition
 
 

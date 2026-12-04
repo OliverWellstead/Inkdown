@@ -31,6 +31,7 @@ Each edition uses the same `.inkdown` document shape. Vaults can move between th
 - **Image markup.** Right-click an image to open a layer-based editor with blend modes, non-destructive colour adjustments, brushes, shapes, movable and resizable text, transform handles, aspect-ratio crops, rotate, flip, and zoom and pan for detail work. The result is saved into the vault and stays undoable.
 - **Notes you own.** Autosave, folders, tags, favourites, pins, templates, trash, backups, and version history with named milestones.
 - **Find and link.** Vault-wide search and replace, wiki links, backlinks, outline, and a note graph.
+- **Code workspace (macOS).** Open a project folder, browse and edit its files with syntax highlighting and line numbers, run single-file programs or a project's build and test commands, and review Git changes in a source-control sheet.
 - **Export.** Markdown, self-contained script-free HTML, and PDF. Exact export support varies by platform.
 - **Accessibility and appearance.** Light/dark paper, page zoom, interface scaling, dyslexia reading aids, and colour-vision palettes.
 
@@ -68,6 +69,32 @@ For a distributable build, set `DEVELOPER_ID_APPLICATION="Developer ID Applicati
 Notes autosave to `~/Documents/Inkdown` by default. Settings can open another folder, copy the current library into an empty folder, and switch between recent vaults without relaunching. Pasted images are written to `images/`, deleted notes move to `.trash/`, saves keep up to five timestamped backups in `.backups/`, and version history lives under `.versions/`.
 
 Known limits: the canvas (ink, charts, and live function graphs) is macOS-only. LaTeX support is math-mode typesetting, not a full TeX engine. HTML exports strip raw-HTML scripts and inline the bundled Mermaid renderer rather than loading a CDN. HTML and PDF exports rasterize charts, graphs, and floating ink as PNG figures.
+
+### Code workspace
+
+Open the code window from the Notes toolbar or **Code ▸ Open Code Workspace**
+(⌥⌘C), then choose a project folder. The sidebar browses the folder, a click
+opens a file in a tab, and the editor colours the language and shows line
+numbers and the caret position. ⌘S saves, ⌘W closes the tab, ⌘N creates a file,
+and ⌘R runs the active file. The project browser can also create, rename, and
+trash files and folders, and the last project and open tabs reopen on launch.
+
+The Project menu builds, tests, or runs a whole project. It detects a Swift
+Package, Node, Rust, Make, or Python project from its root manifest, streams the
+tool's output and exit status into the output panel, and can stop it; ⌘B, ⌘U, and
+⇧⌘R are the shortcuts. Run executes one file at a time with the language's
+interpreter: Swift, Python, JavaScript, shell, Ruby, Go, and Java. ⌘. stops the
+process.
+
+**Source Control** lists the Git changes in the working tree with staged and
+untracked badges and shows the selected file's diff. It is read-only for now.
+This is still a focused code workspace, not a full IDE: project commands are
+fixed presets without custom run configurations, and there is no integrated
+terminal, debugger, or language-server completion or diagnostics. Source
+Control cannot stage, commit, or switch branches. The project tree stops after
+20,000 files, files above 5 MB are not opened, at most 40 tabs stay open, and
+Markdown files open as plain text in this editor (the note canvas remains the
+Markdown editor for `.inkdown` notes).
 
 ## Windows edition
 

@@ -13,6 +13,7 @@ extension Notification.Name {
 
 struct ContentView: View {
     @ObservedObject var workspace: Workspace
+    @Environment(\.openWindow) private var openWindow
 
     @State private var searchText = ""
     @State private var chartEditorTarget: ChartEditorTarget?
@@ -44,6 +45,13 @@ struct ContentView: View {
         .tint(Theme.accent)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                Button {
+                    openWindow(id: CodeWorkspace.windowID)
+                } label: {
+                    Label("Code", systemImage: "chevron.left.forwardslash.chevron.right")
+                }
+                .help("Open the built-in code workspace")
+
                 Button {
                     showNoteGraph = true
                 } label: {
