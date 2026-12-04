@@ -590,6 +590,8 @@ were withdrawn.
   back to the note.
 - Slint edition: selected canvas objects expose an editable property field
   for chart and graph titles, text-box text, ink colour and image alt text.
+- Slint edition: accessible roles, labels and default actions on the custom
+  navigation, note, tab, canvas, graph, search, backlink and browser rows.
 - Canvas selection: click or Shift-click images, charts, graphs and text
   boxes; drag with 8-point snapping, resize from the corner handle, lasso,
   group/ungroup, lock/unlock, align, distribute, delete and keyboard
