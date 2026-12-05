@@ -65,8 +65,22 @@ scan (live notes, templates, trash, backups, and version snapshots) and the dele
 background task gated against the save pipeline, applying only the result on the main actor.
 `waitForPendingImageCleanup()` gives tests a known disk state. `ImageReferencesTests` covers
 the Markdown, HTML, and item spellings, and the five workspace cleanup tests now await the
-background pass.
-Closed performance items are P-01/P-02/P-04–P-17, and P-03's hot autosave path now writes off
+background pass. Verification: `swift build` succeeds and the focused run
+(`ImageReferencesTests` plus the five cleanup tests, 9 tests) passes. The full suite was not
+re-run in this pass because concurrent package builds on this host repeatedly invalidated the
+shared SwiftPM scratch directory; run `scripts/test.sh` on an idle host to confirm it.
+
+**Sixth pass (5 Dec 2026):** fixed **P-18**. The layout cache was smaller than a long page,
+so typing re-laid out the whole note on every keystroke. The cache now holds a whole long
+note, looks layouts up by hash, and reflow collects floats and anchored objects once per pass
+instead of once per paragraph. `PerformanceTests.typingInALongNoteStaysFast` now times the
+typing, page-layout, and wrap-obstacle paths; measured headless in a 300-paragraph note,
+40 keystrokes went from ~8.4 s to ~0.12 s, a page layout pass from ~163 ms to ~2.5 ms, and a
+wrap-obstacle pass from ~42 ms to ~0.5 ms. Verification: the full suite passes (310 tests,
+16 batches) when run with `swift test --scratch-path /tmp/inkdown-scratch`; `scripts/test.sh`
+stalled in the File Provider `.build` directory on this host, so the same batches were run
+against the scratch path. No UI session was launched; the timings are headless.
+Closed performance items are P-01/P-02/P-04–P-18, and P-03's hot autosave path now writes off
 the main actor. Closed security items are S-01–S-06/S-08/S-09. Closed architecture items are
 A-02–A-07/A-09; A-01 now has the session store extracted. Closed UX items are U-01–U-14. Closed
 features are F-01–F-11, F-14, and F-15; **F-12** applied to the removed browser edition. Closed
@@ -2442,6 +2456,37 @@ item-keyed workspace methods, which select and then act on that object.
   scope cleanup to the deleted note's images; batch permanent deletion so cleanup runs once after
   the batch. Store the document UUID in backup names (as B-02 recommends) so `deleteBackups` can
   delete by filename without decoding every file.
+
+#### P-18 — Typing in a long note re-laid out the whole page on every keystroke
+- **Status (5 Dec 2026):** Fixed. The paragraph layout cache was bounded at 240 entries,
+  so a 300-paragraph note evicted the paragraphs it had just measured, and every keystroke
+  rebuilt the whole page. The cache now holds a whole long note (3,000 entries), keys a
+  lookup by markdown hash with the text kept in the entry, keeps a true least-recently-used
+  order without rescanning, and remembers standardized note-folder paths. `reflowParagraphs`
+  collects float frames once per pass instead of scanning every item per paragraph, groups
+  anchored objects by paragraph once per pass, and writes only item geometry that moved.
+  `synchronizeTableCharts` parses only the paragraphs a live chart reads instead of every
+  paragraph on each keystroke, and `RichTextView` skips paragraphs whose attributed text,
+  exclusion paths, and container width are already applied. Covered by
+  `PerformanceTests.typingInALongNoteStaysFast`.
+- **Category:** Performance
+- **Priority:** High
+- **Location:** `Sources/Inkdown/Rendering/MarkdownLayout.swift` → `MarkdownLayoutCache`;
+  `Sources/Inkdown/Workspace.swift` → `updateParagraphMarkdown`, `reflowParagraphs`,
+  `wrapObstacles(for:)`, `synchronizeTableCharts`; `Sources/Inkdown/Rendering/MarkdownViews.swift`
+  → `RichTextView`
+- **Description:** A keystroke re-measured every paragraph, and the cache was smaller than a
+  long page, so it evicted each paragraph it had just built. Every layout lookup also hashed
+  the paragraph text, compared up to 240 cached paragraphs, and standardized the note folder.
+  `wrapObstacles` scanned every item per paragraph, which is quadratic in a reflow pass and in
+  the paragraph views of a publish, and `synchronizeTableCharts` parsed every paragraph as a
+  table. In a 300-paragraph note that made one keystroke take ~209 ms. Measured headless
+  after the repair: ~3 ms per keystroke, ~2.5 ms per full page layout pass, and ~0.5 ms per
+  wrap-obstacle pass.
+- **Suggested solution:** Bound the cache by a whole long note and key entries cheaply, share
+  the float frame list across a pass, and skip table parsing and preview updates when nothing
+  the view reads has changed. Keep the timing in `PerformanceTests` so a regression fails the
+  suite.
 
 #### T-05 — No coverage for the third-pass defects
 - **Category:** Testing

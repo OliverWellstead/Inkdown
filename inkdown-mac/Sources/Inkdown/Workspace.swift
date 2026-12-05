@@ -145,6 +145,9 @@ final class Workspace: ObservableObject {
 
     @Published var activeDocument: CanvasDocument? {
         didSet {
+            // Float frames feed prose wrapping and are cached across the many
+            // paragraph views a single publish re-evaluates.
+            invalidateFloatFrameCache()
             let previousID = oldValue?.id
             let nextID = activeDocument?.id
             if previousID != nextID {
@@ -3307,7 +3310,10 @@ final class Workspace: ObservableObject {
         // Cell edits inside a table do not change its fixed row height. Avoid
         // re-measuring every paragraph on each keystroke and refit once when
         // text editing ends. Structural changes still reflow immediately.
-        let keepsTableHeight = MarkdownTable.hasSameTableShape(paragraph.markdown, markdown)
+        // Ordinary prose has no pipe, so skip the table normalization pass.
+        let touchesTable = paragraph.markdown.contains("|") || markdown.contains("|")
+        let keepsTableHeight = touchesTable
+            && MarkdownTable.hasSameTableShape(paragraph.markdown, markdown)
 
         paragraph.markdown = markdown
         document.items[index].kind = .paragraph(paragraph)
@@ -3413,22 +3419,44 @@ final class Workspace: ObservableObject {
         let topY = max(PageMetrics.contentTop, indices.map { document.items[$0].y }.min() ?? 0)
         // A second pass settles cases where moving an anchored object changes
         // the wrapping of a paragraph that was measured earlier in the pass.
-        let passes = document.items.contains(where: { $0.anchor != nil }) ? 2 : 1
+        let hasAnchors = document.items.contains { $0.anchor != nil }
+        let passes = hasAnchors ? 2 : 1
         for _ in 0..<passes {
             var nextY = topY
+            // Floats hold their frames while a pass measures prose, so collect
+            // them once. Scanning every item per paragraph made a reflow
+            // quadratic in the number of items.
+            let wrapFrames = Self.floatFrames(in: document)
+            // Anchored objects are grouped by their paragraph once per pass
+            // instead of rescanning every item for every paragraph.
+            let anchored = hasAnchors ? anchoredIndicesByParagraph(in: document) : [:]
             for (offset, index) in indices.enumerated() {
                 guard let paragraph = document.items[index].paragraph else { continue }
                 // Prose never moves freely: every pass refits it to the
-                // canvas column so the text keeps filling the window.
-                document.items[index].x = Double(layoutMargin)
-                document.items[index].width = Double(layoutWidth)
-                document.items[index].y = offset == 0 ? topY : nextY
+                // canvas column so the text keeps filling the window. Write
+                // only values that actually move; rewriting all three for
+                // every paragraph copied the whole item array per keystroke.
+                let columnX = Double(layoutMargin)
+                let columnWidth = Double(layoutWidth)
+                let rowY = offset == 0 ? topY : nextY
+                if document.items[index].x != columnX {
+                    document.items[index].x = columnX
+                }
+                if document.items[index].width != columnWidth {
+                    document.items[index].width = columnWidth
+                }
+                if document.items[index].y != rowY {
+                    document.items[index].y = rowY
+                }
                 positionAnchoredItems(
-                    attachedTo: document.items[index].id,
+                    anchored[document.items[index].id] ?? [],
                     at: document.items[index].y,
                     in: &document
                 )
-                let obstacles = Self.wrapObstacles(for: document.items[index], in: document)
+                let obstacles = Self.wrapObstacles(
+                    for: document.items[index],
+                    candidates: wrapFrames
+                )
                 let height = ParagraphMetrics.boxHeight(
                     markdown: paragraph.markdown,
                     width: layoutWidth,
@@ -3436,7 +3464,9 @@ final class Workspace: ObservableObject {
                     noteFolder: folderURL,
                     obstacles: obstacles
                 )
-                document.items[index].height = height
+                if abs(document.items[index].height - height) > 0.01 {
+                    document.items[index].height = height
+                }
                 nextY = document.items[index].y + height + ParagraphMetrics.paragraphSpacing
             }
         }
@@ -3468,19 +3498,33 @@ final class Workspace: ObservableObject {
         return CanvasAnchor(paragraphID: paragraph.id, offsetY: y - paragraph.y)
     }
 
+    /// Anchored objects grouped by the paragraph they follow, so a reflow pass
+    /// positions each one from its own group instead of a full scan.
+    private func anchoredIndicesByParagraph(in document: CanvasDocument) -> [UUID: [Int]] {
+        var grouped: [UUID: [Int]] = [:]
+        for index in document.items.indices {
+            guard let anchor = document.items[index].anchor else { continue }
+            grouped[anchor.paragraphID, default: []].append(index)
+        }
+        return grouped
+    }
+
     private func positionAnchoredItems(
-        attachedTo paragraphID: UUID,
+        _ indices: [Int],
         at paragraphY: Double,
         in document: inout CanvasDocument
     ) {
-        for index in document.items.indices {
-            guard let anchor = document.items[index].anchor,
-                  anchor.paragraphID == paragraphID else { continue }
-            document.items[index].y = paragraphY + anchor.offsetY
+        for index in indices {
+            guard let anchor = document.items[index].anchor else { continue }
+            let y = paragraphY + anchor.offsetY
+            if document.items[index].y != y {
+                document.items[index].y = y
+            }
         }
     }
 
     private func normalizeAnchors(in document: inout CanvasDocument) {
+        guard document.items.contains(where: { $0.anchor != nil }) else { return }
         let paragraphIDs = Set(document.items.filter { $0.paragraph != nil }.map(\.id))
         for index in document.items.indices {
             guard var anchor = document.items[index].anchor else { continue }
@@ -3574,9 +3618,31 @@ final class Workspace: ObservableObject {
         return MarkdownTable.parse(markdown) != nil
     }
 
+    /// Cached float frames for prose wrapping. A publish re-evaluates every
+    /// paragraph view, and each one asks for obstacles; without the cache that
+    /// is a scan of every item per paragraph, per keystroke.
+    private var cachedFloatFrames: (documentID: UUID, revision: Int, frames: [CGRect])?
+    private var floatFrameRevision = 0
+
+    private func invalidateFloatFrameCache() {
+        cachedFloatFrames = nil
+        floatFrameRevision &+= 1
+    }
+
+    private func floatsForWrapping(in document: CanvasDocument) -> [CGRect] {
+        if let cached = cachedFloatFrames,
+           cached.documentID == document.id,
+           cached.revision == floatFrameRevision {
+            return cached.frames
+        }
+        let frames = Self.floatFrames(in: document)
+        cachedFloatFrames = (document.id, floatFrameRevision, frames)
+        return frames
+    }
+
     func wrapObstacles(for item: CanvasItem) -> [CGRect] {
         guard let document = activeDocument else { return [] }
-        return Self.wrapObstacles(for: item, in: document)
+        return Self.wrapObstacles(for: item, candidates: floatsForWrapping(in: document))
     }
 
     /// The markdown offset for a click in a paragraph preview. The preview and
@@ -4180,19 +4246,25 @@ final class Workspace: ObservableObject {
         }
     }
 
-    /// Floating image/chart frames translated into a paragraph's text-container
-    /// coordinates, with a small gap so lines do not touch the object.
-    private static func wrapObstacles(for item: CanvasItem, in document: CanvasDocument) -> [CGRect] {
+    /// Floating image/chart frames, grown by the wrap gap so lines do not touch
+    /// the object. Collected once per reflow pass or document revision.
+    private static func floatFrames(in document: CanvasDocument) -> [CGRect] {
+        document.items.compactMap { other -> CGRect? in
+            guard other.image != nil || other.chart != nil || other.graph != nil else { return nil }
+            return other.frame.insetBy(
+                dx: -ParagraphMetrics.wrapGap,
+                dy: -ParagraphMetrics.wrapGap
+            )
+        }
+    }
+
+    /// Float frames translated into a paragraph's text-container coordinates.
+    private static func wrapObstacles(for item: CanvasItem, candidates: [CGRect]) -> [CGRect] {
         guard item.paragraph != nil else { return [] }
         let originX = item.x + ParagraphMetrics.horizontalPadding
         let originY = item.y + ParagraphMetrics.verticalPadding
         let contentWidth = ParagraphMetrics.contentWidth(for: item.width)
-        let obstacles = document.items.compactMap { other -> CGRect? in
-            guard other.image != nil || other.chart != nil || other.graph != nil else { return nil }
-            let frame = other.frame.insetBy(
-                dx: -ParagraphMetrics.wrapGap,
-                dy: -ParagraphMetrics.wrapGap
-            )
+        let obstacles = candidates.compactMap { frame -> CGRect? in
             let minX = max(0, frame.minX - originX)
             let maxX = min(contentWidth, frame.maxX - originX)
             guard maxX > minX, frame.maxY - originY > 0 else { return nil }
@@ -4474,11 +4546,22 @@ final class Workspace: ObservableObject {
     }
 
     private func synchronizeTableCharts(in document: inout CanvasDocument) {
-        let tables = Dictionary(uniqueKeysWithValues: document.paragraphs.compactMap { item -> (UUID, MarkdownTable)? in
-            guard let markdown = item.paragraph?.markdown,
-                  let table = MarkdownTable.parse(markdown) else { return nil }
-            return (item.id, table)
+        // Only a chart bound to a table needs a parsed table, so find those
+        // bindings first. Parsing every paragraph on every keystroke was a
+        // measurable share of the typing cost in long notes.
+        let liveSourceIDs = Set(document.items.compactMap { item -> UUID? in
+            guard let chart = item.chart,
+                  chart.liveSource != false else { return nil }
+            return chart.sourceTableID
         })
+        guard !liveSourceIDs.isEmpty else { return }
+
+        var tables: [UUID: MarkdownTable] = [:]
+        for item in document.items where liveSourceIDs.contains(item.id) {
+            guard let markdown = item.paragraph?.markdown,
+                  let table = MarkdownTable.parse(markdown) else { continue }
+            tables[item.id] = table
+        }
         for index in document.items.indices {
             guard var chart = document.items[index].chart,
                   chart.liveSource != false,

@@ -72,6 +72,21 @@ behaviour so the Windows and Linux ports can implement the same feature.
 
 ### [Unreleased]
 
+#### Changed
+
+- [macOS] Typing in a long note is quick again. The paragraph layout cache was
+  smaller than the page, so a 300-paragraph note evicted the paragraphs it had
+  just measured, and every keystroke re-laid out the whole document. The cache
+  now holds a whole long note, looks layouts up by a markdown hash instead of
+  comparing every cached paragraph, and remembers the standardized note folder.
+  A reflow pass also collects float frames once instead of scanning every item
+  for every paragraph, table-bound charts parse only the paragraphs they read,
+  and a preview text view skips paragraphs whose attributed text, exclusion
+  paths, and width are already applied. In the headless timing test 40
+  keystrokes in a 300-paragraph note went from ~8.4 s (~209 ms each) to
+  ~0.12 s (~3 ms each), a full page layout pass from ~163 ms to ~2.5 ms, and a
+  wrap-obstacle pass from ~42 ms to ~0.5 ms.
+
 #### Fixed
 
 - [macOS] Folder creation, moves, renames, and nested folders work again after the

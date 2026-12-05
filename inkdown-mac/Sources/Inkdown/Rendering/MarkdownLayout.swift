@@ -81,8 +81,12 @@ enum ParagraphMetrics {
 final class MarkdownLayoutCache {
     static let shared = MarkdownLayoutCache()
 
+    /// The markdown itself is stored in the entry rather than the key: hashing
+    /// and comparing a whole paragraph for every lookup cost more than the
+    /// cache saved, and keeping the string in the key made each LRU refresh
+    /// compare every cached paragraph.
     private struct Key: Hashable {
-        var markdown: String
+        var markdownHash: Int
         var width: Int
         var fontSize: Int
         var folder: String
@@ -91,9 +95,22 @@ final class MarkdownLayoutCache {
         var readingAid: String
     }
 
-    private var cache: [Key: MarkdownLayout] = [:]
-    private var order: [Key] = []
-    private let limit = 240
+    private struct Entry {
+        var markdown: String
+        var layout: MarkdownLayout
+        var lastUsed: UInt64
+    }
+
+    private var cache: [Key: Entry] = [:]
+    private var tick: UInt64 = 0
+    /// Standardizing a folder URL checks the filesystem. Every paragraph of a
+    /// page uses the same folder, so remember the result.
+    private var folderKeys: [String: String] = [:]
+    /// A page is measured one paragraph at a time, so the cache has to hold a
+    /// whole long note. At the old bound of 240 a 300-paragraph note evicted
+    /// the paragraphs it had just built, and every keystroke re-laid out the
+    /// entire document.
+    private let limit = 3_000
 
     func layout(
         markdown: String,
@@ -119,18 +136,18 @@ final class MarkdownLayoutCache {
         let aid = ReadingAid.current
         let effectiveSize = max(10, min(56, fontSize * CGFloat(aid.sizeScale)))
         let key = Key(
-            markdown: markdown,
+            markdownHash: markdown.hashValue,
             width: max(1, Int((width * 2).rounded())),
             fontSize: Int((effectiveSize * 100).rounded()),
-            folder: noteFolder?.standardizedFileURL.path ?? "",
+            folder: folderKey(for: noteFolder),
             obstacles: quantizedObstacles,
             appearance: Theme.appearanceKey,
             readingAid: aid.rawValue
         )
-        if let cached = cache[key] {
-            order.removeAll { $0 == key }
-            order.append(key)
-            return cached
+        tick &+= 1
+        if let entry = cache[key], entry.markdown == markdown {
+            cache[key]?.lastUsed = tick
+            return entry.layout
         }
 
         let layout = MarkdownBuilder.build(
@@ -140,12 +157,21 @@ final class MarkdownLayoutCache {
             noteFolder: noteFolder,
             obstacles: obstacles
         )
-        if cache.count >= limit, let oldest = order.first {
-            cache.removeValue(forKey: oldest)
-            order.removeFirst()
+        // A hash match with different text is a collision, not a hit; replacing
+        // the stale entry keeps the cache correct without extra buckets.
+        if cache.count >= limit,
+           let oldest = cache.min(by: { $0.value.lastUsed < $1.value.lastUsed }) {
+            cache.removeValue(forKey: oldest.key)
         }
-        cache[key] = layout
-        order.append(key)
+        cache[key] = Entry(markdown: markdown, layout: layout, lastUsed: tick)
         return layout
+    }
+
+    private func folderKey(for noteFolder: URL?) -> String {
+        let path = noteFolder?.path ?? ""
+        if let cached = folderKeys[path] { return cached }
+        let standardized = noteFolder?.standardizedFileURL.path ?? ""
+        folderKeys[path] = standardized
+        return standardized
     }
 }
