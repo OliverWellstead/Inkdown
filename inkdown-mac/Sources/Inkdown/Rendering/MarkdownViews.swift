@@ -7,6 +7,18 @@ struct RichTextView: NSViewRepresentable {
     let height: CGFloat
     var exclusionPaths: [CGRect] = []
 
+    /// The workspace publishes on every keystroke, so this view is updated
+    /// often even when its paragraph did not change. Remember what the text
+    /// view already holds to skip deep attributed-string comparisons and
+    /// needless TextKit invalidation.
+    final class Coordinator {
+        var attributed: NSAttributedString?
+        var exclusionPaths: [CGRect]?
+        var containerWidth: CGFloat = -1
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeNSView(context: Context) -> NSTextView {
         let storage = NSTextStorage()
         let layoutManager = NSLayoutManager()
@@ -36,17 +48,30 @@ struct RichTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: NSTextView, context: Context) {
-        if let storage = view.textStorage, !storage.isEqual(to: attributed) {
-            storage.setAttributedString(attributed)
+        let coordinator = context.coordinator
+        // The layout cache hands back the same immutable string for an
+        // unchanged paragraph, so identity is enough to skip the deep compare.
+        if coordinator.attributed !== attributed {
+            coordinator.attributed = attributed
+            if let storage = view.textStorage, !storage.isEqual(to: attributed) {
+                storage.setAttributedString(attributed)
+            }
         }
-        view.textContainer?.exclusionPaths = exclusionPaths.map { NSBezierPath(rect: $0) }
+        if coordinator.exclusionPaths != exclusionPaths {
+            coordinator.exclusionPaths = exclusionPaths
+            view.textContainer?.exclusionPaths = exclusionPaths.map { NSBezierPath(rect: $0) }
+        }
         if abs(view.frame.height - height) > 0.5 {
             view.frame.size.height = height
         }
-        view.textContainer?.containerSize = NSSize(
-            width: max(1, view.bounds.width),
-            height: CGFloat.greatestFiniteMagnitude
-        )
+        let width = view.bounds.width
+        if abs(coordinator.containerWidth - width) > 0.5 {
+            coordinator.containerWidth = width
+            view.textContainer?.containerSize = NSSize(
+                width: max(1, width),
+                height: CGFloat.greatestFiniteMagnitude
+            )
+        }
     }
 }
 

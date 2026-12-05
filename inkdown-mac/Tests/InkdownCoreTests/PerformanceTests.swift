@@ -222,4 +222,82 @@ struct InkdownPerformanceTests {
         }
         #expect(elapsed < .milliseconds(600), "Large markdown parse took \(elapsed)")
     }
+
+    /// Every keystroke re-measures the page and re-wraps prose around floats.
+    /// A layout cache smaller than the note, hashing whole paragraphs per
+    /// lookup, or scanning every item per paragraph made that path hundreds of
+    /// milliseconds long in a long note.
+    @Test @MainActor func typingInALongNoteStaysFast() throws {
+        _ = NSApplication.shared
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("inkdown-typing-perf-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let workspace = Workspace(repository: NotesRepository(folderURL: folder))
+
+        var document = CanvasDocument(title: "Typing")
+        document.items = (0..<300).map { index in
+            CanvasItem(
+                x: PageMetrics.margin,
+                y: Double(index) * 90 + PageMetrics.contentTop,
+                width: PageMetrics.columnWidth,
+                height: 72,
+                kind: .paragraph(ParagraphData(markdown: """
+                ## Section \(index)
+
+                A paragraph with **bold**, `code`, $x^2 + y^2 = r^2$, and a [link](https://example.com).
+                A second line with enough words to wrap across the measured column.
+                """))
+            )
+        }
+        // A float makes the wrap-obstacle path do its real work.
+        document.items.append(CanvasItem(
+            x: 120,
+            y: 400,
+            width: 260,
+            height: 180,
+            kind: .chart(ChartData(title: "Floating chart"))
+        ))
+        workspace.activeDocument = document
+        workspace.setCanvasLayout(width: 700, margin: 90)
+
+        let paragraphIDs = try #require(workspace.activeDocument?.paragraphs.map(\.id))
+        let target = paragraphIDs[paragraphIDs.count / 2]
+        var markdown = try #require(
+            workspace.activeDocument?.item(id: target)?.paragraph?.markdown
+        )
+
+        let clock = ContinuousClock()
+        let typing = clock.measure {
+            for _ in 0..<40 {
+                markdown += "a"
+                workspace.updateParagraphMarkdown(id: target, markdown: markdown)
+            }
+        }
+        #expect(typing < .milliseconds(2_000), "Typing took \(typing)")
+
+        // The same width and obstacles `ParagraphBox` measures with, so this
+        // pass measures the settled page rather than a cold layout.
+        let page = workspace.activeDocument
+        let pageLayout = clock.measure {
+            for item in page?.paragraphs ?? [] {
+                guard let paragraph = item.paragraph else { continue }
+                _ = MarkdownLayoutCache.shared.layout(
+                    markdown: paragraph.markdown,
+                    width: ParagraphMetrics.contentWidth(for: item.width),
+                    fontSize: paragraph.fontSize,
+                    noteFolder: folder,
+                    obstacles: workspace.wrapObstacles(for: item)
+                )
+            }
+        }
+        #expect(pageLayout < .milliseconds(60), "Page layout took \(pageLayout)")
+
+        let wrapping = clock.measure {
+            for item in page?.paragraphs ?? [] {
+                _ = workspace.wrapObstacles(for: item)
+            }
+        }
+        #expect(wrapping < .milliseconds(8), "Wrapping took \(wrapping)")
+    }
 }
