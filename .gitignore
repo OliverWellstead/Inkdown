@@ -1,5 +1,6 @@
 # Local agent tooling and runtime state
 .tools/
+/_dev/
 .runtime.pid
 .runtime*.pid
 .runtime*.log

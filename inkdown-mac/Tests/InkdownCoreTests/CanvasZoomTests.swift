@@ -160,3 +160,60 @@ struct CanvasZoomTests {
         return ((first + last) / 2, rep.pixelsHigh)
     }
 }
+
+/// The canvas builds views for the visible page area plus one screen of
+/// overscan. Item positions and the page size come from the document, so
+/// leaving out an off-screen view changes neither.
+@Suite("Canvas render window", .serialized)
+struct CanvasRenderWindowTests {
+    @Test func windowIsTheVisiblePageAreaPlusOneScreen() {
+        let window = CanvasRenderWindow.pageRect(
+            displayRect: CGRect(x: 0, y: 2_000, width: 900, height: 700),
+            scale: 2,
+            overscan: 700
+        )
+        #expect(window.minY == 300)
+        #expect(window.height == 1_750)
+        #expect(window.width == 450)
+    }
+
+    @Test func offscreenItemsAreLeftOutAndPinnedItemsStay() {
+        let visible = CanvasItem(
+            x: 0, y: 100, width: 600, height: 80,
+            kind: .paragraph(ParagraphData(markdown: "Visible"))
+        )
+        let below = CanvasItem(
+            x: 0, y: 5_000, width: 600, height: 80,
+            kind: .paragraph(ParagraphData(markdown: "Far below"))
+        )
+        let unmeasured = CanvasItem(
+            x: 0, y: 9_000, width: 600, height: 0,
+            kind: .paragraph(ParagraphData(markdown: ""))
+        )
+        let pinned = CanvasItem(
+            x: 0, y: 7_000, width: 600, height: 240,
+            kind: .chart(ChartData(title: "Selected chart"))
+        )
+        let kept = CanvasRenderWindow.visible(
+            [visible, below, unmeasured, pinned],
+            in: CGRect(x: 0, y: 0, width: 900, height: 700),
+            keeping: [pinned.id]
+        )
+        #expect(kept.map(\.id) == [visible.id, unmeasured.id, pinned.id])
+    }
+
+    @Test @MainActor func scrollingMovesTheWindow() {
+        let scroll = NSScrollView(frame: CGRect(x: 0, y: 0, width: 900, height: 700))
+        scroll.documentView = NSView(frame: CGRect(x: 0, y: 0, width: 900, height: 8_000))
+        let keeper = PageScrollKeeper()
+        keeper.attach(scroll)
+
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: 3_200))
+        scroll.reflectScrolledClipView(scroll.contentView)
+
+        // The clip view's bounds notification is what keeps the window
+        // following the reader; there is no scroll-position poll.
+        #expect(abs(keeper.visibleRect.minY - 3_200) < 2)
+        #expect(abs(keeper.visibleRect.height - 700) < 2)
+    }
+}
