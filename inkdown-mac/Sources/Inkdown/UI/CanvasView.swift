@@ -19,6 +19,9 @@ struct CanvasView: View {
     @AppStorage("inkdown.page-zoom") private var pageZoom: Double = 1
     @StateObject private var pageScroll = PageScrollKeeper()
     @State private var lastPagePoint = CGPoint(x: PageMetrics.margin + 90, y: PageMetrics.contentTop + 40)
+    /// VoiceOver reads the note through the per-item accessibility elements, so
+    /// the page is only windowed when no screen reader needs the whole tree.
+    @State private var renderWholePage = false
 
     /// The dyslexia reading aids narrow the measure. `nil` keeps the full
     /// window column, which remains the default.
@@ -81,10 +84,11 @@ struct CanvasView: View {
                 width: size.width * scale,
                 height: size.height * scale
             )
+            let renderRect = renderRect(viewport: geometry.size, scale: scale)
             ZStack(alignment: .bottom) {
                 ScrollViewReader { proxy in
                     ScrollView([.horizontal, .vertical]) {
-                        page(size: size, margin: margin)
+                        page(size: size, margin: margin, renderRect: renderRect)
                             .scaleEffect(scale, anchor: .topLeading)
                             .frame(
                                 width: displaySize.width,
@@ -128,8 +132,15 @@ struct CanvasView: View {
             }
         }
         .onAppear {
+            renderWholePage = NSWorkspace.shared.isVoiceOverEnabled
             installKeyboardMonitor()
             consumePendingEdit()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            let voiceOver = NSWorkspace.shared.isVoiceOverEnabled
+            if renderWholePage != voiceOver {
+                renderWholePage = voiceOver
+            }
         }
         .onDisappear {
             removeKeyboardMonitor()
@@ -161,6 +172,7 @@ struct CanvasView: View {
             }
         }
         .onChange(of: workspace.activeDocument?.id) { _, _ in
+            pageScroll.reset()
             if let editingItemID,
                workspace.activeDocument?.item(id: editingItemID) == nil {
                 self.editingItemID = nil
@@ -179,7 +191,43 @@ struct CanvasView: View {
         pageZoom = min(8, max(0.1, pageZoom * Double(factor)))
     }
 
-    private func page(size: CGSize, margin: CGFloat) -> some View {
+    /// Page area worth building views for. `nil` means the whole page, which is
+    /// what VoiceOver needs to read a note that extends past the viewport.
+    private func renderRect(viewport: CGSize, scale: CGFloat) -> CGRect? {
+        guard !renderWholePage else { return nil }
+        let pageViewport = CGSize(
+            width: viewport.width / scale,
+            height: viewport.height / scale
+        )
+        // Before the page's scroll view has laid out there is nothing better
+        // than the top screenful, which is where a note opens.
+        let display = pageScroll.visibleRect.isNull
+            ? CGRect(origin: .zero, size: viewport)
+            : pageScroll.visibleRect
+        return CanvasRenderWindow.pageRect(
+            displayRect: display,
+            scale: scale,
+            overscan: max(240, pageViewport.height)
+        )
+    }
+
+    /// Items that must stay in the tree even when scrolled away: the live
+    /// editor, a selection with its handles, and a paragraph an edit is about
+    /// to focus.
+    private var pinnedItemIDs: Set<UUID> {
+        var ids = workspace.selectedItemIDs
+        if let editingItemID { ids.insert(editingItemID) }
+        if let editingTextBoxID { ids.insert(editingTextBoxID) }
+        if let pending = workspace.pendingEditParagraphID { ids.insert(pending) }
+        return ids
+    }
+
+    private func renderedItems(in rect: CGRect?) -> [CanvasItem] {
+        guard let rect else { return contentItems }
+        return CanvasRenderWindow.visible(contentItems, in: rect, keeping: pinnedItemIDs)
+    }
+
+    private func page(size: CGSize, margin: CGFloat, renderRect: CGRect?) -> some View {
         ZStack(alignment: .topLeading) {
             Rectangle()
                 .fill(Theme.page)
@@ -204,9 +252,13 @@ struct CanvasView: View {
                 .accessibilityHint("Use the context menu to insert text, a table, a chart, or a graph.")
                 .contextMenu { canvasMenu(pageSize: size) }
 
+            // Every item keeps its one-point scroll marker even when its view
+            // is outside the window, so a jump can reach any paragraph.
             ForEach(contentItems) { item in
                 scrollAnchorView(item, pageSize: size)
+            }
 
+            ForEach(renderedItems(in: renderRect)) { item in
                 itemView(item, pageSize: size)
                     .id(item.id)
                     .zIndex(zIndex(for: item))
@@ -947,13 +999,51 @@ private struct PageTitleView: View {
 /// by a few points when a reader simply clicks visible text. Holding the scroll
 /// origin briefly across the focus/layout hand-off keeps the page still.
 @MainActor
-private final class PageScrollKeeper: ObservableObject {
+final class PageScrollKeeper: ObservableObject {
+    /// Visible page area in display points, with the page's origin at (0, 0).
+    /// `null` until the page's scroll view has laid out.
+    @Published private(set) var visibleRect: CGRect = .null
     private weak var scrollView: NSScrollView?
+    private var boundsObserver: NSObjectProtocol?
     private var task: Task<Void, Never>?
 
     func attach(_ view: NSScrollView?) {
         guard let view, scrollView !== view else { return }
         scrollView = view
+        view.contentView.postsBoundsChangedNotifications = true
+        if let boundsObserver {
+            NotificationCenter.default.removeObserver(boundsObserver)
+        }
+        boundsObserver = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification,
+            object: view.contentView,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.refreshVisibleRect()
+            }
+        }
+        refreshVisibleRect()
+    }
+
+    /// Forgets the previous note's scroll position when the page is replaced.
+    func reset() {
+        visibleRect = .null
+    }
+
+    /// Smooth scrolling posts a bounds change per frame. Republishing only
+    /// after a noticeable move keeps the canvas from rebuilding its window on
+    /// every pixel; a screenful of overscan covers the quantisation.
+    func refreshVisibleRect() {
+        guard let scrollView else { return }
+        let rect = scrollView.documentVisibleRect
+        guard rect.width > 1, rect.height > 1 else { return }
+        if visibleRect.isNull
+            || abs(visibleRect.minY - rect.minY) >= 16
+            || abs(visibleRect.width - rect.width) >= 0.5
+            || abs(visibleRect.height - rect.height) >= 0.5 {
+            visibleRect = rect
+        }
     }
 
     func holdPosition() {
@@ -973,6 +1063,50 @@ private final class PageScrollKeeper: ObservableObject {
                 }
             }
             self?.task = nil
+        }
+    }
+}
+
+// MARK: - Render window
+
+/// A long note creates a text view — in fact one per Markdown block — for every
+/// paragraph. Building all of them takes seconds on a note with hundreds of
+/// paragraphs, and every publish then re-diffs the whole set. The page's
+/// absolute layout already comes from the document model, so the canvas can
+/// leave out the item views that are outside the visible window without
+/// changing the page size or the position of anything on it.
+enum CanvasRenderWindow {
+    /// Page rectangle to build views for, converted from the visible rectangle
+    /// in display points. `overscan` is in page points and should cover at
+    /// least one screenful so a scroll reveals content before the window moves.
+    static func pageRect(displayRect: CGRect, scale: CGFloat, overscan: CGFloat) -> CGRect {
+        guard scale > 0 else { return displayRect }
+        let pageRect = CGRect(
+            x: displayRect.minX / scale,
+            y: displayRect.minY / scale,
+            width: displayRect.width / scale,
+            height: displayRect.height / scale
+        )
+        return pageRect.insetBy(dx: 0, dy: -max(0, overscan))
+    }
+
+    /// The items that intersect `rect`, plus anything pinned. An item with no
+    /// measured extent cannot be tested for visibility, so it is kept rather
+    /// than risking hidden live content.
+    static func visible(
+        _ items: [CanvasItem],
+        in rect: CGRect,
+        keeping pinned: Set<UUID>
+    ) -> [CanvasItem] {
+        items.filter { item in
+            if pinned.contains(item.id) { return true }
+            guard item.height > 0 else { return true }
+            return rect.intersects(CGRect(
+                x: item.x,
+                y: item.y,
+                width: max(item.width, 1),
+                height: item.height
+            ))
         }
     }
 }

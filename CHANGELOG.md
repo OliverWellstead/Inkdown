@@ -86,6 +86,15 @@ behaviour so the Windows and Linux ports can implement the same feature.
   keystrokes in a 300-paragraph note went from ~8.4 s (~209 ms each) to
   ~0.12 s (~3 ms each), a full page layout pass from ~163 ms to ~2.5 ms, and a
   wrap-obstacle pass from ~42 ms to ~0.5 ms.
+- [macOS] The canvas builds views only for the paragraphs and objects in and
+  around the viewport, plus one screen of overscan, instead of for the whole
+  note. A 300-paragraph note went from 600 text views and ~2.0 s of first
+  layout to 26 text views and ~0.35 s, and the view pass on a keystroke fell
+  from ~221 ms to ~24 ms. Item positions and the page size still come from the
+  document, so nothing moves on the page, and the ink layer is unchanged. The
+  live editor, the selection, and a pending edit are always kept, VoiceOver
+  still gets the whole page, and every item keeps its one-point scroll marker
+  so jumping to any paragraph still works.
 
 #### Fixed
 

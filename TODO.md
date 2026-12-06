@@ -80,7 +80,19 @@ wrap-obstacle pass from ~42 ms to ~0.5 ms. Verification: the full suite passes (
 16 batches) when run with `swift test --scratch-path /tmp/inkdown-scratch`; `scripts/test.sh`
 stalled in the File Provider `.build` directory on this host, so the same batches were run
 against the scratch path. No UI session was launched; the timings are headless.
-Closed performance items are P-01/P-02/P-04–P-18, and P-03's hot autosave path now writes off
+
+**Seventh pass (6 Dec 2026):** fixed **P-19**. The canvas built a view for every paragraph
+and object on the page, so a long note created hundreds of text views before anything was on
+screen and re-diffed all of them on every publish. `CanvasView` now windows item views to the
+visible page area plus one screen of overscan and follows the page's scroll view through its
+clip-view bounds notification; the live editor, the selection, and a pending edit stay in the
+tree, and VoiceOver still receives the whole page. Measured headless in a 300-paragraph note,
+600 text views and ~2.0 s of first layout fell to 26 text views and ~0.35 s, and a keystroke's
+view pass from ~221 ms to ~24 ms. Covered by
+`PerformanceTests.longNoteOnlyBuildsVisibleParagraphs` and `CanvasRenderWindowTests`.
+Verification: the full suite passes with `swift test --scratch-path /tmp/inkdown-scratch`; no
+UI session was launched, so scrolling inside the running app was not watched.
+Closed performance items are P-01/P-02/P-04–P-19, and P-03's hot autosave path now writes off
 the main actor. Closed security items are S-01–S-06/S-08/S-09. Closed architecture items are
 A-02–A-07/A-09; A-01 now has the session store extracted. Closed UX items are U-01–U-14. Closed
 features are F-01–F-11, F-14, and F-15; **F-12** applied to the removed browser edition. Closed
@@ -2487,6 +2499,35 @@ item-keyed workspace methods, which select and then act on that object.
   the float frame list across a pass, and skip table parsing and preview updates when nothing
   the view reads has changed. Keep the timing in `PerformanceTests` so a regression fails the
   suite.
+
+#### P-19 — A long note built every paragraph's text views before anything was on screen
+- **Status (6 Dec 2026):** Fixed. `CanvasView.page` now renders item views only for the page
+  area inside the scroll view's visible rectangle plus one screen of overscan, converted from
+  display points by the page zoom. The window follows the clip view's bounds notification
+  rather than polling, and is quantised to 16 points because the overscan covers the lag.
+  `ParagraphBox` stores no layout state in `onAppear`, and item positions and the page size
+  come from the document, so leaving a view out changes nothing on the page. The live editor,
+  the current selection, and a pending edit are pinned into the window; a paragraph with no
+  measured height is kept because it cannot be tested for visibility; VoiceOver disables the
+  window entirely, since the note is read through per-item accessibility elements. Each item
+  keeps its one-point scroll marker at all times so a jump can still reach any paragraph.
+  Measured headless with a 900×700 viewport: 600 text views and ~2.0 s of first layout became
+  26 text views and ~0.35 s, and a keystroke's view pass in a 300-paragraph note fell from
+  ~221 ms to ~24 ms. Covered by `PerformanceTests.longNoteOnlyBuildsVisibleParagraphs` and
+  `CanvasRenderWindowTests`.
+- **Category:** Performance
+- **Priority:** High
+- **Location:** `Sources/Inkdown/UI/CanvasView.swift` → `renderRect(viewport:scale:)`,
+  `renderedItems(in:)`, `CanvasRenderWindow`, `PageScrollKeeper`
+- **Description:** `page` inserted an `itemView` for every item in the document. Each
+  paragraph preview creates one `NSTextView` per Markdown block, so a 300-paragraph note built
+  600 text views before its first frame, taking ~2 s, and every workspace publish re-evaluated
+  all of them (~221 ms per keystroke including the view pass). Only a screenful can be seen at
+  once.
+- **Suggested solution:** Keep the document-driven absolute layout and leave out the item
+  views outside the visible window, with overscan, pinned editing/selection targets, and an
+  accessibility fallback. Keep `scrollTo` anchors available for every item so programmatic
+  jumps do not depend on the window.
 
 #### T-05 — No coverage for the third-pass defects
 - **Category:** Testing

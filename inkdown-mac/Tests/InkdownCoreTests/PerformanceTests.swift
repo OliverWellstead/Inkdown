@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import Inkdown
 @testable import InkdownCore
@@ -299,5 +300,69 @@ struct InkdownPerformanceTests {
             }
         }
         #expect(wrapping < .milliseconds(8), "Wrapping took \(wrapping)")
+    }
+
+    /// A long note used to build a text view for every Markdown block on the
+    /// page before anything was on screen: 600 text views, 2 s of first layout,
+    /// and a 221 ms view pass on every publish. The canvas now windows item
+    /// views to the visible page area plus one screen of overscan.
+    @Test @MainActor func longNoteOnlyBuildsVisibleParagraphs() throws {
+        _ = NSApplication.shared
+        // The canvas deliberately builds the whole page when a screen reader
+        // needs every item in the accessibility tree.
+        guard !NSWorkspace.shared.isVoiceOverEnabled else { return }
+        UserDefaults.standard.set(1.0, forKey: "inkdown.page-zoom")
+        defer { UserDefaults.standard.removeObject(forKey: "inkdown.page-zoom") }
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("inkdown-window-perf-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let workspace = Workspace(repository: NotesRepository(folderURL: folder))
+        workspace.activeDocument = makeLargeDocument(paragraphCount: 300)
+        workspace.setCanvasLayout(width: 700, margin: 90)
+
+        let root = AnyView(
+            CanvasView(
+                workspace: workspace,
+                onEditChart: { _ in },
+                onEditGraph: { _ in },
+                onEditImage: { _ in }
+            )
+            .frame(width: 900, height: 700)
+        )
+        let clock = ContinuousClock()
+        var hosting: NSHostingView<AnyView>!
+        let firstLayout = clock.measure {
+            hosting = NSHostingView(rootView: root)
+            hosting.frame = CGRect(x: 0, y: 0, width: 900, height: 700)
+            hosting.layoutSubtreeIfNeeded()
+        }
+        let textViews = countTextViews(hosting)
+        #expect(textViews < 80, "One screenful built \(textViews) text views")
+        #expect(firstLayout < .milliseconds(1_200), "First page layout took \(firstLayout)")
+
+        guard let target = workspace.activeDocument?.paragraphs[2].id,
+              var markdown = workspace.activeDocument?.item(id: target)?.paragraph?.markdown
+        else {
+            Issue.record("The paragraph under the viewport is missing")
+            return
+        }
+        let typing = clock.measure {
+            for _ in 0..<20 {
+                markdown += "a"
+                workspace.updateParagraphMarkdown(id: target, markdown: markdown)
+                hosting.layoutSubtreeIfNeeded()
+            }
+        }
+        #expect(typing / 20 < .milliseconds(60), "A keystroke's view pass took \(typing / 20)")
+    }
+
+    @MainActor
+    private func countTextViews(_ view: NSView) -> Int {
+        var count = view is NSTextView ? 1 : 0
+        for subview in view.subviews {
+            count += countTextViews(subview)
+        }
+        return count
     }
 }
