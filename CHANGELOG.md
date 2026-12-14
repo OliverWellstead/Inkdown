@@ -25,6 +25,10 @@ history because version numbers differ. Entries follow
 
 #### Changed
 
+- [Linux] The app icon now matches the macOS and Windows artwork: a pale paper
+  tile with a faint ink-dot grid, a highlighter swipe, a hand-drawn underline,
+  and a green hash mark, replacing the unrelated flat page tile. The scalable
+  SVG and the window icon drawn at startup share one geometry.
 - [Windows] Large notes stay responsive while editing: page rebuilds keep the
   existing controls, reposition them in place, and re-measure only paragraphs
   whose text changed; shaped words are shared and the whole document is no
